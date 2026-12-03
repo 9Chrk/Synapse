@@ -518,7 +518,7 @@ pub struct AppCfg {
     /// Afficher le prompt exact avant envoi (mode revue).
     #[serde(default = "d_true")]
     pub preview_prompts: bool,
-    /// Profil de régulation thermique (Lot E1, `docs/architecture/thermal.md`).
+    /// Profil de régulation thermique (Lot E1, `docs/ARCHITECTURE.md` §18).
     #[serde(default)]
     pub thermal_mode: vk_types::system::ThermalMode,
     /// Raccourci global OS pour la pause (`None` par défaut : ne détourne pas ⌘⇧P de VS Code / Obsidian).
@@ -690,7 +690,7 @@ impl Profile {
         Ok(format!(
             "# Profil Vault Keeper — lisible, partageable, SANS secret.\n\
              # Les clés API sont dans le trousseau de l'OS (référencées par l'id du fournisseur).\n\
-             # Doc : docs/architecture/overview.md §11\n\n{body}"
+             # Doc : docs/ARCHITECTURE.md §11\n\n{body}"
         ))
     }
 

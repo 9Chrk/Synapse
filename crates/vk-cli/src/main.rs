@@ -17,7 +17,7 @@ mod guard;
 mod search;
 
 #[derive(Parser)]
-#[command(name = "vk", version, about = "Vault Keeper — ingestion sûre vers des coffres Obsidian")]
+#[command(name = "vk", version, about = "Synapse — ingestion sûre vers des coffres Obsidian")]
 struct Cli {
     /// Sortie JSON (pour scripts et agents).
     #[arg(long, global = true)]
@@ -913,7 +913,7 @@ fn detect_legacy_coexistence() -> Vec<String> {
     if let Ok(txt) = std::fs::read_to_string(&claude_settings) {
         if txt.contains("lifecycle.sh") {
             warns.push(format!(
-                "{} référence encore `lifecycle.sh` (pipeline Python legacy) — lancez `agent-config/hooks/install-vk-hooks.sh` pour basculer",
+                "{} référence encore `lifecycle.sh` (pipeline Python legacy) — installez les hooks vk d'agent-brain (hooks/install-vk-hooks.sh) pour basculer",
                 claude_settings.display()
             ));
         }

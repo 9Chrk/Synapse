@@ -1,5 +1,5 @@
-// Normalisation des messages d'erreur et classement par règles connues
-// (docs/design/notifications.md §3.2). Pur : aucune dépendance React.
+// Normalisation des messages d'erreur et classement par règles connues.
+// Pur : aucune dépendance React.
 import type { Job } from "../../ipc/generated/Job";
 
 export type RuleId =

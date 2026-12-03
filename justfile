@@ -1,4 +1,4 @@
-# Vault Keeper — tâches. `just --list` pour tout voir.
+# Synapse — tâches. `just --list` pour tout voir.
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
 ui := "app/ui"
@@ -8,7 +8,7 @@ setup:
     ./scripts/check-toolchain.sh
     rustup show active-toolchain
     npm --prefix {{ui}} ci --include=dev --prefer-offline
-    @if [[ "$(uname -s)" == Linux ]]; then echo "Linux : sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev (voir INSTALL.md)"; fi
+    @if [[ "$(uname -s)" == Linux ]]; then echo "Linux : sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev (voir README)"; fi
 
 # App en mode développement (fenêtre Tauri + rechargement à chaud).
 dev:

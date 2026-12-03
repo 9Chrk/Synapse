@@ -1,4 +1,4 @@
-//! Import de `kb/config.json` (pipeline Python de ce dépôt) vers `Profile` :
+//! Import de `kb/config.json` (ancien pipeline Python, supprimé) vers `Profile` :
 //! **la** migration officielle (`vk import-kb-config`).
 //!
 //! Tout ce qui peut être transposé l'est ; le reste est renvoyé dans les
@@ -415,11 +415,11 @@ mod tests {
         assert_eq!(Profile::parse(&p.to_toml().unwrap()).unwrap(), p);
     }
 
-    /// Le vrai `legacy/kb/config.json` du dépôt : tout doit être présent après import.
+    /// Copie réelle d'un ancien `kb/config.json` : tout doit être présent après import.
     #[test]
     fn imports_the_real_kb_config() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../legacy/kb/config.json");
-        let text = std::fs::read_to_string(path).expect("legacy/kb/config.json");
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/kb-config.json");
+        let text = std::fs::read_to_string(path).expect("tests/fixtures/kb-config.json");
         let kb: serde_json::Value = serde_json::from_str(&text).unwrap();
         let r = from_kb_json_report(&text).unwrap();
         let p = &r.profile;

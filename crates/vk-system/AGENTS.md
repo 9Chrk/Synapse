@@ -1,6 +1,6 @@
 # vk-system — sondes système en lecture seule
 
-**Rôle** : lire l'état de la machine (thermique de l'OS, charge CPU, secteur/batterie) et en déduire un **régime** (`Full` / `Reduced` / `Minimal` / `Paused`) selon le mode du profil (`app.thermal_mode` : performance / balanced / quiet / auto). Conception et seuils : [`docs/architecture/thermal.md`](../../docs/architecture/thermal.md).
+**Rôle** : lire l'état de la machine (thermique de l'OS, charge CPU, secteur/batterie) et en déduire un **régime** (`Full` / `Reduced` / `Minimal` / `Paused`) selon le mode du profil (`app.thermal_mode` : performance / balanced / quiet / auto). Conception et seuils : [`docs/ARCHITECTURE.md` §18](../../docs/ARCHITECTURE.md#18-régulation-thermique).
 
 **API** : `SystemProbe` (`OsProbe`, `NullProbe`, `SimulatedProbe`), `Governor::{new, observe, set_mode, regime, throttle, status}`, `throttle_for(regime, cores)`, constantes `MIN_DWELL_MS`, `CALM_MS`, `SAMPLE_PERIOD_*_MS`, `EMA_ALPHA`. Types partagés avec l'UI : `vk_types::system`.
 

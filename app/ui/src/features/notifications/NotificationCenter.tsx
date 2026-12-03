@@ -1,4 +1,4 @@
-// Tiroir « Notifications » (docs/design/notifications.md §3.3, §3.4, §3.9, §3.10).
+// Tiroir « Notifications ».
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from "react";
 import type { ScreenId } from "../../nav";
 import { useNotifications } from "./NotificationsProvider";

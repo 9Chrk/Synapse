@@ -1,5 +1,5 @@
 //! Gouverneur pur : échantillons (+ horloge injectée en ms) → [`Regime`].
-//! Aucune IO. Règles : `docs/architecture/thermal.md`.
+//! Aucune IO. Règles : `docs/ARCHITECTURE.md` §18.
 
 use vk_types::system::{LocalHints, PowerSource, Regime, SystemSample, ThermalLevel, ThermalMode, ThermalStatus, Throttle};
 

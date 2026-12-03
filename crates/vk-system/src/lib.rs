@@ -1,6 +1,6 @@
 //! Régulation thermique (Lot E1) : sondes **en lecture seule** de l'état de la
 //! machine (thermique, CPU, secteur/batterie) et **gouverneur pur** qui en déduit
-//! un régime de fonctionnement. Voir `docs/architecture/thermal.md`.
+//! un régime de fonctionnement. Voir `docs/ARCHITECTURE.md` §18.
 //!
 //! Aucune écriture, aucun réseau, aucun sous-process ; jamais bloquant : ce qui
 //! ne se lit pas vaut `Unknown` / `None`.

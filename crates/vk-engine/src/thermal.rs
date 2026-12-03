@@ -1,5 +1,5 @@
 //! Régulation thermique (Lot E1) : branche le gouverneur pur de `vk-system` sur le moteur.
-//! Règles et seuils : `docs/architecture/thermal.md`.
+//! Règles et seuils : `docs/ARCHITECTURE.md` §18.
 //!
 //! * La pause thermique du LLM local est **en mémoire** : jamais persistée, jamais un
 //!   `PauseScope`, aucun `PauseChanged`. Elle est fusionnée dans `paused_providers()`.

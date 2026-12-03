@@ -1,7 +1,7 @@
 # Ajouter une action sur les fichiers
 
 Une action transforme un document en `WritePlan` selon une sortie LLM **validée** (« le LLM propose, le code écrit »).
-Contrat : `docs/architecture/LLM-ROUTING.md` §D4. Actions existantes : `create, enrich, split, merge, tag_link, journal, tasks`.
+Contrat : `docs/ARCHITECTURE.md` §17 (D4). Actions existantes : `create, enrich, split, merge, tag_link, journal, tasks`.
 
 Règles : pas de nouvelle variante `WriteOp` (jamais de `Delete`/`Overwrite`), aucune IO dans `vk-types`, `vk-plan` reste pur
 (il ne lit le coffre que via l'API `Vault`), **ne pas modifier `vk-vault`**.

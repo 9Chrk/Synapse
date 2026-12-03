@@ -1,4 +1,4 @@
-// État et actions du centre de notifications (docs/design/notifications.md §5.3, §5.4).
+// État et actions du centre de notifications.
 // Échecs ouverts chargés via `listOpenFailures`, tenus à jour par `job_updated`, réconciliés
 // avec `status.failed_open` ; notices de session issues du `feed` ; toasts en rafale.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";

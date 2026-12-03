@@ -1,7 +1,7 @@
 # vk-agents — SEULS sous-process
 
 > **Nom trompeur, à lire d'abord.** Ce crate ne configure pas tes agents de code (Claude Code,
-> Codex) : ça, c'est `agent-config/` à la racine du dépôt. Ici, Vault Keeper **lance** des
+> Codex) : ça, c'est le dépôt séparé `agent-brain`. Ici, Synapse **lance** des
 > binaires externes dans un bac à sable : des agents CLI utilisés comme **moteurs LLM** (au même
 > titre qu'une API), les outils OCR / transcription, et `git`. C'est le **seul** crate autorisé à
 > créer un sous-process (`scripts/check-boundaries.sh`). Nom conservé pour ne pas casser les

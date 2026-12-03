@@ -1,11 +1,10 @@
-# AGENTS.md — Vault Keeper
+# AGENTS.md — Synapse
 
 App desktop (macOS / Windows / Linux) + CLI `vk` qui centralise l'ingestion de
 données vers des coffres Obsidian : glisser-déposer, dossiers surveillés, LLM
 (API, local ou agent CLI) avec compteur de tokens et pause, revue des écritures,
 jardinage du graphe. Architecture de référence :
-[`docs/architecture/ARCHITECTURE.md`](docs/architecture/ARCHITECTURE.md)
-(état d'implémentation : [`docs/architecture/STATUS.md`](docs/architecture/STATUS.md)).
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Commandes
 
@@ -67,7 +66,7 @@ le pipeline de bout en bout avec un LLM simulé, et la CLI expose toutes les act
 | `vk-ingest` | convertisseurs + masquage des secrets | pur |
 | `vk-route` | règles déterministes | pur |
 | `vk-llm` | fournisseurs HTTP, garde-fou réseau, sélection, prix | **seul** réseau |
-| `vk-agents` | agents CLI **comme moteurs LLM**, OCR/whisper, snapshot git (≠ `agent-config/` à la racine) | **seuls** sous-process |
+| `vk-agents` | agents CLI **comme moteurs LLM**, OCR/whisper, snapshot git (≠ dépôt `agent-brain`) | **seuls** sous-process |
 | `vk-plan` | construction des `WritePlan` | pur (lit le coffre) |
 | `vk-vault` | jail, écriture atomique, undo | **seule** écriture de coffre |
 | `vk-system` | sondes thermique / CPU / batterie + gouverneur de régime pur | lecture seule (OS) |

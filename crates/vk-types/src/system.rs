@@ -1,4 +1,4 @@
-//! Types de la régulation thermique (Lot E1, voir `docs/architecture/thermal.md`).
+//! Types de la régulation thermique (Lot E1, voir `docs/ARCHITECTURE.md` §18).
 //! Aucune IO : la sonde et le gouverneur vivent dans `vk-system`.
 
 use serde::{Deserialize, Serialize};

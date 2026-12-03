@@ -1,6 +1,6 @@
 # Exemple (lot D) : routage par contenu et actions. À COPIER dans votre profil
 # (après les déclarations `[[providers]]` de « ollama » et « anthropic ») ; ce fichier
-# n'est pas fusionné automatiquement. Contrat : docs/architecture/LLM-ROUTING.md.
+# n'est pas fusionné automatiquement. Contrat : docs/ARCHITECTURE.md §17.
 #
 # Le contenu `secret` n'a pas besoin de route : seul un fournisseur local est utilisable,
 # quelle que soit la route (un relecteur non local est retiré).
