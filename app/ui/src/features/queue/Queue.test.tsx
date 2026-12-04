@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Job, JobState } from "../../ipc/api";
 
 const state = vi.hoisted(() => ({ store: {} }));
-vi.mock("../../store", () => ({ useVk: () => state.store }));
+vi.mock("../../store", () => ({ useSy: () => state.store }));
 
 import { ACTIVE, Queue } from "./Queue";
 
@@ -28,7 +28,7 @@ const job = (id: string, jobState: JobState): Job => ({
   acked_at: null,
 });
 
-describe("Queue (VK-72)", () => {
+describe("Queue (SY-72)", () => {
   it("affiche un ancien job paused via listJobsByStates même si store.jobs ne contient que 300 jobs applied récents", async () => {
     const applied300 = Array.from({ length: 300 }, (_, i) => job(`done-${i}`, "applied"));
     const oldPaused = job("old-paused-301", "paused");

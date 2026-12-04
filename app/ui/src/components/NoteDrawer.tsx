@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useVk } from "../store";
+import { useSy } from "../store";
 import { Icon } from "./Icon";
 import { MarkdownView } from "./MarkdownView";
 
@@ -11,7 +11,7 @@ export interface NoteTarget {
 
 /** Tiroir latéral de lecture d'une note du coffre (lecture seule, wikilinks navigables). */
 export function NoteDrawer({ note, onClose, onNavigate }: { note: NoteTarget | null; onClose: () => void; onNavigate?: (next: NoteTarget) => void }) {
-  const { b, toast } = useVk();
+  const { b, toast } = useSy();
   const [content, setContent] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 

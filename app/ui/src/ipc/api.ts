@@ -83,7 +83,7 @@ export type StartupRecovery = {
   can_edit_profile: boolean;
 };
 
-/** Rapport qualité (miroir de `vk_garden::LintReport`). */
+/** Rapport qualité (miroir de `sy_garden::LintReport`). */
 export interface LintReport {
   notes: number;
   missing_fields: [string, string[]][];
@@ -92,7 +92,7 @@ export interface LintReport {
   outside_allowed: string[];
 }
 
-/** Résultat de recherche plein texte (miroir de `vk_queue::SearchHit`).
+/** Résultat de recherche plein texte (miroir de `sy_queue::SearchHit`).
  *  `snippet` : extrait brut, termes trouvés entre `>>> ` et ` <<<`. */
 export interface SearchHit {
   vault: string;
@@ -102,7 +102,7 @@ export interface SearchHit {
   score: number;
 }
 
-/** Décision de routage (miroir de `vk_route::RouteDecision`). */
+/** Décision de routage (miroir de `sy_route::RouteDecision`). */
 export type RouteDecision =
   | { decision: "route"; vault: string; folder: string; note_type: string | null; rule: string }
   | { decision: "skip"; reason: string }
@@ -110,7 +110,7 @@ export type RouteDecision =
   | { decision: "archive_only"; vault: string }
   | { decision: "needs_llm"; vault: string };
 
-/** Profil (miroir partiel de `vk_config::Profile`, sérialisé en JSON par le cœur). */
+/** Profil (miroir partiel de `sy_config::Profile`, sérialisé en JSON par le cœur). */
 export interface FolderCfg {
   color?: string;
   default_type?: string;
@@ -141,7 +141,7 @@ export interface VaultCfg {
   note_types?: Record<string, { required: string[] }>;
 }
 export type LlmPolicy = "local_only" | "local_first" | "cloud_first" | "off";
-/** Capture des sessions d'agents (miroir partiel de `vk_config::CaptureCfg`). */
+/** Capture des sessions d'agents (miroir partiel de `sy_config::CaptureCfg`). */
 export interface CaptureJson {
   enabled: boolean;
   /** Coffre « mémoire des agents ». */
@@ -151,7 +151,7 @@ export interface CaptureJson {
   [k: string]: unknown;
 }
 
-/** Multi-coffres (`vk_config::vaults`). */
+/** Multi-coffres (`sy_config::vaults`). */
 export interface VaultCandidate {
   path: string;
   name: string;
@@ -220,7 +220,7 @@ export interface RoutingRule {
   /** Action d'écriture imposée par la règle (`split`, `journal`, `tag_link`, `tasks`…). */
   write_action?: string;
 }
-/** Route LLM par contenu (miroir de `vk_config::LlmRoute`, lot D2). Champ absent = indifférent. */
+/** Route LLM par contenu (miroir de `sy_config::LlmRoute`, lot D2). Champ absent = indifférent. */
 export interface LlmRouteJson {
   name: string;
   when: { kind?: string | string[]; lang?: string | string[]; sensitivity?: string | string[]; length?: string | string[]; has_code?: boolean; has_math?: boolean };
@@ -441,11 +441,11 @@ async function createBackend(): Promise<Backend> {
     const core = await import("@tauri-apps/api/core");
     const ev = await import("@tauri-apps/api/event");
     const onEvent = shareEventListener<Event>((receive) =>
-      ev.listen<Event>("vk-event", (message) => receive(message.payload)),
+      ev.listen<Event>("sy-event", (message) => receive(message.payload)),
     );
     return tauriBackend(core.invoke as Invoke, onEvent);
   }
-  if (import.meta.env.DEV && import.meta.env.VITE_VK_MOCK === "1") {
+  if (import.meta.env.DEV && import.meta.env.VITE_SY_MOCK === "1") {
     return (await import("./demo")).demoBackend();
   }
   if (import.meta.env.DEV) return (await import("./mock")).mockBackend();

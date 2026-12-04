@@ -21,6 +21,6 @@ archive_removed: boolean,
  */
 archive_note: string | null, 
 /**
- * Erreurs rencontrées lors de l'annulation des écritures (VK-26).
+ * Erreurs rencontrées lors de l'annulation des écritures (SY-26).
  */
 errors: Array<string>, };

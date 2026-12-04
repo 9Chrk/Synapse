@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import type { ScreenProps } from "../../nav";
 import type { ProfileJson, WatcherCfg } from "../../ipc/api";
-import { useVk } from "../../store";
+import { useSy } from "../../store";
 import { Empty, LoadingBlock, Panel } from "../../components/ui";
 import { Help } from "../../components/Help";
 
@@ -24,7 +24,7 @@ function parseGlobs(raw: string): string[] {
 
 /** Dossiers suivis : chemin, coffre, pipeline, sensibilité, politique, filtres, pause. */
 export function Watchers({ go }: ScreenProps) {
-  const { b, status, toast, refresh, profile: cachedProfile, setCachedProfile } = useVk();
+  const { b, status, toast, refresh, profile: cachedProfile, setCachedProfile } = useSy();
   const [p, setP] = useState<ProfileJson | null>(() => cachedProfile ?? null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<GlobDrafts>({});

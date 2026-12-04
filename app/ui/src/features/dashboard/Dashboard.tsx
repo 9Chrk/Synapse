@@ -1,6 +1,6 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { STATE_LABEL, fmtTokens, isTauri, type CortexGraphData } from "../../ipc/api";
-import { useVk } from "../../store";
+import { useSy } from "../../store";
 import { useNotifications } from "../notifications/NotificationsProvider";
 import { headline, summarize } from "../notifications/group";
 import { Icon } from "../../components/Icon";
@@ -25,7 +25,7 @@ const hhmm = (at: number) => new Date(at).toLocaleTimeString("fr-FR", { hour: "2
  * (elle s'efface quand l'inspecteur d'une note s'ouvre), action principale en bas à gauche.
  */
 export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
-  const { b, jobs, feed, globalPaused, status, thermal, toast, refresh } = useVk();
+  const { b, jobs, feed, globalPaused, status, thermal, toast, refresh } = useSy();
   const { failures, failureGroups, openCenter } = useNotifications();
   const [inspecting, setInspecting] = useState(false);
   const [feedOpen, setFeedOpen] = useState(false);

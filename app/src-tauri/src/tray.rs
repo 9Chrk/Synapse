@@ -1,19 +1,19 @@
 //! Tray (barre de menus) : mince, dessine le `TraySummary` du moteur (Lot E2).
-//! Mise à jour **par événements** : le pont `vk-event` envoie un signal, un fil dédié
+//! Mise à jour **par événements** : le pont `sy-event` envoie un signal, un fil dédié
 //! reconstruit le menu au plus toutes les 500 ms. Au repos il dort sur le canal
 //! (aucun sondage) ; l'animation ne tourne que si des jobs sont actifs.
 
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use sy_engine::tray::{format_tokens, mode_label, regime_label, tray_title, TraySummary};
+use sy_engine::Engine;
+use sy_types::system::ThermalMode;
+use sy_types::PauseScope;
 use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, IsMenuItem, Menu, MenuItem, PredefinedMenuItem, Submenu};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, Wry};
-use vk_engine::tray::{format_tokens, mode_label, regime_label, tray_title, TraySummary};
-use vk_engine::Engine;
-use vk_types::system::ThermalMode;
-use vk_types::PauseScope;
 
 /// Icône de la barre de menus (44×44, niveaux de gris + alpha), embarquée à la compilation.
 const TRAY_ICON: Image<'static> = tauri::include_image!("icons/tray-template.png");
@@ -52,7 +52,7 @@ pub(crate) fn show_window(app: &AppHandle, screen: Option<&str>) {
         let _ = w.set_focus();
     }
     if let Some(s) = screen {
-        let _ = app.emit("vk-navigate", s);
+        let _ = app.emit("sy-navigate", s);
     }
 }
 
@@ -168,7 +168,7 @@ fn apply_menu_action(engine: &Engine, id: &str) {
     }
 }
 
-/// Calcule le temps d'attente restant avant la prochaine reconstruction du menu (sans soustraction sur `Instant`, VK-100).
+/// Calcule le temps d'attente restant avant la prochaine reconstruction du menu (sans soustraction sur `Instant`, SY-100).
 fn rebuild_wait(last: Option<Instant>, now: Instant, min_interval: Duration) -> Duration {
     match last {
         None => Duration::ZERO,
@@ -176,7 +176,7 @@ fn rebuild_wait(last: Option<Instant>, now: Instant, min_interval: Duration) -> 
     }
 }
 
-/// Indique si le menu peut être reconstruit immédiatement (`last == None` ou délai écoulé) (VK-100).
+/// Indique si le menu peut être reconstruit immédiatement (`last == None` ou délai écoulé) (SY-100).
 fn should_rebuild_now(last: Option<Instant>, now: Instant, min_interval: Duration) -> bool {
     rebuild_wait(last, now, min_interval).is_zero()
 }
@@ -242,7 +242,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn vk100_should_rebuild_now_starts_from_none_without_underflow() {
+    fn sy100_should_rebuild_now_starts_from_none_without_underflow() {
         let now = Instant::now();
         assert!(should_rebuild_now(None, now, REBUILD_MIN));
         assert_eq!(rebuild_wait(None, now, REBUILD_MIN), Duration::ZERO);

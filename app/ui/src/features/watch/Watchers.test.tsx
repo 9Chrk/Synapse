@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ProfileJson } from "../../ipc/api";
 
 const state = vi.hoisted(() => ({ store: {} as Record<string, unknown> }));
-vi.mock("../../store", () => ({ useVk: () => state.store }));
+vi.mock("../../store", () => ({ useSy: () => state.store }));
 
 import { Watchers } from "./Watchers";
 
@@ -46,7 +46,7 @@ function makeProfile(): ProfileJson {
   };
 }
 
-describe("Watchers IDs, glob drafts & error handling (VK-103)", () => {
+describe("Watchers IDs, glob drafts & error handling (SY-103)", () => {
   it("génère un identifiant unique après suppression du premier watcher et ajout", async () => {
     const saveProfileJson = vi.fn(async () => {});
     state.store = {

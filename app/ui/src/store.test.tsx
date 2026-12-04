@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setBackend, type Backend, type Job, type StartupRecovery, type Status } from "./ipc/api";
-import { VkProvider, useVk } from "./store";
+import { SyProvider, useSy } from "./store";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -56,7 +56,7 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
-describe("VkProvider (VK-25 & VK-40)", () => {
+describe("SyProvider (SY-25 & SY-40)", () => {
   afterEach(() => {
     vi.useRealTimers();
     setBackend(null);
@@ -78,9 +78,9 @@ describe("VkProvider (VK-25 & VK-40)", () => {
     } as unknown as Backend;
     setBackend(backend);
 
-    let snap: ReturnType<typeof useVk> | null = null;
+    let snap: ReturnType<typeof useSy> | null = null;
     function Probe() {
-      snap = useVk();
+      snap = useSy();
       return null;
     }
 
@@ -91,9 +91,9 @@ describe("VkProvider (VK-25 & VK-40)", () => {
     try {
       await act(async () => {
         root.render(
-          <VkProvider>
+          <SyProvider>
             <Probe />
-          </VkProvider>,
+          </SyProvider>,
         );
       });
 
@@ -137,9 +137,9 @@ describe("VkProvider (VK-25 & VK-40)", () => {
     } as unknown as Backend;
     setBackend(backend);
 
-    let snap: ReturnType<typeof useVk> | null = null;
+    let snap: ReturnType<typeof useSy> | null = null;
     function Probe() {
-      snap = useVk();
+      snap = useSy();
       return null;
     }
 
@@ -150,9 +150,9 @@ describe("VkProvider (VK-25 & VK-40)", () => {
     try {
       await act(async () => {
         root.render(
-          <VkProvider>
+          <SyProvider>
             <Probe />
-          </VkProvider>,
+          </SyProvider>,
         );
       });
 

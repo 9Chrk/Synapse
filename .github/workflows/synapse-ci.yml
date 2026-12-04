@@ -38,7 +38,7 @@ jobs:
         with: { workspaces: . }
       - name: Tests du cœur (unitaires, sécurité, bout en bout, zéro réseau)
         run: cargo test --locked --workspace --exclude vault-keeper-app
-        env: { VK_SECRETS: memory }
+        env: { SY_SECRETS: memory }
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm, cache-dependency-path: app/ui/package-lock.json }
       - run: npm --prefix app/ui ci
@@ -70,7 +70,7 @@ jobs:
         with: { workspaces: . }
       - run: |
           rm -rf app/ui/src/ipc/generated
-          cargo test -q -p vk-types -p vk-engine --features ts export_bindings
+          cargo test -q -p sy-types -p sy-engine --features ts export_bindings
           perl -pi -e 's/\bbigint\b/number/g' app/ui/src/ipc/generated/*.ts
           if [ -n "$(git status --porcelain -- app/ui/src/ipc/generated)" ]; then
             git status --short -- app/ui/src/ipc/generated

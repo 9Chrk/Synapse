@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useVk, type FeedItem } from "../store";
+import { useSy, type FeedItem } from "../store";
 import { Icon, type IconName } from "./Icon";
 import { useNotifications } from "../features/notifications/NotificationsProvider";
 import { MAX_TOASTS, toastDetail, toastTitle } from "../features/notifications/burst";
@@ -18,7 +18,7 @@ export const failSegment = (n: number): string | null => (n > 0 ? `${n} ${n > 1 
  * (info / ok uniquement) qui défile. Monochrome et atténué : aucune erreur brute ici.
  */
 export function Ticker() {
-  const { feed, status } = useVk();
+  const { feed, status } = useSy();
   const { failures, openCenter } = useNotifications();
   const items = feed.filter((f) => f.level === "info" || f.level === "ok").slice(0, 14);
   const idle = items.length === 0;
@@ -53,7 +53,7 @@ export function Ticker() {
 
 /** Notifications éphémères : message d'action annulable, toasts d'échec groupés, puis le journal hors échecs (3 au plus). */
 export function Toasts() {
-  const { feed } = useVk();
+  const { feed } = useSy();
   const { toasts, flash, dismissToast, dismissFlash, openCenter, holdToasts } = useNotifications();
   const [, setTick] = useState(0);
   const now = Date.now();

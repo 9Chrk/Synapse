@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { DropReport, Job } from "../../ipc/api";
 
 const state = vi.hoisted(() => ({ store: {} }));
-vi.mock("../../store", () => ({ useVk: () => state.store }));
+vi.mock("../../store", () => ({ useSy: () => state.store }));
 
 import { Drop } from "./Drop";
 
@@ -28,7 +28,7 @@ const job = (id: string, name: string): Job => ({
   acked_at: null,
 });
 
-describe("Drop (VK-05)", () => {
+describe("Drop (SY-05)", () => {
   it("rend distinctement ajouts, doublons, dossiers, refus motivés et troncature sur un lot mixte", async () => {
     const report: DropReport = {
       added: [job("j1", "cours.pdf")],

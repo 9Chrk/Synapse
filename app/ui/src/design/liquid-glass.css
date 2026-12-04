@@ -484,7 +484,7 @@ html[data-material="liquid-glass"] .pre {
 }
 
 /* Reflet spéculaire cristallin au survol du pointeur (spotlight.ts) */
-html[data-material="liquid-glass"] :is(.panel, .card, .hit, .vk-card)::after {
+html[data-material="liquid-glass"] :is(.panel, .card, .hit, .sy-card)::after {
   background: radial-gradient(
     260px circle at var(--mx, 50%) var(--my, 0%),
     rgba(255, 255, 255, 0.48),

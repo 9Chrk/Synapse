@@ -7,7 +7,7 @@ import { RecoveryView } from "./RecoveryView";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-describe("RecoveryView (VK-40)", () => {
+describe("RecoveryView (SY-40)", () => {
   it("charge le profil TOML brut et appelle repairProfile quand can_edit_profile est vrai", async () => {
     const readRawProfile = vi.fn(async () => "version = 2\n[broken");
     const repairProfile = vi.fn(async () => {});

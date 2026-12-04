@@ -1,5 +1,5 @@
 // Backend de démo riche : implémente TOUTE l'interface `Backend` sur un état en mémoire.
-// Activé par `VITE_VK_MOCK=1` hors Tauri (voir `api.ts`) ; scénarios documentés dans `scenarios.ts`.
+// Activé par `VITE_SY_MOCK=1` hors Tauri (voir `api.ts`) ; scénarios documentés dans `scenarios.ts`.
 // Les mutations (approuver, rejeter, réessayer, pause, purge, coffres…) modifient l'état et émettent
 // les événements correspondants ; un petit moteur simulé fait avancer les tâches en cours.
 import type { Backend, LintReport, ProfileJson, Question, RouteDecision, SearchHit, VaultCandidate, VaultDetection } from "../api";

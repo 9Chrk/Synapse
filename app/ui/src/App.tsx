@@ -1,7 +1,7 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AsciiBackground } from "./ascii/AsciiBackground";
 import { fxRipple, fxSweep } from "./ascii/bus";
-import { useVk } from "./store";
+import { useSy } from "./store";
 import { fmtCost, fmtTokens, isTauri } from "./ipc/api";
 import { PAGES, SECTIONS, findPage, tabsOf, type HowtoReturn, type ScreenId, type Section } from "./nav";
 import { Palette } from "./components/Palette";
@@ -57,9 +57,9 @@ class ScreenBoundary extends Component<{ children: ReactNode }, { failed: boolea
 
 function Shell() {
   const notif = useNotifications();
-  const { status, scene, b, globalPaused, jobs, tourRequest, toast, setHover, startupError, retryStartup, ready, recovery } = useVk();
+  const { status, scene, b, globalPaused, jobs, tourRequest, toast, setHover, startupError, retryStartup, ready, recovery } = useSy();
   const [screen, setScreen] = useState<ScreenId>(() => {
-    const s = readPref("vk.screen", "home");
+    const s = readPref("sy.screen", "home");
     return PAGES.some((p) => p.id === s) ? s : "home";
   });
   const [mountedHome, setMountedHome] = useState(() => screen === "home");
@@ -71,7 +71,7 @@ function Shell() {
   const [howtoStep, setHowtoStep] = useState<number | null>(null);
   const [globalDrag, setGlobalDrag] = useState(false);
   const [palette, setPalette] = useState(false);
-  const [ascii, setAscii] = useState<boolean>(() => readPref("vk.ascii", true));
+  const [ascii, setAscii] = useState<boolean>(() => readPref("sy.ascii", true));
   const [liquidGlass, setLiquidGlassState] = useState<boolean>(() => readLiquidGlass());
   const setLiquidGlass = useCallback((v: boolean) => {
     setLiquidGlassState(v);
@@ -95,8 +95,8 @@ function Shell() {
   const tourPrev = useCallback(() => setTour((t) => tourEngine.prev(t)), []);
   const tourSkip = useCallback(() => endTour("skipped"), [endTour]);
   // barre latérale réduite en icônes (⌘B / ⌘\) et sections repliées : mémorisées
-  const [collapsed, setCollapsed] = usePref<boolean>("vk.side.collapsed", false);
-  const [folded, setFolded] = usePref<string[]>("vk.nav.folded", []);
+  const [collapsed, setCollapsed] = usePref<boolean>("sy.side.collapsed", false);
+  const [folded, setFolded] = usePref<string[]>("sy.nav.folded", []);
   const [opening, setOpening] = useState<string | null>(null);
   const [sideAnim, setSideAnim] = useState(false);
   const animTimer = useRef<number | undefined>(undefined);
@@ -144,7 +144,7 @@ function Shell() {
     let un: (() => void) | undefined;
     let gone = false;
     import("@tauri-apps/api/event").then(({ listen }) =>
-      listen<string>("vk-navigate", (ev) => {
+      listen<string>("sy-navigate", (ev) => {
         if (PAGES.some((p) => p.id === ev.payload)) go(ev.payload);
       }).then((u) => (gone ? u() : (un = u))),
     );
@@ -193,8 +193,8 @@ function Shell() {
 
   useEffect(() => {
     try {
-      localStorage.setItem("vk.screen", JSON.stringify(screen));
-      localStorage.setItem("vk.ascii", JSON.stringify(ascii));
+      localStorage.setItem("sy.screen", JSON.stringify(screen));
+      localStorage.setItem("sy.ascii", JSON.stringify(ascii));
     } catch {
       /* stockage indisponible : préférence non mémorisée */
     }

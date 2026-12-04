@@ -126,7 +126,7 @@ export function persoSeeds(r: Rng): Seed[] {
 export function travailSeeds(r: Rng): Seed[] {
   const out: Seed[] = [];
   ["Architecture", "Roadmap", "Pipeline d'ingestion", "Revue de la file", "Politique de sensibilité", "Budget LLM", "Journal des décisions"].forEach((t) =>
-    out.push({ folder: "01-Projets/Vault Keeper", title: `Vault Keeper — ${t}`, tags: ["projet", "architecture"], text: `${t} : le moteur Rust orchestre l'ingestion et seule la crate vk-vault écrit dans un coffre, via un plan d'écriture atomique et annulable.` }),
+    out.push({ folder: "01-Projets/Vault Keeper", title: `Vault Keeper — ${t}`, tags: ["projet", "architecture"], text: `${t} : le moteur Rust orchestre l'ingestion et seule la crate sy-vault écrit dans un coffre, via un plan d'écriture atomique et annulable.` }),
   );
   for (let d = 24; d >= 2; d -= 2) {
     out.push({ folder: "02-Réunions", title: `${MONTH}-${String(d).padStart(2, "0")} Point hebdo`, tags: ["reunion"], text: `Compte rendu du point hebdomadaire : ${pick(r, ["priorités de la semaine", "revue de la file de tâches", "budget des appels LLM", "bugs de l'interface", "préparation de la démo"])}. Décisions et actions listées ci-dessous.` });
@@ -209,9 +209,9 @@ export function failureFor(r: Rng, name: string, path: string, vault: string): F
 /** Erreur « très longue » (≈ 2000 caractères) : trace empilée plausible, tronquée à `len`. */
 export function longError(seed: string, len = 2000): string {
   const frames = [
-    "vk_pipeline::stage::convert::run_ocr",
-    "vk_pipeline::engine::Engine::process_job",
-    "vk_queue::worker::Worker::step",
+    "sy_pipeline::stage::convert::run_ocr",
+    "sy_pipeline::engine::Engine::process_job",
+    "sy_queue::worker::Worker::step",
     "tokio::runtime::task::core::Core<T,S>::poll",
     "std::sys::pal::unix::thread::Thread::new::thread_start",
   ];

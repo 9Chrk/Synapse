@@ -7,6 +7,6 @@
 2. Poser `data-tour="<target>"` sur l'élément (sur un `Panel` : prop `tour="<target>"`). Rien d'autre à changer dans le composant. `data-tour="page-head"` existe déjà pour l'en-tête de chaque écran.
 3. Si la cible est introuvable, la bulle s'affiche centrée sans projecteur : la visite ne bloque jamais.
 
-Aucun texte dans les composants : tout vit dans `steps.ts`. Le moteur (état, persistance `vk.tour.v1`, géométrie) est dans `tour.ts`.
+Aucun texte dans les composants : tout vit dans `steps.ts`. Le moteur (état, persistance `sy.tour.v1`, géométrie) est dans `tour.ts`.
 
 **Vérifier** : `npm --prefix app/ui test` (ids uniques, pages existantes) puis `just ui` et Réglages → « Relancer la visite guidée ».

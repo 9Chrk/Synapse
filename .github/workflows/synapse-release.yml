@@ -1,11 +1,11 @@
 name: Synapse release
-# Déclenché par un tag `vk-v*`. Signature : configurer les secrets listés ci-dessous
+# Déclenché par un tag `sy-v*`. Signature : configurer les secrets listés ci-dessous
 # (sans eux, les installeurs sont produits NON signés).
 #   macOS  : APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
 #   Windows: WINDOWS_CERTIFICATE, WINDOWS_CERTIFICATE_PASSWORD (voir docs Tauri « Windows code signing »)
 on:
   push:
-    tags: ["vk-v*"]
+    tags: ["sy-v*"]
 permissions:
   contents: write
 jobs:

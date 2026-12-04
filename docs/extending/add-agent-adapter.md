@@ -1,8 +1,8 @@
 # Brancher un autre agent CLI
 
-1. `crates/vk-agents/src/adapters.rs` : un `impl AgentAdapter` (`invocation` = arguments + stdin, `parse` = JSON + usage si disponible, `env_passthrough` = variables d'auth strictement nécessaires).
+1. `crates/sy-agents/src/adapters.rs` : un `impl AgentAdapter` (`invocation` = arguments + stdin, `parse` = JSON + usage si disponible, `env_passthrough` = variables d'auth strictement nécessaires).
 2. `by_name()` : l'enregistrer.
-3. Test avec un faux binaire shell (`crates/vk-agents/src/tests.rs`, `fake_agent`).
+3. Test avec un faux binaire shell (`crates/sy-agents/src/tests.rs`, `fake_agent`).
 
 Profil :
 ```toml

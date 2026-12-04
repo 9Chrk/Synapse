@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { STATE_LABEL, type HistoryDiff, type HistoryEntry } from "../../ipc/api";
-import { useVk } from "../../store";
+import { useSy } from "../../store";
 import type { ScreenProps } from "../../nav";
 import { Empty, Panel } from "../../components/ui";
 import { Icon } from "../../components/Icon";
@@ -17,7 +17,7 @@ const WINDOWS = [
 
 /** Annuler par période (ex-Réglages) : deux clics, le second confirme. Les fichiers modifiés depuis sont signalés. */
 function UndoWindow({ onDone }: { onDone: () => void }) {
-  const { b, toast } = useVk();
+  const { b, toast } = useSy();
   const [armed, setArmed] = useState<number | null>(null);
   useEffect(() => {
     if (armed === null) return;
@@ -52,7 +52,7 @@ function UndoWindow({ onDone }: { onDone: () => void }) {
 
 /** Historique : ce que chaque job terminé a réellement écrit, avec diff, aperçu Markdown et ouverture dans Obsidian. */
 export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
-  const { b, jobs, toast, refresh } = useVk();
+  const { b, jobs, toast, refresh } = useSy();
   const [confirmPurge, setConfirmPurge] = useState<string | null>(null);
   const [items, setItems] = useState<HistoryEntry[]>([]);
   const [stateFilter, setStateFilter] = useState<"all" | "applied" | "failed" | "skipped" | "cancelled">("all");

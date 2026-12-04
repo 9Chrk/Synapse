@@ -1,6 +1,6 @@
 [package]
 name = "vault-keeper-app"
-description = "Shell desktop Tauri : commandes IPC minces au-dessus de vk-engine (aucune logique métier ici)."
+description = "Shell desktop Tauri : commandes IPC minces au-dessus de sy-engine (aucune logique métier ici)."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,15 +14,15 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-vk-types.workspace = true
-vk-config.workspace = true
-vk-engine.workspace = true
-vk-queue.workspace = true
-vk-onboarding.workspace = true
-vk-secrets.workspace = true
-vk-route.workspace = true
-vk-garden.workspace = true
-vk-system.workspace = true
+sy-types.workspace = true
+sy-config.workspace = true
+sy-engine.workspace = true
+sy-queue.workspace = true
+sy-onboarding.workspace = true
+sy-secrets.workspace = true
+sy-route.workspace = true
+sy-garden.workspace = true
+sy-system.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml.workspace = true

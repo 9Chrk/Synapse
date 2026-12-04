@@ -3,7 +3,7 @@ import type { RippleKind } from "./fx";
 
 export type FxEvent = { kind: RippleKind; x: number; y: number } | { kind: "sweep" };
 
-const NAME = "vk-fx";
+const NAME = "sy-fx";
 
 /** Onde (clic, dépôt, éclosion « diamant », erreur) ; centre de la fenêtre par défaut. */
 export function fxRipple(kind: RippleKind, x?: number, y?: number) {

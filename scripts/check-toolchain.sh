@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Vérifie la toolchain requise par `just setup` et signale TOUT ce qui manque d'un coup.
-# Surcharge de test : VK_CHECK_UNAME=Darwin simule macOS.
+# Surcharge de test : SY_CHECK_UNAME=Darwin simule macOS.
 set -euo pipefail
 
 missing=0
-os="${VK_CHECK_UNAME:-$(uname -s)}"
+os="${SY_CHECK_UNAME:-$(uname -s)}"
 
 err() {
   printf '✗ %s\n' "$1" >&2

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { STATE_LABEL, fmtTokens, type Job, type JobState } from "../../ipc/api";
-import { useVk } from "../../store";
+import { useSy } from "../../store";
 import { isPurged, purgeMessage } from "./purge";
 import { Empty, Panel, StageBar, StateTag } from "../../components/ui";
 import { Icon } from "../../components/Icon";
@@ -26,7 +26,7 @@ const STAGE_LABEL: Record<Job["stage"], string> = {
 
 /** En cours : jobs actifs, estimation tokens, réessayer / annuler / prioriser. Une fonction, un seul écran. */
 export function Queue({ go }: ScreenProps) {
-  const { b, jobs, status, lastSyncedAt, toast, refresh } = useVk();
+  const { b, jobs, status, lastSyncedAt, toast, refresh } = useSy();
   const [f, setF] = useState<JobState | "all">("all");
   const [limit, setLimit] = useState(PAGE);
   const [confirmId, setConfirmId] = useState<string | null>(null);

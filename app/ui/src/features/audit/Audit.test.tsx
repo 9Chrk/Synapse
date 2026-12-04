@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ store: {} as Record<string, unknown> }));
-vi.mock("../../store", () => ({ useVk: () => state.store }));
+vi.mock("../../store", () => ({ useSy: () => state.store }));
 
 import { Audit } from "./Audit";
 
@@ -33,7 +33,7 @@ async function renderAudit(updates: boolean) {
   };
 }
 
-describe("Audit (VK-64)", () => {
+describe("Audit (SY-64)", () => {
   it("indique que les mises à jour sont manuelles même lorsque app.updates vaut true", async () => {
     const { host, cleanup } = await renderAudit(true);
     try {

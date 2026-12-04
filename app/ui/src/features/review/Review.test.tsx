@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Job, OpPreview, WritePlan } from "../../ipc/api";
 
 const state = vi.hoisted(() => ({ store: {} }));
-vi.mock("../../store", () => ({ useVk: () => state.store }));
+vi.mock("../../store", () => ({ useSy: () => state.store }));
 
 import { Review } from "./Review";
 
@@ -75,7 +75,7 @@ describe("revue d’un plan", () => {
     }
   });
 
-  it("VK-16 : lot haute confiance continue après un conflit, distingue erreur snapshot et faible confiance, et rafraîchit dans finally", async () => {
+  it("SY-16 : lot haute confiance continue après un conflit, distingue erreur snapshot et faible confiance, et rafraîchit dans finally", async () => {
     const toast = vi.fn();
     const refresh = vi.fn();
     const approve = vi.fn(async (id: string) => {
@@ -129,7 +129,7 @@ describe("revue d’un plan", () => {
     }
   });
 
-  it("VK-60 & VK-10 : Envoyer en Inbox + raccourci 'i' passent preview.revision, proposent un rechargement sur conflit, et l'undo signale les conflits", async () => {
+  it("SY-60 & SY-10 : Envoyer en Inbox + raccourci 'i' passent preview.revision, proposent un rechargement sur conflit, et l'undo signale les conflits", async () => {
     const firstLoad = waitForPreview();
     const toast = vi.fn();
     const refresh = vi.fn();
@@ -212,7 +212,7 @@ describe("revue d’un plan", () => {
     }
   });
 
-  it("VK-72 : affiche un ancien job needs_review via listJobsByStates même si store.jobs est saturé par 300 jobs applied", async () => {
+  it("SY-72 : affiche un ancien job needs_review via listJobsByStates même si store.jobs est saturé par 300 jobs applied", async () => {
     const applied300 = Array.from({ length: 300 }, (_, i) => ({ ...job(`done-${i}`), state: "applied" as const }));
     const oldReview = job("old-review-301");
     const listJobsByStates = vi.fn(async () => [oldReview]);

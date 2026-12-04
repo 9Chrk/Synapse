@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { useVk } from "../../store";
+import { useSy } from "../../store";
 
 /** Champ ÉCRITURE SEULE : la clé part au trousseau de l'OS et ne revient jamais à l'interface. */
 export function KeyInput({ provider, onSaved }: { provider: string; onSaved?: () => void }) {
-  const { b, toast, refresh } = useVk();
+  const { b, toast, refresh } = useSy();
   const [v, setV] = useState("");
   return (
     <form

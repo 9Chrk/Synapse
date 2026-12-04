@@ -1,6 +1,6 @@
 # Synapse — Architecture
 
-> **Synapse** (anciennement « Vault Keeper », d'où le préfixe `vk` des crates et de la CLI).
+> **Synapse** (anciennement « Vault Keeper », d'où le préfixe `sy` des crates et de la CLI).
 > « Obsidian » est une marque déposée : l'app n'est ni officielle ni affiliée.
 
 Une app desktop installable (macOS / Windows / Linux) qui centralise **toute
@@ -16,7 +16,7 @@ revue des écritures, jardinage du graphe. Elle remplace l'ancien pipeline Pytho
 | # | Principe | Conséquence concrète |
 |---|---|---|
 | P1 | **Local-first, zéro réseau propre** | L'app n'ouvre **aucune connexion** sauf vers les fournisseurs LLM que l'utilisateur a lui-même déclarés. Pas de télémétrie, pas de polices CDN, pas de mise à jour auto par défaut. |
-| P2 | **Le LLM propose, le code écrit** (hérité de `kb/`) | Le LLM rend du JSON validé par schéma ; seul le module `vk-vault` touche aux fichiers du coffre. |
+| P2 | **Le LLM propose, le code écrit** (hérité de `kb/`) | Le LLM rend du JSON validé par schéma ; seul le module `sy-vault` touche aux fichiers du coffre. |
 | P3 | **Tout est un plan de modifications (`WritePlan`)** | Chaque écriture est un plan affichable, révisable, appliqué de façon atomique et annulable. |
 | P4 | **Couche brute immuable** | Le fichier d'origine est archivé tel quel ; toute note dérivée garde `source:` → tout est recréable. |
 | P5 | **Configuration > code** | Coffres, dossiers, règles, pipelines, prompts, questionnaire : fichiers déclaratifs. On ne touche au code que pour un *nouveau type de capacité*. |
@@ -50,21 +50,21 @@ revue des écritures, jardinage du graphe. Elle remplace l'ancien pipeline Pytho
 │                                                                                │
 │  UI WebView (React)            IPC typé (commandes + événements)               │
 │  ┌──────────────────────┐     ┌────────────────────────────────────────────┐   │
-│  │ Fond ASCII (Worker)  │◄────│  vk-app : commandes minces, tray, hotkeys  │   │
+│  │ Fond ASCII (Worker)  │◄────│  sy-app : commandes minces, tray, hotkeys  │   │
 │  │ Drop zone · Feed     │────►│  (aucune logique métier ici)               │   │
 │  │ LLM live · Revue     │     └───────────────┬────────────────────────────┘   │
 │  │ Watchers · QCM       │                     │ bus d'événements (tokio)       │
 │  └──────────────────────┘                     ▼                                │
 │        CSP: connect-src ipc: only   ┌────────────────────────────────────┐     │
-│                                     │          vk-engine (orchestrateur) │     │
+│                                     │          sy-engine (orchestrateur) │     │
 │                                     └──┬──────┬──────┬──────┬──────┬─────┘     │
 │                                        │      │      │      │      │           │
-│   vk-watch ─► vk-ingest ─► vk-route ─► vk-llm ─► vk-plan ─► vk-vault ─► vk-garden
+│   sy-watch ─► sy-ingest ─► sy-route ─► sy-llm ─► sy-plan ─► sy-vault ─► sy-garden
 │   (dossiers)  (convertir)  (règles)    (SEUL     (WritePlan) (SEUL      (liens,  │
 │                                         réseau)              écriture)  index)  │
 │        ▲                                  │                     │              │
-│   vk-queue (SQLite : jobs, pause, budgets, journal, audit)  ◄────┘              │
-│   vk-secrets (keyring)   vk-config (profil TOML + schéma)   vk-onboarding (QCM) │
+│   sy-queue (SQLite : jobs, pause, budgets, journal, audit)  ◄────┘              │
+│   sy-secrets (keyring)   sy-config (profil TOML + schéma)   sy-onboarding (QCM) │
 └──────────────────────────────────────┬─────────────────────────────────────────┘
                                        │ uniquement vers les cibles déclarées
             ┌──────────────────────────┼──────────────────────────────┐
@@ -74,7 +74,7 @@ revue des écritures, jardinage du graphe. Elle remplace l'ancien pipeline Pytho
                                                                 → son réseau = le sien
 ```
 
-Le même cœur est exposé en **CLI headless `vk`** (serveurs, Linux sans GUI,
+Le même cœur est exposé en **CLI headless `sy`** (serveurs, Linux sans GUI,
 scripts, et surtout : un agent peut tester une modification sans lancer l'UI).
 
 ---
@@ -91,7 +91,7 @@ Règle d'or : **un crate = une responsabilité = un `AGENTS.md`** qui contient
 ## 5. Modèle de données central
 
 ```rust
-// vk-types (extrait)
+// sy-types (extrait)
 struct Job { id, kind: JobKind, source: SourceRef, state: JobState,
              stage: Stage, attempts, priority, est_tokens, created_at }
 
@@ -117,10 +117,10 @@ struct Usage { provider, model, input_tokens, output_tokens, cached_tokens,
                cost_estimate, measured: bool /* false = estimé */, job_id, at }
 ```
 
-Les types font foi : `crates/vk-types`.
+Les types font foi : `crates/sy-types`.
 
 Le `WritePlan` est **le contrat** entre l'intelligence (LLM, règles, plugins) et
-le disque. Tout ce qui veut écrire produit un plan ; `vk-vault` est le seul à
+le disque. Tout ce qui veut écrire produit un plan ; `sy-vault` est le seul à
 l'appliquer.
 
 ---
@@ -147,7 +147,7 @@ Detect ─► Convert ─► Archive ─► Redact ─► Route ─► Distill �
 * Les pipelines sont décrits en TOML (`presets/pipelines/*.toml`) : on peut retirer
   `Distill` (archivage pur), ajouter une étape plugin, changer le prompt, etc.
 
-Synchro de cours : dossier surveillé `mirror = true`, `vk sync <watcher>` (verrou `kb_lock` respecté).
+Synchro de cours : dossier surveillé `mirror = true`, `sy sync <watcher>` (verrou `kb_lock` respecté).
 
 Convertisseurs v1 : `md/txt` (natif), `pdf` (pdfium embarqué), `docx/odt` (XML
 du zip), `html` (readability → markdown, **sans télécharger les images
@@ -162,17 +162,17 @@ CLI de l'utilisateur s'il l'autorise, sinon refusée (P1).
 
 ### 7.1 Trois familles derrière un seul trait
 
-Pseudo-code d'origine ; le contrat réel est `vk_types::Provider`, synchrone (ADR 0003).
+Pseudo-code d'origine ; le contrat réel est `sy_types::Provider`, synchrone (ADR 0003).
 
 | Famille | Exemples | Transport | Mesure des tokens |
 |---|---|---|---|
-| API HTTP | Anthropic, OpenAI, Mistral, Groq, OpenRouter, tout endpoint « OpenAI-compatible » | HTTPS via le client de `vk-llm` | Champ `usage` de la réponse (exact) |
+| API HTTP | Anthropic, OpenAI, Mistral, Groq, OpenRouter, tout endpoint « OpenAI-compatible » | HTTPS via le client de `sy-llm` | Champ `usage` de la réponse (exact) |
 | Local | Ollama, LM Studio, llama.cpp server | HTTP `127.0.0.1` | `prompt_eval_count` / `eval_count` (exact) |
 | Agent CLI | `claude -p`, `codex exec`, `gemini`, … | sous-process, stdin/stdout JSON | Parsé de la sortie JSON de l'agent si dispo (`usage`, `total_cost_usd`…), sinon **estimé** et marqué comme tel |
 
 Sélection, priorités, routage par contenu, relecture/vote : [§17](#17-routage-llm-par-contenu-et-actions) (fait foi).
 
-Ajouter un fournisseur = un fichier `crates/vk-llm/src/providers/<nom>.rs` (ou, pour
+Ajouter un fournisseur = un fichier `crates/sy-llm/src/providers/<nom>.rs` (ou, pour
 un endpoint OpenAI-compatible, **zéro code** : une entrée dans le profil).
 
 ### 7.2 Compteur et budgets
@@ -205,7 +205,7 @@ route vers lui. Un appel en cours peut être annulé (kill du process / abort HT
   contrainte par schéma, `cwd` = dossier temporaire vide, environnement nettoyé
   (liste blanche de variables), timeout, kill de l'arbre de processus.
 * L'agent **ne reçoit jamais le chemin du coffre** ni d'accès en écriture : il
-  rend du JSON, `vk-vault` écrit.
+  rend du JSON, `sy-vault` écrit.
 * Limite assumée et affichée : l'app ne peut pas filtrer le réseau *de l'agent* —
   c'est l'agent choisi par l'utilisateur, qui gère son propre fournisseur.
 
@@ -219,9 +219,9 @@ Exception : `git push` opt-in des coffres (ADR 0007).
 
 | Couche | Mécanisme |
 |---|---|
-| Compilation | `deny.toml` (cargo-deny `bans` + `wrappers`) : `reqwest`, `hyper`, `ureq`, `tokio::net`… autorisés **uniquement** comme dépendances de `vk-llm`. Un autre crate qui les importe → CI rouge. |
-| Lint | `clippy.toml` `disallowed-methods` : `std::net::*`, `std::process::Command` hors `vk-agents`, `std::fs::write/remove*` hors `vk-vault`/`vk-queue`. |
-| Exécution | `vk-llm` construit les clients avec une **liste blanche d'hôtes** dérivée des fournisseurs déclarés ; refus des redirections vers un autre hôte ; HTTPS obligatoire sauf `127.0.0.1/::1`. |
+| Compilation | `deny.toml` (cargo-deny `bans` + `wrappers`) : `reqwest`, `hyper`, `ureq`, `tokio::net`… autorisés **uniquement** comme dépendances de `sy-llm`. Un autre crate qui les importe → CI rouge. |
+| Lint | `clippy.toml` `disallowed-methods` : `std::net::*`, `std::process::Command` hors `sy-agents`, `std::fs::write/remove*` hors `sy-vault`/`sy-queue`. |
+| Exécution | `sy-llm` construit les clients avec une **liste blanche d'hôtes** dérivée des fournisseurs déclarés ; refus des redirections vers un autre hôte ; HTTPS obligatoire sauf `127.0.0.1/::1`. |
 | WebView | CSP : `default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob:; script-src 'self'` — aucune URL distante, polices embarquées, pas de plugin Tauri `http`/`shell` exposé au front. |
 | Mises à jour | Désactivées par défaut. Si l'utilisateur les active : signées (minisign), affichées comme **la seule exception** dans l'écran Sécurité. |
 | Preuve | Écran **Audit** : chaque sortie réseau (heure, fournisseur, hôte, octets, tokens, hash du payload — jamais le contenu). Test d'intégration qui lance l'app sous un proxy espion et échoue si un hôte non déclaré est contacté. |
@@ -238,12 +238,12 @@ Exception : `git push` opt-in des coffres (ADR 0007).
 
 ### 8.3 Secrets
 
-* Clés API saisies dans un champ **écriture seule** → `vk-secrets` → keyring OS.
+* Clés API saisies dans un champ **écriture seule** → `sy-secrets` → keyring OS.
   Le front ne peut jamais relire une clé (aucune commande IPC ne la renvoie).
 * Jamais dans le profil TOML, les logs, l'audit, les rapports de bug, les exports.
 * Logs passés dans le même `scrub()` que le contenu.
 
-### 8.4 Intégrité des coffres (`vk-vault`)
+### 8.4 Intégrité des coffres (`sy-vault`)
 
 * **Jail** : chemin canonicalisé, doit rester sous la racine d'un coffre
   enregistré ; refus des liens symboliques sortants, de `..`, des chemins absolus
@@ -255,7 +255,7 @@ Exception : `git push` opt-in des coffres (ADR 0007).
   job » / « Annuler les 24 dernières heures ». Option snapshot `git` local avant
   chaque lot (sans push, sauf si l'utilisateur le configure).
 * Jamais de suppression ni de réécriture d'une note existante ; notes verrouillées
-  par `vk_lock: true` (équivalent de `kb_lock`) intouchables.
+  par `sy_lock: true` (équivalent de `kb_lock`) intouchables.
 
 ### 8.5 Injection de prompt
 
@@ -426,7 +426,7 @@ Voir [`AGENTS.md`](../AGENTS.md), section « Je veux X → je modifie Y ».
 * Traits Rust stables (`Converter`, `Provider`, `AgentAdapter`, `Stage`) avec
   tests de conformité génériques : une nouvelle implémentation hérite gratuitement
   de la batterie de tests.
-* Tests *golden* : tests bout en bout de `vk-engine` (LLM simulé) vers le `WritePlan`
+* Tests *golden* : tests bout en bout de `sy-engine` (LLM simulé) vers le `WritePlan`
   attendu, pour que tout changement de comportement soit visible dans le diff .
 * `just doctor` : vérifie toolchain, keyring, fournisseurs, droits sur les coffres.
 * Bindings TS générés : impossible de désynchroniser UI et cœur.
@@ -442,13 +442,13 @@ dossiers standard de l'OS (`directories` crate) — `config/` (profil),
 `data/` (SQLite, journal, audit), `logs/`.
 
 Démarrage auto optionnel (login item / tâche planifiée / autostart XDG) ; l'app
-vit dans le tray. Mode headless : `vk daemon` (service systemd / launchd possible).
+vit dans le tray. Mode headless : `sy daemon` (service systemd / launchd possible).
 
 ---
 
 ## 14. Migration depuis `kb`
 
-`vk import-kb-config <chemin>/kb/config.json --dry-run` convertit l'ancienne configuration Python
+`sy import-kb-config <chemin>/kb/config.json --dry-run` convertit l'ancienne configuration Python
 en `profile.toml` (coffres, dossiers, couleurs, règles, Ollama, motifs de secrets, seuils de capture).
 Le pipeline Python lui-même n'existe plus.
 
@@ -464,7 +464,7 @@ Jalons M0–M7 livrés (M6 : signature en attente de certificats).
 
 **Tranchées**
 
-* Nom : **Synapse** (les identifiants techniques `vk` / `vault-keeper` restent pour la compatibilité des profils et données).
+* Nom : **Synapse** (les identifiants techniques `sy` / `vault-keeper` restent pour la compatibilité des profils et données).
 
 * Rust natif, sans sidecar Python (ADR 0002).
 * Licence Apache-2.0 (README).
@@ -479,8 +479,8 @@ Jalons M0–M7 livrés (M6 : signature en attente de certificats).
 
 ## 17. Routage LLM par contenu et actions
 
-Contrat de conception du lot D. Les frontières ne changent pas : réseau = `vk-llm`,
-sous-process = `vk-agents`, écriture de coffre = `WritePlan` appliqué par `vk-vault`,
+Contrat de conception du lot D. Les frontières ne changent pas : réseau = `sy-llm`,
+sous-process = `sy-agents`, écriture de coffre = `WritePlan` appliqué par `sy-vault`,
 **le LLM propose, le code écrit**.
 
 ### D1 — Plusieurs fournisseurs actifs
@@ -494,7 +494,7 @@ enabled = true     # défaut true ; false = ignoré par la sélection et le rout
 priority = 10      # défaut 100 ; plus petit = essayé d'abord (à type égal)
 ```
 
-* `vk_llm::select` ignore les fournisseurs `enabled = false`. Un fournisseur routé mais
+* `sy_llm::select` ignore les fournisseurs `enabled = false`. Un fournisseur routé mais
   désactivé se comporte comme un fournisseur en pause : repli **local uniquement**
   (si `llm.local_fallback`), jamais de bascule silencieuse vers le cloud.
 * À type égal (ordre de la politique `local_first`…), tri par `priority` puis ordre de déclaration.
@@ -507,11 +507,11 @@ Nouvelle étape `classify` (entre `redact` et `route`, optionnelle dans un pipel
 
 ```
 redact ──► classify ──► route ──► distill(action) ──► plan(action) ──► review ──► apply
-             │             └ règles déterministes (vk-route), action choisie
+             │             └ règles déterministes (sy-route), action choisie
              └ Classification { kind, lang, sensitivity, length, has_code, has_math, source }
 ```
 
-* **Calcul déterministe** (toujours, pur, `vk-route::classify`) : `length`
+* **Calcul déterministe** (toujours, pur, `sy-route::classify`) : `length`
   (`short` < 2 000 car. ≤ `medium` < 20 000 ≤ `long`), `has_code`, `has_math`,
   `lang` (mots-outils), `kind` (extension + mots-clés), `sensitivity` (indices).
 * **LLM optionnel** (`LlmTask::Classify`, petit modèle) : ne fournit que `kind`, `lang`,
@@ -543,7 +543,7 @@ action = "tag_link"
 `when` : `kind`, `lang`, `sensitivity`, `length` (chaîne ou liste = « l'un de »),
 `has_code`, `has_math` (booléens). Champ absent = indifférent.
 
-Résolution (`vk_llm::route::resolve`) :
+Résolution (`sy_llm::route::resolve`) :
 
 1. Première route qui correspond **et** dont le fournisseur est utilisable (actif, pas en
    pause, autorisé par la politique, **autorisé pour la sensibilité**). `secret` ⇒ seul un
@@ -581,12 +581,12 @@ classification + route + estimation **sans aucun appel LLM** (pour l'UI).
   > `action` de la route `[[llm.routes]]` > `create`.
 * Validation : cibles **dans le catalogue** transmis au LLM (jamais un chemin inventé),
   dossiers autorisés, longueurs bornées, chemins relatifs sûrs ; tests golden
-  (`crates/vk-plan/tests/golden/`).
+  (`crates/sy-plan/tests/golden/`).
 * Prompts : `presets/prompts/actions/<action>.md`.
 
 ### D3 / D5
 
-* Adaptateur `qwen-code` (binaire `qwen`) dans `vk-agents` : même bac à sable, sortie JSON,
+* Adaptateur `qwen-code` (binaire `qwen`) dans `sy-agents` : même bac à sable, sortie JSON,
   outils désactivés. Preset Ollama `qwen3` pour classer / résumer (recommandé).
 * Détection (`Engine::detect_llms`) : Ollama sur la boucle locale (`GET /api/tags`, refuse
   tout hôte non loopback, 0 redirection) + CLI dans le `PATH` (`claude`, `codex`, `gemini`, `qwen`).
@@ -596,9 +596,9 @@ classification + route + estimation **sans aucun appel LLM** (pour l'UI).
 ## 18. Régulation thermique
 
 But : Vault Keeper tourne en tâche de fond et ne doit pas faire hurler les ventilateurs.
-Une sonde **en lecture seule** (`crates/vk-system`) lit l'état de la machine ; un
+Une sonde **en lecture seule** (`crates/sy-system`) lit l'état de la machine ; un
 **gouverneur pur** (même crate, aucune IO) en déduit un *régime* ; le moteur
-(`crates/vk-engine/src/thermal.rs`) applique ce régime.
+(`crates/sy-engine/src/thermal.rs`) applique ce régime.
 
 ### Limite assumée
 
@@ -614,7 +614,7 @@ sur Apple Silicon (ni de façon portable ailleurs). On se fonde donc sur :
 Seuils Linux (température max des zones) : < 70 °C `Nominal`, < 80 `Fair`, < 90 `Serious`, sinon `Critical`.
 Tout ce qui ne se lit pas vaut `Unknown` / `None` : le gouverneur l'ignore (jamais d'erreur bloquante).
 
-### Types (`vk-types/src/system.rs`, exportés en TS)
+### Types (`sy-types/src/system.rs`, exportés en TS)
 
 ```rust
 enum ThermalMode  { Performance, Balanced /*défaut*/, Quiet, Auto }   // profil : app.thermal_mode
@@ -668,11 +668,11 @@ Lissage CPU : moyenne mobile exponentielle, α = 0,3 par échantillon.
 * **Changement de mode** par l'utilisateur : appliqué immédiatement dans les deux sens.
 * Échantillonnage : toutes les 5 s sur secteur, 15 s sur batterie.
 
-### Intégration moteur (`vk-engine/src/thermal.rs`)
+### Intégration moteur (`sy-engine/src/thermal.rs`)
 
 * `Engine` porte un `Arc<Thermal>` (gouverneur + sonde derrière des `Mutex`). Par défaut
   la sonde est `NullProbe` (tout `Unknown`) : **aucun test ne dépend de la machine**.
-* `Engine::spawn_thermal(probe)` (appelé par l'app et `vk daemon`, pas par `spawn_daemon`)
+* `Engine::spawn_thermal(probe)` (appelé par l'app et `sy daemon`, pas par `spawn_daemon`)
   lance le fil d'échantillonnage ; `Engine::thermal_tick_at(now_ms)` fait un pas (tests :
   `SimulatedProbe` + horloge injectée).
 * Pause **thermique** du LLM local : en mémoire, jamais persistée, distincte de la pause
@@ -684,7 +684,7 @@ Lissage CPU : moyenne mobile exponentielle, α = 0,3 par échantillon.
   étapes attend donc plusieurs fois : bridage volontairement plus fort) et ne démarre aucun job si
   `max_concurrent_jobs = 0`.
 * Porte thermique : les étapes LLM (Route, Classify, Distill) refusent d'entrer tant que le LLM local
-  est en pause thermique (`VkError::Paused`), même sans routage explicite, pour qu'aucune politique
+  est en pause thermique (`SyError::Paused`), même sans routage explicite, pour qu'aucune politique
   (`LocalFirst`…) ne bascule vers le cloud pendant la pause.
 * Limite connue : à la reprise thermique, tous les jobs `Paused` sont remis en file ; ceux qu'une pause
   utilisateur retient y retournent aussitôt (bruit d'événements, pas d'effet sur le résultat).
@@ -694,16 +694,16 @@ Lissage CPU : moyenne mobile exponentielle, α = 0,3 par échantillon.
 
 ### Recette manuelle (tray, Lot E2)
 
-À faire à la main (l'app Tauri n'est pas testée par la CI). Logique couverte par `cargo test -p vk-engine tray`.
+À faire à la main (l'app Tauri n'est pas testée par la CI). Logique couverte par `cargo test -p sy-engine tray`.
 
 **macOS**
 1. Au repos, la barre de menus affiche `⟡` (sans nombre).
 2. Déposer 3 fichiers : le titre passe à `⟡ 3` (puis décroît) et le glyphe alterne discrètement (⟡ ◇ ⟡ ◆, ~0,7 s) tant que des jobs tournent ; l'animation s'arrête à `⟡` au repos.
 3. Le menu liste les jobs en cours avec leur étape (5 max, puis « … et N autres »), les tokens du jour (ex. `12,3 k`) et le dernier résultat (terminé / à revoir / échec + titre).
-4. Sous-menu « Thermique » : choisir Silencieux ; la coche suit et `vk thermal` affiche le mode `quiet`. Refaire avec Performance, Équilibré, Auto. Le régime actuel est affiché (désactivé) dans le sous-menu.
-5. Pause globale : cocher ; un nouveau job s'arrête après masquage (`vk status`), la case reste cochée. Décocher : reprise.
-6. Pause par fournisseur : cocher un fournisseur ; il n'est plus choisi (`vk status`) ; la raccourci ⌘⇧P reste synchronisé avec la case « Pause globale ».
-7. État thermique réel : lancer une charge CPU (ex. `yes > /dev/null` ×N) en mode Silencieux et vérifier avec `vk thermal` que le régime monte (Reduced puis Minimal) et que le menu l'indique après quelques secondes.
+4. Sous-menu « Thermique » : choisir Silencieux ; la coche suit et `sy thermal` affiche le mode `quiet`. Refaire avec Performance, Équilibré, Auto. Le régime actuel est affiché (désactivé) dans le sous-menu.
+5. Pause globale : cocher ; un nouveau job s'arrête après masquage (`sy status`), la case reste cochée. Décocher : reprise.
+6. Pause par fournisseur : cocher un fournisseur ; il n'est plus choisi (`sy status`) ; la raccourci ⌘⇧P reste synchronisé avec la case « Pause globale ».
+7. État thermique réel : lancer une charge CPU (ex. `yes > /dev/null` ×N) en mode Silencieux et vérifier avec `sy thermal` que le régime monte (Reduced puis Minimal) et que le menu l'indique après quelques secondes.
 8. Mode Auto, débrancher le secteur : le régime passe à Reduced (batterie → Quiet) ; rebrancher : retour progressif (délais d'hystérésis de ce document).
 9. Aucune activité CPU au repos : le fil du tray reste bloqué (pas de rafraîchissement sans événement).
 
@@ -720,7 +720,7 @@ Lissage CPU : moyenne mobile exponentielle, α = 0,3 par échantillon.
 ### Principes directeurs
 
 1. **Opt-in strict (désactivé par défaut)** : le thème **Obsidienne** reste le thème par défaut au premier démarrage. L'utilisateur active Liquid Glass à volonté depuis **Réglages → Apparence → Liquid Glass (Apple)** (ou via `⌘K` → *Activer Liquid Glass*).
-   - Clé `localStorage` : `vk.liquid_glass` (`false` par défaut).
+   - Clé `localStorage` : `sy.liquid_glass` (`false` par défaut).
    - Attribut racine : `html[data-material="liquid-glass"]` (absent lorsque désactivé → zéro impact CSS/GPU).
 2. **Hiérarchie optique « Verre Fumé Obsidienne »** (sombre, Apple Pro / visionOS dark) :
    - **Niveau 0 (Canvas)** : obsidienne profonde `#040507`, faisceaux diagonaux de lumière (`body::before`) que les dalles réfractent, grain fractal SVG inline à 1,4 % ([Grain.tsx](../app/ui/src/components/Grain.tsx)). Le fond ASCII reste masqué sous le texte (`MASKED` / `MASKED_TEXT`) pour la lisibilité ; ses couleurs suivent `data-material` en direct.
@@ -748,8 +748,8 @@ Lissage CPU : moyenne mobile exponentielle, α = 0,3 par échantillon.
 
 ### ADR 0002 — Cœur Rust natif, `kb` Python non embarqué
 
-**Décision** : cœur en crates Rust ; le pipeline Python `kb/` reste indépendant (il peut devenir client via `vk text` / `vk add`). Pas de sidecar PyInstaller.
-**Conséquences** : un seul binaire signé ; frontières vérifiées à la compilation ; la logique de `kb/vaultlib.py` a été portée dans `vk-vault::render` (mêmes règles d'ajout daté / anti-doublon).
+**Décision** : cœur en crates Rust ; le pipeline Python `kb/` reste indépendant (il peut devenir client via `sy text` / `sy add`). Pas de sidecar PyInstaller.
+**Conséquences** : un seul binaire signé ; frontières vérifiées à la compilation ; la logique de `kb/vaultlib.py` a été portée dans `sy-vault::render` (mêmes règles d'ajout daté / anti-doublon).
 
 ### ADR 0003 — Cœur synchrone + threads (écart à l'architecture)
 
@@ -760,7 +760,7 @@ Lissage CPU : moyenne mobile exponentielle, α = 0,3 par échantillon.
 
 ### ADR 0004 — Types TypeScript générés par ts-rs (écart : tauri-specta)
 
-**Décision** : les types de domaine (`vk-types`, `Status`) sont générés par `ts-rs` (`just gen-bindings`) dans `app/ui/src/ipc/generated`. Les signatures de commandes restent écrites à la main dans `api.ts` (une ligne par commande).
+**Décision** : les types de domaine (`sy-types`, `Status`) sont générés par `ts-rs` (`just gen-bindings`) dans `app/ui/src/ipc/generated`. Les signatures de commandes restent écrites à la main dans `api.ts` (une ligne par commande).
 **Pourquoi** : tauri-specta v2 était en RC ; ts-rs est stable et ne dépend pas de Tauri. Les `u64` sont exposés en `number` (post-traitement) — valeurs < 2^53.
 
 ### ADR 0005 — Plugins : wasmi sans import (écart : wasmtime + WASI)
@@ -771,22 +771,22 @@ Lissage CPU : moyenne mobile exponentielle, α = 0,3 par échantillon.
 
 ### ADR 0006 — Empreinte SHA-256 plutôt que mtime pour les conflits
 
-**Décision** : chaque `WritePlan` porte `base` = SHA-256 des fichiers ciblés au moment de la planification ; `vk-vault` refuse d'appliquer si le disque diffère (`Conflict` → replanification + revue). L'annulation vérifie aussi l'empreinte de ce qui a été écrit.
+**Décision** : chaque `WritePlan` porte `base` = SHA-256 des fichiers ciblés au moment de la planification ; `sy-vault` refuse d'appliquer si le disque diffère (`Conflict` → replanification + revue). L'annulation vérifie aussi l'empreinte de ce qui a été écrit.
 **Pourquoi** : les mtime sont peu fiables avec iCloud/Syncthing/Obsidian Sync (horodatages réécrits, résolution FAT).
 
-### ADR 0007 — `git push` des coffres : seule sortie réseau hors `vk-llm`, opt-in
+### ADR 0007 — `git push` des coffres : seule sortie réseau hors `sy-llm`, opt-in
 
-**Contexte** : le pipeline Python poussait les coffres vers GitHub toutes les heures (`hooks/git_backup_vaults.sh`). Le lot F remplace ce script par `vk backup`, alors que le principe P1 réserve tout le réseau à `vk-llm`.
-**Décision** : `vk-agents::git::sync_remote` lance `git pull --rebase --autostash` puis `git push` vers `origin`, dans le bac à sable des sous-process (`GIT_TERMINAL_PROMPT=0`, SSH en `BatchMode`, liste blanche de sous-commandes, jamais `--force`, rebase abandonné en cas de conflit). Elle n'est appelée que pour un coffre `git_push = true` (qui exige `git_backup = true`) et peut être coupée par `vk backup --no-push`. Chaque synchronisation est inscrite dans l'audit réseau (`vk audit`, fournisseur `git`). `snapshot` et `backup` restent sans réseau (le helper local refuse `push`/`fetch`/`pull`/`clone`/`remote`/`submodule`).
-**Pourquoi** : la destination est le dépôt de l'utilisateur lui-même, choisi par lui ; aucun contenu ne part vers un tiers que l'utilisateur n'a pas configuré. Réimplémenter le protocole git dans `vk-llm` serait disproportionné.
-**Conséquences** : désactivé par défaut (y compris après `vk import-kb-config`) ; à activer coffre par coffre. Le filtrage réseau de `vk-llm` (liste blanche d'hôtes) ne s'applique pas au sous-process git.
+**Contexte** : le pipeline Python poussait les coffres vers GitHub toutes les heures (`hooks/git_backup_vaults.sh`). Le lot F remplace ce script par `sy backup`, alors que le principe P1 réserve tout le réseau à `sy-llm`.
+**Décision** : `sy-agents::git::sync_remote` lance `git pull --rebase --autostash` puis `git push` vers `origin`, dans le bac à sable des sous-process (`GIT_TERMINAL_PROMPT=0`, SSH en `BatchMode`, liste blanche de sous-commandes, jamais `--force`, rebase abandonné en cas de conflit). Elle n'est appelée que pour un coffre `git_push = true` (qui exige `git_backup = true`) et peut être coupée par `sy backup --no-push`. Chaque synchronisation est inscrite dans l'audit réseau (`sy audit`, fournisseur `git`). `snapshot` et `backup` restent sans réseau (le helper local refuse `push`/`fetch`/`pull`/`clone`/`remote`/`submodule`).
+**Pourquoi** : la destination est le dépôt de l'utilisateur lui-même, choisi par lui ; aucun contenu ne part vers un tiers que l'utilisateur n'a pas configuré. Réimplémenter le protocole git dans `sy-llm` serait disproportionné.
+**Conséquences** : désactivé par défaut (y compris après `sy import-kb-config`) ; à activer coffre par coffre. Le filtrage réseau de `sy-llm` (liste blanche d'hôtes) ne s'applique pas au sous-process git.
 
 ### ADR 0008 — PDF : réparation de xref + rasterisation `hayro` pour l'OCR
 
 **Contexte** : deux bugs réels. (1) Un PDF scanné (image seule) renvoyait `NeedsTool("ocr")` et le moteur passait le PDF brut à tesseract, qui ne lit pas les PDF (« Pdf reading is not supported / Leptonica Error in pixRead ») : 208 jobs échoués. (2) Un PDF à table xref cassée (`Xref(Start)`, « invalid start value ») faisait échouer `pdf-extract` sans aucun repli (« PDF illisible »).
 **Options** : `pdftoppm` / poppler (absent de la machine, dépendance système à installer) ; repli natif macOS (`sips` : 1re page seulement ; PDFKit : Swift/FFI, macOS seul) ; `pdfium-render` (bibliothèque dynamique à fournir, FFI) ; `mupdf` (C + AGPL, incompatible avec nos licences) ; `hayro` (Rust pur, `forbid(unsafe)`, Apache-2.0 OR MIT, analyseur tolérant aux xref cassées).
-**Décision** : `hayro` dans `vk-ingest` (pur, en mémoire : `pdf::PdfRaster`). Le texte direct (`pdf-extract`) passe d'abord, puis une **réparation de xref** bornée (`pdf::repair_xref` : un scan linéaire des `N G obj`, catalogue retrouvé par `/Type /Catalog`, nouvelle xref classique + trailer ajoutés en fin de fichier), puis, si le texte reste vide ou le PDF illisible mais ouvrable par hayro, `NeedsTool("ocr")`. Le moteur rasterise chaque page depuis l'artefact `raw` (échelle 2, côté max 3500 px), `vk-agents::tools::ocr_image` lance tesseract image par image (`fra+eng` si l'app est en français et `fra` installé). Un PDF n'est plus jamais passé à tesseract.
-**Conséquences** : binaire un peu plus gros (hayro, vello_cpu, image) ; rendu moins complet que poppler mais suffisant pour des scans ; OCR borné (`vk_ingest::pdf::limits` : 200 pages, 20 min par document, 120 s par page) avec troncature signalée dans les métadonnées ; pages en échec notées `[page N : OCR impossible]` sans faire échouer le document ; tesseract absent ⇒ job `Skipped` avec la commande d'installation (`vk retry --failed` pour relancer). Les PDF dont les objets sont tous compressés (`ObjStm`) ne sont pas réparables : ils passent directement par l'OCR rasterisé. `vk doctor` diagnostique tesseract, les données `fra` et la rasterisation.
+**Décision** : `hayro` dans `sy-ingest` (pur, en mémoire : `pdf::PdfRaster`). Le texte direct (`pdf-extract`) passe d'abord, puis une **réparation de xref** bornée (`pdf::repair_xref` : un scan linéaire des `N G obj`, catalogue retrouvé par `/Type /Catalog`, nouvelle xref classique + trailer ajoutés en fin de fichier), puis, si le texte reste vide ou le PDF illisible mais ouvrable par hayro, `NeedsTool("ocr")`. Le moteur rasterise chaque page depuis l'artefact `raw` (échelle 2, côté max 3500 px), `sy-agents::tools::ocr_image` lance tesseract image par image (`fra+eng` si l'app est en français et `fra` installé). Un PDF n'est plus jamais passé à tesseract.
+**Conséquences** : binaire un peu plus gros (hayro, vello_cpu, image) ; rendu moins complet que poppler mais suffisant pour des scans ; OCR borné (`sy_ingest::pdf::limits` : 200 pages, 20 min par document, 120 s par page) avec troncature signalée dans les métadonnées ; pages en échec notées `[page N : OCR impossible]` sans faire échouer le document ; tesseract absent ⇒ job `Skipped` avec la commande d'installation (`sy retry --failed` pour relancer). Les PDF dont les objets sont tous compressés (`ObjStm`) ne sont pas réparables : ils passent directement par l'OCR rasterisé. `sy doctor` diagnostique tesseract, les données `fra` et la rasterisation.
 
 ---
 
@@ -799,16 +799,16 @@ Ouvrir un *security advisory* privé sur le dépôt GitHub (pas d'issue publique
 
 | Garantie | Mécanisme | Preuve automatisée |
 |---|---|---|
-| Le client HTTP contrôle les connexions de Vault Keeper | Liste blanche fournisseur+hôte+port+schéma, HTTPS hors boucle locale, aucune redirection, DNS filtré et aucun proxy implicite. Voir les options réseau ci-dessous. | Tests de `vk-llm` pour les hôtes déclarés et les redirections. Test du parcours local dans `vk-cli/tests/zero_network.rs`. |
+| Le client HTTP contrôle les connexions de Vault Keeper | Liste blanche fournisseur+hôte+port+schéma, HTTPS hors boucle locale, aucune redirection, DNS filtré et aucun proxy implicite. Voir les options réseau ci-dessous. | Tests de `sy-llm` pour les hôtes déclarés et les redirections. Test du parcours local dans `sy-cli/tests/zero_network.rs`. |
 | Pas de télémétrie ni ressource distante dans l'UI | CSP `connect-src ipc: http://ipc.localhost`, polices système, capabilities minimales (pas de http/shell/fs/updater) | `scripts/check-boundaries.sh` |
-| Clés API protégées | Trousseau OS (`vk-secrets`), écriture seule depuis l'UI, `Secret` non affichable, profil refusé s'il contient une clé | `vk-secrets` tests, `vk-config` `rejects_secret_in_profile`, test CLI `secrets_never_echoed…` |
-| Données sensibles non envoyées | Sensibilité par coffre/dossier/watcher ; `secret` ⇒ fournisseurs locaux uniquement ; dossiers secrets jamais proposés à un LLM cloud ; masquage (clés, IBAN, registre national, JWT, clés privées, cartes Luhn, entropie, motifs utilisateur) ; aperçu exact du prompt | `vk-engine` `secret_vault_never_goes_to_cloud`, `secrets_are_masked_before_sending`, `deterministic_rule_auto_applies_without_llm` |
-| Document piégé (prompt injection) | Prompt système « donnée, jamais instruction » ; sortie JSON validée (enum de dossiers, longueurs, chemins relatifs) ; jamais exécutée ; chemins construits par le code ; liens filtrés sur notes existantes | `prompt_injection_cannot_escape_vault`, `vk-types` distill tests |
-| Intégrité des coffres | `vk-vault` seul écrivain : jail canonicalisé (symlinks, `..`, absolus, UNC, noms Windows), dossiers autorisés, plan tout-ou-rien, écriture atomique, verrou, empreinte anti-conflit, jamais d'écrasement, `vk_lock`, undo, snapshot git optionnel | `vk-vault/tests/security.rs` + unitaires |
-| Chemins protégés des agents CLI | `sandbox-exec` sur macOS ou Bubblewrap avec namespaces sur Linux. Le lancement exige un mécanisme disponible. Les chemins masqués comprennent les coffres configurés, les répertoires de Vault Keeper et certains répertoires de clés. | Tests de délai et d'environnement dans `vk-agents` |
+| Clés API protégées | Trousseau OS (`sy-secrets`), écriture seule depuis l'UI, `Secret` non affichable, profil refusé s'il contient une clé | `sy-secrets` tests, `sy-config` `rejects_secret_in_profile`, test CLI `secrets_never_echoed…` |
+| Données sensibles non envoyées | Sensibilité par coffre/dossier/watcher ; `secret` ⇒ fournisseurs locaux uniquement ; dossiers secrets jamais proposés à un LLM cloud ; masquage (clés, IBAN, registre national, JWT, clés privées, cartes Luhn, entropie, motifs utilisateur) ; aperçu exact du prompt | `sy-engine` `secret_vault_never_goes_to_cloud`, `secrets_are_masked_before_sending`, `deterministic_rule_auto_applies_without_llm` |
+| Document piégé (prompt injection) | Prompt système « donnée, jamais instruction » ; sortie JSON validée (enum de dossiers, longueurs, chemins relatifs) ; jamais exécutée ; chemins construits par le code ; liens filtrés sur notes existantes | `prompt_injection_cannot_escape_vault`, `sy-types` distill tests |
+| Intégrité des coffres | `sy-vault` seul écrivain : jail canonicalisé (symlinks, `..`, absolus, UNC, noms Windows), dossiers autorisés, plan tout-ou-rien, écriture atomique, verrou, empreinte anti-conflit, jamais d'écrasement, `sy_lock`, undo, snapshot git optionnel | `sy-vault/tests/security.rs` + unitaires |
+| Chemins protégés des agents CLI | `sandbox-exec` sur macOS ou Bubblewrap avec namespaces sur Linux. Le lancement exige un mécanisme disponible. Les chemins masqués comprennent les coffres configurés, les répertoires de Vault Keeper et certains répertoires de clés. | Tests de délai et d'environnement dans `sy-agents` |
 | Archives brutes et sauvegarde distante | Le routage choisit le coffre avant l'archivage. Un transfert vers un coffre moins sensible est refusé. Le dossier d'archives doit fournir le niveau de protection requis. Un coffre avec un périmètre marqué `secret` est éligible à la sauvegarde Git locale uniquement. | `cross_vault_archive_cannot_lower_source_sensitivity` |
-| Plugins sans pouvoir | WASM sans aucun import, carburant et mémoire bornés | `vk-plugins` tests |
-| Fichiers hostiles | Tailles max, bombes zip, PDF malformés isolés, pas d'entités XML externes, HTML sans scripts ni téléchargement | `vk-ingest` tests |
+| Plugins sans pouvoir | WASM sans aucun import, carburant et mémoire bornés | `sy-plugins` tests |
+| Fichiers hostiles | Tailles max, bombes zip, PDF malformés isolés, pas d'entités XML externes, HTML sans scripts ni téléchargement | `sy-ingest` tests |
 | XSS dans la webview | Aucun HTML interprété (texte en `<pre>`), interdiction de `dangerouslySetInnerHTML`/`innerHTML`/`eval` | `scripts/check-boundaries.sh` |
 | Supply chain | Lockfiles, `cargo deny` (bans, licences, sources), `cargo audit`, `npm audit`, `unsafe` interdit | CI |
 

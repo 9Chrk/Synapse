@@ -10,22 +10,22 @@ const key = (k: string, mods: Partial<{ metaKey: boolean; ctrlKey: boolean; shif
 describe("replis mémorisés", () => {
   it("lit et écrit les préférences, défaut si absent ou illisible", () => {
     const s = mem();
-    expect(readPref("vk.x", true, s)).toBe(true);
-    writePref("vk.x", false, s);
-    expect(readPref("vk.x", true, s)).toBe(false);
-    s.m.set("vk.bad", "{pas du json");
-    expect(readPref("vk.bad", 3, s)).toBe(3);
-    expect(readPref("vk.x", 1, null)).toBe(1);
+    expect(readPref("sy.x", true, s)).toBe(true);
+    writePref("sy.x", false, s);
+    expect(readPref("sy.x", true, s)).toBe(false);
+    s.m.set("sy.bad", "{pas du json");
+    expect(readPref("sy.bad", 3, s)).toBe(3);
+    expect(readPref("sy.x", 1, null)).toBe(1);
     const broken: KvStore = { getItem: () => null, setItem: () => { throw new Error("plein"); } };
-    expect(() => writePref("vk.y", 1, broken)).not.toThrow();
+    expect(() => writePref("sy.y", 1, broken)).not.toThrow();
   });
 
   it("clé de panneau stable : id prioritaire, titre sans compteur ni accents", () => {
-    expect(panelKey(undefined, "En attente (3)")).toBe("vk.panel.en-attente");
+    expect(panelKey(undefined, "En attente (3)")).toBe("sy.panel.en-attente");
     expect(panelKey(undefined, "En attente (12)")).toBe(panelKey(undefined, "En attente"));
-    expect(panelKey(undefined, "Hôtes autorisés")).toBe("vk.panel.hotes-autorises");
-    expect(panelKey("llm-providers", "Fournisseurs")).toBe("vk.panel.llm-providers");
-    expect(panelKey(undefined, "!!")).toBe("vk.panel.sans-titre");
+    expect(panelKey(undefined, "Hôtes autorisés")).toBe("sy.panel.hotes-autorises");
+    expect(panelKey("llm-providers", "Fournisseurs")).toBe("sy.panel.llm-providers");
+    expect(panelKey(undefined, "!!")).toBe("sy.panel.sans-titre");
   });
 
   it("raccourci ⌘B / ⌘\\ (Ctrl ailleurs), pas avec Maj ou Alt", () => {

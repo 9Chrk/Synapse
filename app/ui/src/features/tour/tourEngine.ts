@@ -12,7 +12,7 @@ export interface Rect {
 }
 export type Side = "top" | "bottom" | "left" | "right" | "center";
 
-export const TOUR_KEY = "vk.tour.v1";
+export const TOUR_KEY = "sy.tour.v1";
 
 export const idle = (): TourState => ({ index: 0, status: "idle" });
 export const start = (): TourState => ({ index: 0, status: "active" });

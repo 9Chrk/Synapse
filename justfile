@@ -41,7 +41,7 @@ audit:
 # Régénère les types TypeScript depuis Rust (ts-rs). Ne jamais éditer app/ui/src/ipc/generated à la main.
 gen-bindings:
     rm -rf {{ui}}/src/ipc/generated
-    cargo test -q -p vk-types -p vk-engine --features ts export_bindings
+    cargo test -q -p sy-types -p sy-engine --features ts export_bindings
     perl -pi -e 's/\bbigint\b/number/g' {{ui}}/src/ipc/generated/*.ts
 
 # Archive les symboles (.dSYM / .dwp / .pdb) et écrit l'identité du build (target/release/build-id.txt).
@@ -69,12 +69,12 @@ build-id:
       echo "symbol_archived=target/release/symbols/$name" >> "$out"
     done
     if command -v dwarfdump >/dev/null 2>&1; then
-      for item in target/release/vk target/release/vault-keeper target/release/symbols/*.dSYM target/release/bundle/macos/*.app/Contents/MacOS/*; do
+      for item in target/release/sy target/release/vault-keeper target/release/symbols/*.dSYM target/release/bundle/macos/*.app/Contents/MacOS/*; do
         [ -e "$item" ] || continue
         dwarfdump --uuid "$item" 2>/dev/null >> "$out" || true
       done
     elif command -v readelf >/dev/null 2>&1; then
-      for bin in target/release/vk target/release/vault-keeper; do
+      for bin in target/release/sy target/release/vault-keeper; do
         [ -f "$bin" ] || continue
         bid=$(readelf -n "$bin" 2>/dev/null | awk '/Build ID:/ { print $3; exit }' || true)
         [ -n "$bid" ] && echo "build_id(${bin})=${bid}" >> "$out"
@@ -87,15 +87,15 @@ build: setup
     cd app/src-tauri && ../ui/node_modules/.bin/tauri build
     {{just_executable()}} build-id
 
-# CLI headless `vk` en release.
+# CLI headless `sy` en release.
 cli:
-    cargo build --release -p vk-cli
+    cargo build --release -p sy-cli
     {{just_executable()}} build-id
-    @echo "binaire : target/release/vk"
+    @echo "binaire : target/release/sy"
 
 # Diagnostic de l'installation (profil, coffres, trousseau, fournisseurs, outils).
 doctor:
-    cargo run -q -p vk-cli -- doctor
+    cargo run -q -p sy-cli -- doctor
 
 # CI locale complète.
 ci: lint test gen-bindings

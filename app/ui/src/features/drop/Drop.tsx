@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { isTauri, type DropReport } from "../../ipc/api";
-import { useVk } from "../../store";
+import { useSy } from "../../store";
 import { Empty, Panel, StageBar, StateTag } from "../../components/ui";
 import { Icon, type IconName } from "../../components/Icon";
 import type { ScreenProps } from "../../nav";
@@ -16,7 +16,7 @@ const TABS: { id: Tab; label: string; icon: IconName }[] = [
   { id: "text", label: "Texte", icon: "pencil" },
 ];
 
-/** Résumé concis d'un `DropReport` (VK-05) pour le toast. */
+/** Résumé concis d'un `DropReport` (SY-05) pour le toast. */
 export function dropReportFeedback(
   report: DropReport,
   vault?: string,
@@ -67,7 +67,7 @@ function Shortcut() {
  * où sur l'écran bascule sur l'onglet Fichiers et allume la zone.
  */
 export function Drop({ go }: ScreenProps) {
-  const { b, jobs, setHover, toast, globalPaused, status } = useVk();
+  const { b, jobs, setHover, toast, globalPaused, status } = useSy();
   const [tab, setTab] = useState<Tab>("files");
   const [over, setOver] = useState(false);
   const [vault, setVault] = useState(""); // "" = laisser l'aiguillage décider

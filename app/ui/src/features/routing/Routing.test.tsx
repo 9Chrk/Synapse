@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { PresetDiff, PresetInfo, ProfileJson } from "../../ipc/api";
 
 const state = vi.hoisted(() => ({ store: {} as Record<string, unknown> }));
-vi.mock("../../store", () => ({ useVk: () => state.store }));
+vi.mock("../../store", () => ({ useSy: () => state.store }));
 
 import { Routing } from "./Routing";
 
@@ -61,7 +61,7 @@ function makeProfile(): ProfileJson {
   };
 }
 
-describe("Routing review.model preservation, preset refresh & error fallback (VK-108)", () => {
+describe("Routing review.model preservation, preset refresh & error fallback (SY-108)", () => {
   it("préserve review.model et review.mode lors du changement de fournisseur relecteur", async () => {
     const saveProfileJson = vi.fn(async () => {});
     state.store = {

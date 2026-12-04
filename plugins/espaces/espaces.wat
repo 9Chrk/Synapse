@@ -2,7 +2,7 @@
 (module
   (memory (export "memory") 1)
   (global $heap (mut i32) (i32.const 1024))
-  (func $alloc (export "vk_alloc") (param $n i32) (result i32)
+  (func $alloc (export "sy_alloc") (param $n i32) (result i32)
     (local $p i32)
     (local.set $p (global.get $heap))
     (global.set $heap (i32.add (global.get $heap) (local.get $n)))
@@ -12,7 +12,7 @@
         (drop (memory.grow (i32.const 1)))
         (br $grow)))
     (local.get $p))
-  (func (export "vk_process") (param $ptr i32) (param $len i32) (result i64)
+  (func (export "sy_process") (param $ptr i32) (param $len i32) (result i64)
     (local $out i32) (local $o i32) (local $i i32) (local $c i32) (local $pending i32)
     (local.set $out (call $alloc (local.get $len)))
     (block $done

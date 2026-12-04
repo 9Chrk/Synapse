@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Answer, Question } from "../../ipc/api";
 import type { ScreenProps } from "../../nav";
-import { useVk } from "../../store";
+import { useSy } from "../../store";
 import { Pre } from "../../components/ui";
 import { Logo } from "../../brand/Logo";
 import { Icon } from "../../components/Icon";
@@ -117,7 +117,7 @@ function Profile({ lines, progress, pending }: { lines: SummaryLine[]; progress:
 
 /** Onboarding par QCM : le questionnaire est une donnée (presets/questionnaire.yaml). Une question par écran. */
 export function Onboarding({ go }: Partial<ScreenProps> = {}) {
-  const { b, toast, refresh } = useVk();
+  const { b, toast, refresh } = useSy();
   const [qs, setQs] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [history, setHistory] = useState<string[]>([]);

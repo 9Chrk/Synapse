@@ -16,7 +16,7 @@ const KIND_LABELS: Record<string, string> = {
 };
 
 /**
- * Vue dédiée de récupération au démarrage (VK-40) :
+ * Vue dédiée de récupération au démarrage (SY-40) :
  * - affiche `kind`, `message` et `profile_path` ;
  * - permet d'éditer et réparer `profile.toml` quand `can_edit_profile` est vrai ;
  * - fournit un diagnostic SQLite sans édition de profil pour `queue_open`.
@@ -89,7 +89,7 @@ export function RecoveryView({ recovery, b, onRecovered }: Props) {
             Synapse n'a pas pu ouvrir sa base de file locale. L'édition du profil est désactivée car le problème concerne la base de données SQLite :
           </p>
           <ul>
-            <li>Vérifie qu'aucune autre instance de Synapse (ou commande CLI `vk`) ne verrouille la base.</li>
+            <li>Vérifie qu'aucune autre instance de Synapse (ou commande CLI `sy`) ne verrouille la base.</li>
             <li>Vérifie l'espace disque disponible et les permissions d'écriture sur le dossier de données.</li>
             <li>Si la base ou ses fichiers <code>-wal</code>/<code>-shm</code> sont corrompus, déplace-les en sauvegarde avant de relancer l'application.</li>
           </ul>

@@ -27,7 +27,7 @@ export function canOpen(f: { reverted: boolean }): boolean {
   return !f.reverted;
 }
 
-/** Résumé exploitable d'un `UndoReport` (VK-10) : ne masque jamais conflits ni erreurs. */
+/** Résumé exploitable d'un `UndoReport` (SY-10) : ne masque jamais conflits ni erreurs. */
 export function undoFeedback(r: UndoReport): { text: string; level: "ok" | "warn" | "error" } {
   const parts: string[] = [`${r.reverted} écriture(s) annulée(s)`];
   if (r.conflicts.length > 0) {

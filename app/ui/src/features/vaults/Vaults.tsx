@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import type { LintReport, LlmPolicy, ProfileJson, VaultCandidate, VaultCfg, VaultDetection, VaultHealth } from "../../ipc/api";
 import type { ScreenProps } from "../../nav";
-import { useVk } from "../../store";
+import { useSy } from "../../store";
 import { Icon, type IconName } from "../../components/Icon";
 import { Help } from "../../components/Help";
 import { LoadingBlock } from "../../components/ui";
@@ -41,7 +41,7 @@ type SetV = (x: Partial<VaultCfg>) => void;
 
 /** Pseudo-sélection : le volet de droite montre l'ajout d'un coffre. */
 const ADD = "+";
-const SEL_KEY = "vk.vaults.sel";
+const SEL_KEY = "sy.vaults.sel";
 
 /**
  * Coffres : une liste à gauche, le coffre choisi à droite. Le détail se lit de haut en bas
@@ -49,7 +49,7 @@ const SEL_KEY = "vk.vaults.sel";
  * revue), comment il se range ; le reste est replié dans « Avancé ».
  */
 export function Vaults({ go }: ScreenProps) {
-  const { b, toast, refresh, profile: cachedProfile, setCachedProfile } = useVk();
+  const { b, toast, refresh, profile: cachedProfile, setCachedProfile } = useSy();
   const [p, setP] = useState<ProfileJson | null>(() => cachedProfile ?? null);
   const [saved, setSaved] = useState(() => (cachedProfile ? JSON.stringify(cachedProfile) : ""));
   const [health, setHealth] = useState<Record<string, VaultHealth>>({});
@@ -257,7 +257,7 @@ function AddExisting({
   onAdd: (l: { id: string; path: string; folders: string[] }[]) => void;
   onCancel?: () => void;
 }) {
-  const { b, toast } = useVk();
+  const { b, toast } = useSy();
   const [path, setPath] = useState("~/Obsidian");
   const [det, setDet] = useState<VaultDetection | null>(null);
   const [pick, setPick] = useState<Record<string, { on: boolean; id: string }>>({});
@@ -315,15 +315,15 @@ function AddExisting({
         <button className="btn btn-primary">Détecter</button>
       </form>
       {det && (
-        <div className="vk-detect">
-          <p className={det.kind === "none" ? "vk-warn" : ""}>{detectionTitle(det)}</p>
+        <div className="sy-detect">
+          <p className={det.kind === "none" ? "sy-warn" : ""}>{detectionTitle(det)}</p>
           {cands.length > 0 && (
-            <ul className="vk-cands">
+            <ul className="sy-cands">
               {cands.map((c: VaultCandidate) => {
                 const s = pick[c.path] ?? { on: false, id: c.suggested_id };
                 return (
                   <li key={c.path} className={c.already ? "is-known" : ""}>
-                    <label className="vk-check">
+                    <label className="sy-check">
                       <input
                         type="checkbox"
                         checked={!c.already && s.on}
@@ -342,7 +342,7 @@ function AddExisting({
                     {c.already ? (
                       <span className="tag">déjà là · {c.already}</span>
                     ) : (
-                      <label className="vk-id">
+                      <label className="sy-id">
                         <span>id</span>
                         <input
                           value={s.id}
@@ -438,7 +438,7 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
             </h2>
           ) : (
             <form
-              className="vk-rename"
+              className="sy-rename"
               onSubmit={(e) => {
                 e.preventDefault();
                 if (!renameErr) onRename(renaming);
@@ -811,11 +811,11 @@ function Folders({ v, set }: { v: VaultCfg; set: SetV }) {
 
 function Field({ label, help, children }: { label: string; help?: string; children: ReactNode }) {
   return (
-    <div className="vk-row">
-      <span className="vk-label">{label}</span>
+    <div className="sy-row">
+      <span className="sy-label">{label}</span>
       <div>
         {children}
-        {help && <p className="vk-hint muted">{help}</p>}
+        {help && <p className="sy-hint muted">{help}</p>}
       </div>
     </div>
   );
@@ -826,7 +826,7 @@ function Advanced({ p, v, set }: { p: ProfileJson; v: VaultCfg; set: SetV }) {
   const routing = v.llm_routing ?? {};
   const types = v.note_types ?? {};
   return (
-    <div className="vk-form">
+    <div className="sy-form">
       <Field label="Politique IA" help={v.sensitivity === "secret" ? "Sensibilité secrète : seul un modèle local sera utilisé, quoi qu'il arrive." : undefined}>
         <select
           value={v.llm_policy ?? ""}
@@ -845,9 +845,9 @@ function Advanced({ p, v, set }: { p: ProfileJson; v: VaultCfg; set: SetV }) {
         </select>
       </Field>
       <Field label="Modèle par tâche">
-        <div className="vk-tasks">
+        <div className="sy-tasks">
           {TASKS.map((t) => (
-            <label key={t} className="vk-inline">
+            <label key={t} className="sy-inline">
               {TASK_LABEL[t]}
               <select
                 value={routing[t] ?? ""}
@@ -870,12 +870,12 @@ function Advanced({ p, v, set }: { p: ProfileJson; v: VaultCfg; set: SetV }) {
         </div>
       </Field>
       <Field label="Types de notes" help="Champs d'en-tête exigés par type, propres à ce coffre (prioritaires sur les types communs).">
-        <div className="vk-types">
+        <div className="sy-types">
           {Object.entries(types).map(([name, t]) => (
             <div key={name} className="row">
               <code>{name}</code>
               <input
-                className="vk-wide"
+                className="sy-wide"
                 value={t.required.join(", ")}
                 onChange={(e) =>
                   set({

@@ -1,5 +1,5 @@
 # Capture de sessions d'agents (hooks Stop / PreCompact / SessionEnd) : faits durables + récap.
-# Pas de routage : les chemins sont construits par le code (`vk-plan::capture`), jamais par le LLM.
+# Pas de routage : les chemins sont construits par le code (`sy-plan::capture`), jamais par le LLM.
 name = "capture"
 stages = ["detect", "convert", "archive", "redact", "distill", "plan", "review", "apply"]
 output = "capture"

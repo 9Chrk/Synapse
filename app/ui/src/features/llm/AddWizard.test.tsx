@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { LlmDetection, ProfileJson } from "../../ipc/api";
 
 const state = vi.hoisted(() => ({ store: {} as Record<string, unknown> }));
-vi.mock("../../store", () => ({ useVk: () => state.store }));
+vi.mock("../../store", () => ({ useSy: () => state.store }));
 
 import { AddWizard } from "./AddWizard";
 
@@ -55,7 +55,7 @@ const detectedOllama: LlmDetection = {
   agents: [],
 };
 
-describe("AddWizard (VK-80)", () => {
+describe("AddWizard (SY-80)", () => {
   it("préserve base_url et model_fast saisis par l'utilisateur quand detectLlms se résout ensuite", async () => {
     const det = deferred<LlmDetection>();
     state.store = {

@@ -16,18 +16,18 @@ failed_unseen: number,
  */
 notif_seen_at: string | null, 
 /**
- * Dernière erreur persistante du worker démon (VK-03).
+ * Dernière erreur persistante du worker démon (SY-03).
  */
 worker_error: string | null, 
 /**
- * Erreurs par watcher (démarrage, scan partiel, backend notify) (VK-04 / VK-23).
+ * Erreurs par watcher (démarrage, scan partiel, backend notify) (SY-04 / SY-23).
  */
 watcher_errors: { [key in string]?: string }, 
 /**
- * Nombre d'erreurs d'écriture de l'audit réseau (VK-32).
+ * Nombre d'erreurs d'écriture de l'audit réseau (SY-32).
  */
 audit_errors: number, 
 /**
- * Nombre de jobs ignorés faute d'outil local (`tesseract`, `whisper`) (VK-08).
+ * Nombre de jobs ignorés faute d'outil local (`tesseract`, `whisper`) (SY-08).
  */
 tool_missing: number, };

@@ -1,7 +1,7 @@
 // Gestion du matériau d'interface « Liquid Glass » (style Apple macOS / visionOS).
 // Désactivé par défaut : aucun coût GPU ni modification visuelle tant que l'utilisateur ne l'active pas.
 
-export const LIQUID_GLASS_KEY = "vk.liquid_glass";
+export const LIQUID_GLASS_KEY = "sy.liquid_glass";
 
 /** Lit la préférence Liquid Glass (désactivée par défaut : strictement `true` requis). */
 export function readLiquidGlass(storage: Pick<Storage, "getItem"> | null = safeStorage()): boolean {

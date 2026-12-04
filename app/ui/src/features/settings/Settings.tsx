@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useVk } from "../../store";
+import { useSy } from "../../store";
 import { Panel } from "../../components/ui";
 import type { ScreenProps } from "../../nav";
 import { TINTS } from "../search/Search";
@@ -9,14 +9,14 @@ import { TOUR_UI } from "../tour/steps";
 
 /** Réglages : apparence, configuration guidée, profil TOML brut (avancé). L'annulation vit dans Historique. */
 export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass, go }: ScreenProps) {
-  const { b, toast, refresh, startTour } = useVk();
+  const { b, toast, refresh, startTour } = useSy();
   const [toml, setToml] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [tint, setTint] = useState<Tint>(() => readPref<Tint>("vk.search.tint", "theme"));
+  const [tint, setTint] = useState<Tint>(() => readPref<Tint>("sy.search.tint", "theme"));
   const pickTint = (t: Tint) => {
     setTint(t);
-    writePref("vk.search.tint", t);
+    writePref("sy.search.tint", t);
   };
   useEffect(() => {
     if (!b) return;

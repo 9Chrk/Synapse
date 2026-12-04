@@ -1,7 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { SearchHit } from "../../ipc/api";
 import type { ScreenProps } from "../../nav";
-import { useVk } from "../../store";
+import { useSy } from "../../store";
 import { EngravingBackground, type Tint } from "./EngravingBackground";
 import { Icon } from "../../components/Icon";
 import { Decode } from "../../components/Decode";
@@ -19,7 +19,7 @@ interface Turn {
   ms?: number;
 }
 
-/** Teintes de la gravure (choisies dans Réglages › Apparence, mémorisées sous `vk.search.tint`). */
+/** Teintes de la gravure (choisies dans Réglages › Apparence, mémorisées sous `sy.search.tint`). */
 export const TINTS: [Tint, string][] = [
   ["theme", "Thème"],
   ["nuit", "Nuit"],
@@ -55,12 +55,12 @@ function Marked({ segs }: { segs: Segment[] }) {
 }
 
 export function Search({ ascii, active = true, visitKey }: ScreenProps) {
-  const { b, status, toast } = useVk();
+  const { b, status, toast } = useSy();
   const [q, setQ] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [sel, setSel] = useState<Set<string>>(new Set());
-  const [recent, setRecent] = useState<string[]>(() => load("vk.search.recent", []));
-  const [tint, setTint] = useState<Tint>(() => load<Tint>("vk.search.tint", "theme"));
+  const [recent, setRecent] = useState<string[]>(() => load("sy.search.recent", []));
+  const [tint, setTint] = useState<Tint>(() => load<Tint>("sy.search.tint", "theme"));
   const [busy, setBusy] = useState(false);
   const [previewNote, setPreviewNote] = useState<NoteTarget | null>(null);
   const [root, setRoot] = useState<HTMLElement | null>(null);
@@ -75,11 +75,11 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
   const allHits = useMemo(() => turns.flatMap((t) => t.hits ?? []), [turns]);
   const vaults = useMemo(() => vaultOptions(profileVaults, allHits), [profileVaults, allHits]);
 
-  useEffect(() => save("vk.search.recent", recent), [recent]);
+  useEffect(() => save("sy.search.recent", recent), [recent]);
   const empty = turns.length === 0;
   useEffect(() => {
     if (!active) return;
-    setTint(load<Tint>("vk.search.tint", "theme"));
+    setTint(load<Tint>("sy.search.tint", "theme"));
     input.current?.focus();
   }, [active, empty]);
   useEffect(() => {

@@ -8,7 +8,7 @@ err() { echo "✗ $*"; fail=1; }
 
 # 1. Les exceptions clippy (`allow`/`expect(clippy::disallowed_*)`) ne sont permises que dans
 #    les crates propriétaires d'une frontière — ou dans le code de test (module `#[cfg(test)]` final).
-owners="vk-vault vk-queue vk-config vk-onboarding vk-llm vk-agents"
+owners="sy-vault sy-queue sy-config sy-onboarding sy-llm sy-agents"
 while IFS= read -r f; do
   crate=$(echo "$f" | cut -d/ -f2)
   case " $owners " in *" $crate "*) continue;; esac
@@ -25,19 +25,19 @@ while IFS= read -r f; do
   [ -n "$bad" ] && err "exception de frontière hors crate propriétaire : $bad"
 done < <(find crates app/src-tauri/src -path '*/src/*.rs' -o -path '*/tests/*.rs' -o -path 'app/src-tauri/src/*.rs' 2>/dev/null | sort -u)
 
-# 2. Seul vk-llm contient du code réseau (ureq / sockets) hors tests.
-if grep -rn --include=*.rs -E '\bureq::|TcpStream|UdpSocket|TcpListener|UnixStream|UnixDatagram|tokio::net' crates app/src-tauri/src --exclude-dir=tests | grep -v '^crates/vk-llm/' | grep -v '/tests\.rs:' ; then
-  err "code réseau hors vk-llm"
+# 2. Seul sy-llm contient du code réseau (ureq / sockets) hors tests.
+if grep -rn --include=*.rs -E '\bureq::|TcpStream|UdpSocket|TcpListener|UnixStream|UnixDatagram|tokio::net' crates app/src-tauri/src --exclude-dir=tests | grep -v '^crates/sy-llm/' | grep -v '/tests\.rs:' ; then
+  err "code réseau hors sy-llm"
 fi
 
-# 2b. Seul vk-system interroge l'OS (thermique, CPU, batterie), en lecture seule.
-if grep -rn --include=*.rs -E '\b(sysinfo|objc2_foundation|starship_battery)::' crates app/src-tauri/src | grep -v '^crates/vk-system/' ; then
-  err "sonde système hors vk-system"
+# 2b. Seul sy-system interroge l'OS (thermique, CPU, batterie), en lecture seule.
+if grep -rn --include=*.rs -E '\b(sysinfo|objc2_foundation|starship_battery)::' crates app/src-tauri/src | grep -v '^crates/sy-system/' ; then
+  err "sonde système hors sy-system"
 fi
 
-# 3. Seul vk-agents lance des sous-process.
-if grep -rn --include=*.rs -E '\b(process::Command|Command::new|tokio::process)\b' crates app/src-tauri/src | grep -v '^crates/vk-agents/' | grep -v -E '/tests(\.rs|/)' ; then
-  err "sous-process hors vk-agents"
+# 3. Seul sy-agents lance des sous-process.
+if grep -rn --include=*.rs -E '\b(process::Command|Command::new|tokio::process)\b' crates app/src-tauri/src | grep -v '^crates/sy-agents/' | grep -v -E '/tests(\.rs|/)' ; then
+  err "sous-process hors sy-agents"
 fi
 
 # 4. Interface : pas de HTML brut, pas d'URL distante, pas d'eval.

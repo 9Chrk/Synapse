@@ -5002,6 +5002,260 @@ dependencies = [
 ]
 
 [[package]]
+name = "sy-agents"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sy-types",
+ "tempfile",
+]
+
+[[package]]
+name = "sy-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "regex",
+ "rpassword",
+ "serde",
+ "serde_json",
+ "sy-agents",
+ "sy-config",
+ "sy-engine",
+ "sy-garden",
+ "sy-ingest",
+ "sy-onboarding",
+ "sy-queue",
+ "sy-route",
+ "sy-secrets",
+ "sy-system",
+ "sy-types",
+ "sy-watch",
+ "tempfile",
+ "toml 0.8.2",
+]
+
+[[package]]
+name = "sy-config"
+version = "0.1.0"
+dependencies = [
+ "directories",
+ "globset",
+ "hex",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sy-types",
+ "tempfile",
+ "thiserror 2.0.21",
+ "toml 0.8.2",
+]
+
+[[package]]
+name = "sy-engine"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sy-agents",
+ "sy-config",
+ "sy-garden",
+ "sy-ingest",
+ "sy-llm",
+ "sy-onboarding",
+ "sy-plan",
+ "sy-plugins",
+ "sy-queue",
+ "sy-route",
+ "sy-secrets",
+ "sy-system",
+ "sy-types",
+ "sy-vault",
+ "sy-watch",
+ "tempfile",
+ "toml 0.8.2",
+ "ts-rs",
+]
+
+[[package]]
+name = "sy-garden"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde",
+ "serde_json",
+ "sy-config",
+ "sy-types",
+ "sy-vault",
+ "tempfile",
+ "toml 0.8.2",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "sy-ingest"
+version = "0.1.0"
+dependencies = [
+ "csv",
+ "hayro",
+ "hex",
+ "html2text",
+ "pdf-extract",
+ "quick-xml",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sy-config",
+ "sy-types",
+ "tempfile",
+ "unicode-normalization",
+ "zip",
+]
+
+[[package]]
+name = "sy-llm"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sy-config",
+ "sy-secrets",
+ "sy-types",
+ "tempfile",
+ "toml 0.8.2",
+ "ureq",
+ "url",
+]
+
+[[package]]
+name = "sy-onboarding"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "serde_yaml",
+ "sy-config",
+ "sy-types",
+ "tempfile",
+ "toml 0.8.2",
+]
+
+[[package]]
+name = "sy-plan"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+ "sy-config",
+ "sy-ingest",
+ "sy-types",
+ "sy-vault",
+ "tempfile",
+]
+
+[[package]]
+name = "sy-plugins"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sy-types",
+ "tempfile",
+ "toml 0.8.2",
+ "wasmi",
+ "wat",
+]
+
+[[package]]
+name = "sy-queue"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sy-types",
+ "tempfile",
+]
+
+[[package]]
+name = "sy-route"
+version = "0.1.0"
+dependencies = [
+ "regex",
+ "serde",
+ "sy-config",
+ "sy-types",
+ "tempfile",
+]
+
+[[package]]
+name = "sy-secrets"
+version = "0.1.0"
+dependencies = [
+ "keyring",
+ "sy-types",
+ "tempfile",
+]
+
+[[package]]
+name = "sy-system"
+version = "0.1.0"
+dependencies = [
+ "objc2-foundation",
+ "starship-battery",
+ "sy-types",
+ "sysinfo",
+ "tempfile",
+]
+
+[[package]]
+name = "sy-types"
+version = "0.1.0"
+dependencies = [
+ "jiff 1.0.1",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ts-rs",
+]
+
+[[package]]
+name = "sy-vault"
+version = "0.1.0"
+dependencies = [
+ "hex",
+ "regex",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "strsim",
+ "sy-types",
+ "tempfile",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "sy-watch"
+version = "0.1.0"
+dependencies = [
+ "notify",
+ "notify-debouncer-mini",
+ "sy-config",
+ "sy-types",
+ "tempfile",
+]
+
+[[package]]
 name = "syn"
 version = "1.0.109"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6012,6 +6266,15 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sy-config",
+ "sy-engine",
+ "sy-garden",
+ "sy-onboarding",
+ "sy-queue",
+ "sy-route",
+ "sy-secrets",
+ "sy-system",
+ "sy-types",
  "tauri",
  "tauri-build",
  "tauri-plugin-global-shortcut",
@@ -6019,15 +6282,6 @@ dependencies = [
  "tauri-plugin-opener",
  "tempfile",
  "toml 0.8.2",
- "vk-config",
- "vk-engine",
- "vk-garden",
- "vk-onboarding",
- "vk-queue",
- "vk-route",
- "vk-secrets",
- "vk-system",
- "vk-types",
 ]
 
 [[package]]
@@ -6076,260 +6330,6 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
-
-[[package]]
-name = "vk-agents"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "tempfile",
- "vk-types",
-]
-
-[[package]]
-name = "vk-cli"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "regex",
- "rpassword",
- "serde",
- "serde_json",
- "tempfile",
- "toml 0.8.2",
- "vk-agents",
- "vk-config",
- "vk-engine",
- "vk-garden",
- "vk-ingest",
- "vk-onboarding",
- "vk-queue",
- "vk-route",
- "vk-secrets",
- "vk-system",
- "vk-types",
- "vk-watch",
-]
-
-[[package]]
-name = "vk-config"
-version = "0.1.0"
-dependencies = [
- "directories",
- "globset",
- "hex",
- "regex",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "thiserror 2.0.21",
- "toml 0.8.2",
- "vk-types",
-]
-
-[[package]]
-name = "vk-engine"
-version = "0.1.0"
-dependencies = [
- "hex",
- "regex",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "toml 0.8.2",
- "ts-rs",
- "vk-agents",
- "vk-config",
- "vk-garden",
- "vk-ingest",
- "vk-llm",
- "vk-onboarding",
- "vk-plan",
- "vk-plugins",
- "vk-queue",
- "vk-route",
- "vk-secrets",
- "vk-system",
- "vk-types",
- "vk-vault",
- "vk-watch",
-]
-
-[[package]]
-name = "vk-garden"
-version = "0.1.0"
-dependencies = [
- "regex",
- "serde",
- "serde_json",
- "tempfile",
- "toml 0.8.2",
- "unicode-normalization",
- "vk-config",
- "vk-types",
- "vk-vault",
-]
-
-[[package]]
-name = "vk-ingest"
-version = "0.1.0"
-dependencies = [
- "csv",
- "hayro",
- "hex",
- "html2text",
- "pdf-extract",
- "quick-xml",
- "regex",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "unicode-normalization",
- "vk-config",
- "vk-types",
- "zip",
-]
-
-[[package]]
-name = "vk-llm"
-version = "0.1.0"
-dependencies = [
- "hex",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "toml 0.8.2",
- "ureq",
- "url",
- "vk-config",
- "vk-secrets",
- "vk-types",
-]
-
-[[package]]
-name = "vk-onboarding"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "serde_yaml",
- "tempfile",
- "toml 0.8.2",
- "vk-config",
- "vk-types",
-]
-
-[[package]]
-name = "vk-plan"
-version = "0.1.0"
-dependencies = [
- "serde_json",
- "tempfile",
- "vk-config",
- "vk-ingest",
- "vk-types",
- "vk-vault",
-]
-
-[[package]]
-name = "vk-plugins"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "tempfile",
- "toml 0.8.2",
- "vk-types",
- "wasmi",
- "wat",
-]
-
-[[package]]
-name = "vk-queue"
-version = "0.1.0"
-dependencies = [
- "hex",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "vk-types",
-]
-
-[[package]]
-name = "vk-route"
-version = "0.1.0"
-dependencies = [
- "regex",
- "serde",
- "tempfile",
- "vk-config",
- "vk-types",
-]
-
-[[package]]
-name = "vk-secrets"
-version = "0.1.0"
-dependencies = [
- "keyring",
- "tempfile",
- "vk-types",
-]
-
-[[package]]
-name = "vk-system"
-version = "0.1.0"
-dependencies = [
- "objc2-foundation",
- "starship-battery",
- "sysinfo",
- "tempfile",
- "vk-types",
-]
-
-[[package]]
-name = "vk-types"
-version = "0.1.0"
-dependencies = [
- "jiff 1.0.1",
- "serde",
- "serde_json",
- "thiserror 2.0.21",
- "ts-rs",
-]
-
-[[package]]
-name = "vk-vault"
-version = "0.1.0"
-dependencies = [
- "hex",
- "regex",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "strsim",
- "tempfile",
- "unicode-normalization",
- "vk-types",
-]
-
-[[package]]
-name = "vk-watch"
-version = "0.1.0"
-dependencies = [
- "notify",
- "notify-debouncer-mini",
- "tempfile",
- "vk-config",
- "vk-types",
-]
 
 [[package]]
 name = "vswhom"
