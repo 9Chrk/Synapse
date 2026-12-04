@@ -64,6 +64,12 @@ fn extract(rel: &str, text: &str) -> (String, Vec<String>, String) {
     (title, tags, clean_body(body))
 }
 
+/// Racine d'un coffre telle que `Vault::open` la voit (canonicalisée : `/var` → `/private/var`
+/// sous macOS, chemins courts sous Windows, liens symboliques résolus), pour comparer
+/// la racine du profil à celle du coffre ouvert et à celle mémorisée par l'index.
+fn canonical_root(p: &std::path::Path) -> std::path::PathBuf {
+    sy_vault::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+}
 impl Engine {
     /// Retourne `(provider_id, base_url, model)` si des embeddings locaux Ollama sont activés (opt-in).
     fn local_embed_cfg(&self) -> Option<(String, String, String)> {
@@ -192,7 +198,7 @@ impl Engine {
                 }
                 keep.push(rel);
             }
-            let root_changed = self.profile().vault(&id).is_none_or(|cfg| cfg.root() != v.root());
+            let root_changed = self.profile().vault(&id).is_none_or(|cfg| canonical_root(&cfg.root()) != v.root());
             if root_changed {
                 self.hub.log(
                     "warn",
@@ -232,13 +238,13 @@ impl Engine {
             let Some(vcfg) = profile.vault(id) else {
                 return Err(sy_types::SyError::Config(format!("coffre inconnu : {id}")));
             };
-            let root_str = vcfg.root().to_string_lossy().into_owned();
+            let root_str = canonical_root(&vcfg.root()).to_string_lossy().into_owned();
             if !self.queue.is_search_scan_complete(id, &root_str)? {
                 self.reindex_with(Some(id), backend)?;
             }
         } else {
             for vcfg in &profile.vaults {
-                let root_str = vcfg.root().to_string_lossy().into_owned();
+                let root_str = canonical_root(&vcfg.root()).to_string_lossy().into_owned();
                 if !self.queue.is_search_scan_complete(&vcfg.id, &root_str)? {
                     self.reindex_with(Some(&vcfg.id), backend)?;
                 }
@@ -301,7 +307,7 @@ impl Engine {
             let Some(vcfg) = profile.vault(vault) else {
                 return Ok(());
             };
-            let root_str = vcfg.root().to_string_lossy().into_owned();
+            let root_str = canonical_root(&vcfg.root()).to_string_lossy().into_owned();
             if !self.queue.is_search_scan_complete(vault, &root_str)? {
                 return Ok(());
             }
@@ -481,6 +487,29 @@ model_fast = "m"
         assert!(e.search("distingue", None, 5).unwrap().is_empty());
         assert_eq!(e.search("commutatif", None, 5).unwrap().len(), 1);
         assert!(e.reindex(Some("inconnu")).is_err());
+    }
+
+    /// Coffre déclaré via un chemin non canonique (lien symbolique, comme `/var` → `/private/var`
+    /// sous macOS) : l'index ne doit pas être purgé comme si la racine avait changé.
+    #[cfg(unix)]
+    #[test]
+    fn coffre_declare_via_un_lien_symbolique_reste_indexe() {
+        let d = tempfile::tempdir().unwrap();
+        let real = d.path().join("Reel");
+        std::fs::create_dir_all(real.join("01-Cours")).unwrap();
+        std::os::unix::fs::symlink(&real, d.path().join("Lien")).unwrap();
+        std::fs::write(real.join("01-Cours/Groupes.md"), "# Groupes\nUn sous-groupe distingué.\n").unwrap();
+        let paths = AppPaths::under(&d.path().join("app"));
+        paths.ensure().unwrap();
+        std::fs::write(paths.profile(), format!("version = 1\n[[vaults]]\nid = \"main\"\npath = '{}'\n", d.path().join("Lien").display()))
+            .unwrap();
+        let presets = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../presets");
+        let e = Engine::open(paths, presets, Arc::new(sy_secrets::MemoryStore::default())).unwrap();
+
+        assert_eq!(e.search("distingue", Some("main"), 5).unwrap().len(), 1);
+        assert_eq!(e.search("distingue", None, 5).unwrap().len(), 1);
+        // Scan marqué complet : une recherche suivante ne réindexe pas.
+        assert_eq!(e.reindex(Some("main")).unwrap(), 0);
     }
 
     #[test]
