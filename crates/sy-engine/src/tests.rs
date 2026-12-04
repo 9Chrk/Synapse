@@ -1516,8 +1516,11 @@ fn daemon_lock_prevents_second_daemon_and_skips_false_crash_recovery() {
     assert!(env.e.spawn_daemon().is_err(), "second démon refusé tant que daemon.lock est tenu");
 
     // Un job `Running` n'est PAS remis en `Queued` par un second `Engine::open` (ex. `sy status`) :
-    let j = drop_file(&env, "en-cours.md", "travail actif");
-    env.e.queue.set_state(&j.id, JobState::Running, None).unwrap();
+    // Créé directement `Running` (insertion atomique) : déposé `Queued` puis basculé, le job
+    // pouvait être réclamé et échoué par le worker du démon entre les deux (course).
+    let source = SourceRef { origin: SourceKind::Drop, path: None, name: "en-cours.md".into(), sha256: "sha-en-cours".into() };
+    let (j, _) =
+        env.e.queue.enqueue_at(JobKind::Ingest, source, "ingest-default", Some("main"), 0, 1, Stage::Detect, JobState::Running).unwrap();
     let e_cli = Engine::open(env.e.paths.clone(), presets(), Arc::new(sy_secrets::MemoryStore::default())).unwrap();
     assert_eq!(e_cli.queue.get(&j.id).unwrap().unwrap().state, JobState::Running, "aucune fausse reprise tant que le démon vit");
 
