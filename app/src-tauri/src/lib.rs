@@ -9,18 +9,18 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use sy_config::{AppPaths, Profile};
+use sy_engine::{Engine, PurgeReport, Status};
+use sy_onboarding::{Answer, Questionnaire};
+use sy_types::*;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
-use vk_config::{AppPaths, Profile};
-use vk_engine::{Engine, PurgeReport, Status};
-use vk_onboarding::{Answer, Questionnaire};
-use vk_types::*;
 
 mod tray;
 
-/// Diagnostic exposé au front lorsque le démarrage bascule en mode récupération (VK-40).
+/// Diagnostic exposé au front lorsque le démarrage bascule en mode récupération (SY-40).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct StartupRecovery {
     pub kind: String,
@@ -34,14 +34,14 @@ pub struct AppState {
     pub(crate) engine: Arc<Engine>,
     daemon: Arc<Mutex<DaemonState>>,
     /// Fil d'échantillonnage thermique : arrêté à la destruction de l'état de l'app.
-    _thermal: Arc<vk_engine::thermal::ThermalHandle>,
+    _thermal: Arc<sy_engine::thermal::ThermalHandle>,
 }
 
 pub struct RecoveryCtx {
     pub recovery: StartupRecovery,
     pub paths: AppPaths,
     pub presets: PathBuf,
-    pub secrets: Arc<dyn vk_secrets::SecretStore>,
+    pub secrets: Arc<dyn sy_secrets::SecretStore>,
 }
 
 pub enum BootState {
@@ -62,7 +62,7 @@ impl ManagedState {
 
 #[derive(Default)]
 struct DaemonState {
-    handle: Option<vk_engine::vk_watch_handle::Handle>,
+    handle: Option<sy_engine::sy_watch_handle::Handle>,
     error: Option<String>,
 }
 
@@ -81,8 +81,8 @@ pub(crate) fn ready_engine(s: &ManagedState) -> R<AppState> {
 }
 
 /// Tente d'ouvrir le moteur sans jamais modifier `profile.toml` sur disque, en classant
-/// proprement les erreurs de profil vs d'ouverture SQLite (VK-40).
-fn boot_engine(paths: AppPaths, presets: PathBuf, secrets: Arc<dyn vk_secrets::SecretStore>) -> Result<Arc<Engine>, StartupRecovery> {
+/// proprement les erreurs de profil vs d'ouverture SQLite (SY-40).
+fn boot_engine(paths: AppPaths, presets: PathBuf, secrets: Arc<dyn sy_secrets::SecretStore>) -> Result<Arc<Engine>, StartupRecovery> {
     let profile_path = paths.profile();
     let profile_path_str = profile_path.display().to_string();
     let mk_err = |kind: &str, message: String, can_edit_profile: bool| StartupRecovery {
@@ -99,7 +99,7 @@ fn boot_engine(paths: AppPaths, presets: PathBuf, secrets: Arc<dyn vk_secrets::S
             let text = String::from_utf8(bytes)
                 .map_err(|err| mk_err("profile_read", format!("{profile_path_str}: UTF-8 invalide : {err}"), false))?;
             let raw: toml::Value = toml::from_str(&text).map_err(|err| mk_err("profile_parse", format!("TOML invalide : {err}"), true))?;
-            let migrated = vk_config::migrate(raw).map_err(|err| mk_err("profile_validate", err.to_string(), true))?;
+            let migrated = sy_config::migrate(raw).map_err(|err| mk_err("profile_validate", err.to_string(), true))?;
             let profile: Profile = migrated.try_into().map_err(|err| mk_err("profile_parse", format!("profil invalide : {err}"), true))?;
             let errs = profile.validate();
             if !errs.is_empty() {
@@ -109,16 +109,16 @@ fn boot_engine(paths: AppPaths, presets: PathBuf, secrets: Arc<dyn vk_secrets::S
     }
 
     paths.ensure().map_err(|err| mk_err("other", err.to_string(), false))?;
-    vk_queue::Queue::open(&paths.db()).map_err(|err| mk_err("queue_open", err.to_string(), false))?;
+    sy_queue::Queue::open(&paths.db()).map_err(|err| mk_err("queue_open", err.to_string(), false))?;
 
     Engine::open(paths, presets, secrets).map_err(|err| match err {
-        VkError::Config(_) | VkError::Egress(_) => mk_err("profile_validate", err.to_string(), true),
+        SyError::Config(_) | SyError::Egress(_) => mk_err("profile_validate", err.to_string(), true),
         other => mk_err("other", other.to_string(), false),
     })
 }
 
 /// Copie `profile.toml` existant vers `profile.toml.bak.<ts>` avant écriture réparée
-/// afin de ne jamais perdre le fichier d'origine (VK-40).
+/// afin de ne jamais perdre le fichier d'origine (SY-40).
 fn backup_existing_profile(profile_path: &Path) -> R<Option<PathBuf>> {
     if !profile_path.exists() {
         return Ok(None);
@@ -133,18 +133,18 @@ fn backup_existing_profile(profile_path: &Path) -> R<Option<PathBuf>> {
         seq += 1;
     }
     match std::fs::read_to_string(profile_path) {
-        Ok(raw) => vk_onboarding::write_custom_needs(&backup, &raw).map_err(e)?,
+        Ok(raw) => sy_onboarding::write_custom_needs(&backup, &raw).map_err(e)?,
         Err(_) => std::fs::hard_link(profile_path, &backup).map_err(e)?,
     }
     Ok(Some(backup))
 }
 
 /// Valide un TOML réparé, sauvegarde l'original dans `profile.toml.bak.<ts>`, écrit le
-/// profil réparé puis ouvre un `Engine` sain (VK-40).
+/// profil réparé puis ouvre un `Engine` sain (SY-40).
 fn repair_profile_on_disk(
     paths: &AppPaths,
     presets: &Path,
-    secrets: Arc<dyn vk_secrets::SecretStore>,
+    secrets: Arc<dyn sy_secrets::SecretStore>,
     toml: &str,
 ) -> R<(Arc<Engine>, Option<PathBuf>)> {
     let profile = Profile::parse(toml).map_err(e)?;
@@ -197,7 +197,7 @@ fn status_of(s: &AppState) -> R<Status> {
     Ok(status)
 }
 
-// ------------------------------------------------------------------ récupération (VK-40)
+// ------------------------------------------------------------------ récupération (SY-40)
 
 #[tauri::command]
 fn recovery_status(s: State<'_, ManagedState>) -> R<Option<StartupRecovery>> {
@@ -214,7 +214,7 @@ fn read_raw_profile(s: State<'_, ManagedState>) -> R<String> {
 }
 
 /// Sérialise l'intégralité de la transition `Recovery -> Ready` via `repair_lock.try_lock()`
-/// afin qu'aucun appel concurrent ne puisse dupliquer l'initialisation (VK-106).
+/// afin qu'aucun appel concurrent ne puisse dupliquer l'initialisation (SY-106).
 fn run_repair<F>(s: &ManagedState, toml: &str, attach: F) -> R<()>
 where
     F: FnOnce(Arc<Engine>) -> R<AppState>,
@@ -291,7 +291,7 @@ fn prompt_of(s: State<'_, ManagedState>, job: String) -> R<Option<String>> {
 }
 
 #[tauri::command]
-async fn review_snapshot(s: State<'_, ManagedState>, job: String) -> R<vk_engine::ReviewSnapshot> {
+async fn review_snapshot(s: State<'_, ManagedState>, job: String) -> R<sy_engine::ReviewSnapshot> {
     let eng = ready_engine(&s)?.engine;
     tauri::async_runtime::spawn_blocking(move || eng.review_snapshot(&job)).await.map_err(e)?.map_err(e)
 }
@@ -420,14 +420,14 @@ fn explain_route(
     file_name: String,
     text: String,
     vault: Option<String>,
-) -> R<vk_engine::actions::RouteExplanation> {
+) -> R<sy_engine::actions::RouteExplanation> {
     ready_engine(&s)?.engine.explain_route(&file_name, &text, vault.as_deref()).map_err(e)
 }
 
 /// Analyse en lecture seule du dossier choisi pour le coffre (onboarding).
 #[tauri::command]
-async fn scan_vault_path(path: String) -> R<vk_types::VaultScan> {
-    tauri::async_runtime::spawn_blocking(move || vk_onboarding::scan_vault_path(&path)).await.map_err(e)
+async fn scan_vault_path(path: String) -> R<sy_types::VaultScan> {
+    tauri::async_runtime::spawn_blocking(move || sy_onboarding::scan_vault_path(&path)).await.map_err(e)
 }
 
 #[tauri::command]
@@ -470,13 +470,13 @@ fn save_profile_json(app_handle: AppHandle, s: State<'_, ManagedState>, profile:
 
 /// Un dossier est-il un coffre, ou en contient-il plusieurs ? (lecture seule)
 #[tauri::command]
-async fn detect_vaults(s: State<'_, ManagedState>, path: String) -> R<vk_config::VaultDetection> {
+async fn detect_vaults(s: State<'_, ManagedState>, path: String) -> R<sy_config::VaultDetection> {
     let p = ready_engine(&s)?.engine.profile();
-    tauri::async_runtime::spawn_blocking(move || vk_config::vaults::detect_vaults(&p, &path)).await.map_err(e)
+    tauri::async_runtime::spawn_blocking(move || sy_config::vaults::detect_vaults(&p, &path)).await.map_err(e)
 }
 
 #[tauri::command]
-async fn vaults_health(s: State<'_, ManagedState>) -> R<Vec<vk_config::VaultHealth>> {
+async fn vaults_health(s: State<'_, ManagedState>) -> R<Vec<sy_config::VaultHealth>> {
     let eng = ready_engine(&s)?.engine;
     tauri::async_runtime::spawn_blocking(move || eng.profile().vaults_health()).await.map_err(e)
 }
@@ -493,7 +493,7 @@ struct NewVault {
 #[tauri::command]
 fn add_vaults(s: State<'_, ManagedState>, vaults: Vec<NewVault>) -> R<Profile> {
     let app = ready_engine(&s)?;
-    let list = vaults.into_iter().take(50).map(|v| vk_config::VaultCfg::new_existing(&v.id, &v.path, &v.folders)).collect();
+    let list = vaults.into_iter().take(50).map(|v| sy_config::VaultCfg::new_existing(&v.id, &v.path, &v.folders)).collect();
     app.engine.add_vaults(list).map_err(e)?;
     restart_daemon(&app)?;
     Ok(app.engine.profile())
@@ -565,7 +565,7 @@ fn diagnostic_bundle(s: State<'_, ManagedState>) -> R<serde_json::Value> {
 }
 
 #[tauri::command]
-async fn lint(s: State<'_, ManagedState>, vault: String) -> R<vk_garden::LintReport> {
+async fn lint(s: State<'_, ManagedState>, vault: String) -> R<sy_garden::LintReport> {
     let eng = ready_engine(&s)?.engine;
     tauri::async_runtime::spawn_blocking(move || eng.lint(&vault)).await.map_err(e)?.map_err(e)
 }
@@ -582,7 +582,7 @@ async fn search_notes(
     query: String,
     vault: Option<String>,
     limit: Option<usize>,
-) -> R<Vec<vk_queue::SearchHit>> {
+) -> R<Vec<sy_queue::SearchHit>> {
     let eng = ready_engine(&s)?.engine;
     let lim = limit.unwrap_or(10).clamp(1, 100);
     tauri::async_runtime::spawn_blocking(move || eng.search(&query, vault.as_deref(), lim)).await.map_err(e)?.map_err(e)
@@ -608,7 +608,7 @@ async fn read_note(s: State<'_, ManagedState>, vault: String, path: String) -> R
 
 /// Capture Web opt-in (`app.allow_url_fetch = true`, HTTPS uniquement, auditée).
 #[tauri::command]
-async fn clip_url(s: State<'_, ManagedState>, url: String, vault: Option<String>) -> R<vk_types::Job> {
+async fn clip_url(s: State<'_, ManagedState>, url: String, vault: Option<String>) -> R<sy_types::Job> {
     let eng = ready_engine(&s)?.engine;
     let (j, _) = tauri::async_runtime::spawn_blocking(move || eng.clip_url(&url, vault.as_deref())).await.map_err(e)?.map_err(e)?;
     Ok(j)
@@ -616,7 +616,7 @@ async fn clip_url(s: State<'_, ManagedState>, url: String, vault: Option<String>
 
 /// Sauvegarde Git locale des coffres (`git_backup = true`, ou un coffre précis).
 #[tauri::command]
-async fn backup_vaults(s: State<'_, ManagedState>, vault: Option<String>) -> R<Vec<vk_engine::backup::VaultBackup>> {
+async fn backup_vaults(s: State<'_, ManagedState>, vault: Option<String>) -> R<Vec<sy_engine::backup::VaultBackup>> {
     let eng = ready_engine(&s)?.engine;
     tauri::async_runtime::spawn_blocking(move || eng.backup(vault.as_deref(), false)).await.map_err(e)?.map_err(e)
 }
@@ -629,14 +629,14 @@ async fn reindex_notes(s: State<'_, ManagedState>, vault: Option<String>) -> R<u
 
 /// Graphe réel des coffres pour le Cortex (Option A : notes, dossiers, vrais wikilinks).
 #[tauri::command]
-async fn cortex_graph(s: State<'_, ManagedState>, max_nodes: Option<usize>) -> R<vk_engine::CortexGraphData> {
+async fn cortex_graph(s: State<'_, ManagedState>, max_nodes: Option<usize>) -> R<sy_engine::CortexGraphData> {
     let eng = ready_engine(&s)?.engine;
     let cap = max_nodes.unwrap_or(260).clamp(24, 600);
     tauri::async_runtime::spawn_blocking(move || eng.cortex_graph(cap)).await.map_err(e)?.map_err(e)
 }
 
 #[tauri::command]
-fn route_test(s: State<'_, ManagedState>, name: String, content: String) -> R<vk_route::RouteDecision> {
+fn route_test(s: State<'_, ManagedState>, name: String, content: String) -> R<sy_route::RouteDecision> {
     ready_engine(&s)?.engine.route_test(&name, &content, None).map_err(e)
 }
 
@@ -646,7 +646,7 @@ fn questionnaire_of(s: &AppState) -> R<Questionnaire> {
 }
 
 #[tauri::command]
-fn questionnaire(s: State<'_, ManagedState>) -> R<Vec<vk_onboarding::Question>> {
+fn questionnaire(s: State<'_, ManagedState>) -> R<Vec<sy_onboarding::Question>> {
     let app = ready_engine(&s)?;
     Ok(questionnaire_of(&app)?.questions)
 }
@@ -659,7 +659,7 @@ fn finish_onboarding(s: State<'_, ManagedState>, answers: BTreeMap<String, Answe
     let cur = app.engine.profile();
     let base = (!cur.vaults.is_empty()).then_some(&cur);
     let mut p = q.build_profile(&answers, &app.engine.presets_dir, base).map_err(e)?;
-    vk_onboarding::detect_folders(&mut p);
+    sy_onboarding::detect_folders(&mut p);
     app.engine.set_profile(p.clone()).map_err(e)?;
     for v in &p.vaults {
         if !cur.vaults.iter().any(|old| old.id == v.id) {
@@ -667,11 +667,11 @@ fn finish_onboarding(s: State<'_, ManagedState>, answers: BTreeMap<String, Answe
         }
     }
     restart_daemon(&app)?;
-    if let Some(Answer::Free(need)) = answers.get(vk_onboarding::CUSTOM_NEEDS_ID) {
+    if let Some(Answer::Free(need)) = answers.get(sy_onboarding::CUSTOM_NEEDS_ID) {
         if !need.trim().is_empty() {
-            let docs = vk_onboarding::extending_index(&app.engine.presets_dir.join("../docs/extending"));
-            let md = vk_onboarding::custom_needs_md(need, &p, &docs);
-            vk_onboarding::write_custom_needs(&app.engine.paths.config_dir.join("CUSTOM_NEEDS.md"), &md).map_err(e)?;
+            let docs = sy_onboarding::extending_index(&app.engine.presets_dir.join("../docs/extending"));
+            let md = sy_onboarding::custom_needs_md(need, &p, &docs);
+            sy_onboarding::write_custom_needs(&app.engine.paths.config_dir.join("CUSTOM_NEEDS.md"), &md).map_err(e)?;
             return Ok(Some(md));
         }
     }
@@ -680,9 +680,9 @@ fn finish_onboarding(s: State<'_, ManagedState>, answers: BTreeMap<String, Answe
 
 /// Presets d'usage (règles préfaites) et leur état par rapport au profil courant.
 #[tauri::command]
-async fn list_presets(s: State<'_, ManagedState>) -> R<Vec<vk_types::PresetInfo>> {
+async fn list_presets(s: State<'_, ManagedState>) -> R<Vec<sy_types::PresetInfo>> {
     let eng = ready_engine(&s)?.engine;
-    tauri::async_runtime::spawn_blocking(move || vk_onboarding::list_usage_presets(&eng.presets_dir, &eng.profile()))
+    tauri::async_runtime::spawn_blocking(move || sy_onboarding::list_usage_presets(&eng.presets_dir, &eng.profile()))
         .await
         .map_err(e)?
         .map_err(e)
@@ -690,14 +690,14 @@ async fn list_presets(s: State<'_, ManagedState>) -> R<Vec<vk_types::PresetInfo>
 
 /// Ce que l'ajout d'un preset changerait (aucune écriture).
 #[tauri::command]
-fn preview_preset(s: State<'_, ManagedState>, id: String) -> R<vk_types::PresetDiff> {
+fn preview_preset(s: State<'_, ManagedState>, id: String) -> R<sy_types::PresetDiff> {
     let eng = ready_engine(&s)?.engine;
-    vk_onboarding::preview_usage_preset(&eng.presets_dir, &eng.profile(), &id).map_err(e)
+    sy_onboarding::preview_usage_preset(&eng.presets_dir, &eng.profile(), &id).map_err(e)
 }
 
-/// Ajoute un preset au profil (idempotent, n'écrase rien) ; `vk-engine` écrit le profil sous CAS.
+/// Ajoute un preset au profil (idempotent, n'écrase rien) ; `sy-engine` écrit le profil sous CAS.
 #[tauri::command]
-fn apply_preset(s: State<'_, ManagedState>, id: String) -> R<vk_types::PresetDiff> {
+fn apply_preset(s: State<'_, ManagedState>, id: String) -> R<sy_types::PresetDiff> {
     let app = ready_engine(&s)?;
     let diff = app.engine.apply_usage_preset(&id).map_err(e)?;
     if !diff.is_empty() {
@@ -710,7 +710,7 @@ fn apply_preset(s: State<'_, ManagedState>, id: String) -> R<vk_types::PresetDif
 
 const NOTIF_MIN_INTERVAL: Duration = Duration::from_secs(30);
 
-/// Indique si une notification peut être envoyée sans soustraire sur `Instant` (VK-100).
+/// Indique si une notification peut être envoyée sans soustraire sur `Instant` (SY-100).
 fn should_notify(last: Option<Instant>, now: Instant, min_interval: Duration) -> bool {
     match last {
         None => true,
@@ -718,8 +718,8 @@ fn should_notify(last: Option<Instant>, now: Instant, min_interval: Duration) ->
     }
 }
 
-/// Synchronise les raccourcis globaux OS avec la configuration `app` courante (VK-104).
-fn sync_global_shortcuts(app: &AppHandle, cfg: &vk_config::AppCfg) {
+/// Synchronise les raccourcis globaux OS avec la configuration `app` courante (SY-104).
+fn sync_global_shortcuts(app: &AppHandle, cfg: &sy_config::AppCfg) {
     let _ = app.global_shortcut().unregister_all();
     // Raccourcis globaux OS : opt-in uniquement (ne détourne pas ⌘⇧P de VS Code / Obsidian).
     for raw in [&cfg.global_pause_shortcut, &cfg.quick_capture_shortcut].into_iter().flatten() {
@@ -785,7 +785,7 @@ fn bridge_events(app: AppHandle, engine: Arc<Engine>, tray: tray::TrayRefresh) {
             ) {
                 tray.request();
             }
-            let _ = app.emit("vk-event", ev);
+            let _ = app.emit("sy-event", ev);
         }
     });
 }
@@ -804,7 +804,7 @@ fn attach_runtime(app: &AppHandle, engine: Arc<Engine>) -> R<AppState> {
             }
         }
     }
-    let thermal = engine.spawn_thermal(Box::new(vk_system::OsProbe::new()));
+    let thermal = engine.spawn_thermal(Box::new(sy_system::OsProbe::new()));
     sync_global_shortcuts(app, &engine.profile().app);
     Ok(AppState { engine, daemon: Arc::new(Mutex::new(daemon)), _thermal: Arc::new(thermal) })
 }
@@ -839,7 +839,7 @@ pub fn run() {
         )
         .setup(move |app| {
             let presets = presets_dir(app.handle());
-            let secrets: Arc<dyn vk_secrets::SecretStore> = Arc::from(vk_secrets::default_store());
+            let secrets: Arc<dyn sy_secrets::SecretStore> = Arc::from(sy_secrets::default_store());
             let boot_state = match AppPaths::resolve() {
                 Err(err) => BootState::Recovery(RecoveryCtx {
                     recovery: StartupRecovery {
@@ -848,7 +848,7 @@ pub fn run() {
                         profile_path: String::new(),
                         can_edit_profile: false,
                     },
-                    paths: AppPaths::under(&std::env::temp_dir().join("vault-keeper-recovery")),
+                    paths: AppPaths::under(&std::env::temp_dir().join("synapse-recovery")),
                     presets,
                     secrets,
                 }),
@@ -975,14 +975,14 @@ mod tests {
 
     use super::*;
     use std::fs;
+    use sy_secrets::MemoryStore;
     use tempfile::TempDir;
-    use vk_secrets::MemoryStore;
 
     fn test_presets() -> PathBuf {
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../presets")
     }
 
-    fn mem_secrets() -> Arc<dyn vk_secrets::SecretStore> {
+    fn mem_secrets() -> Arc<dyn sy_secrets::SecretStore> {
         Arc::new(MemoryStore::default())
     }
 
@@ -999,7 +999,7 @@ mod tests {
     }
 
     #[test]
-    fn vk40_boot_malformed_toml_and_repair_preserves_backup() {
+    fn sy40_boot_malformed_toml_and_repair_preserves_backup() {
         let dir = TempDir::new().unwrap();
         let vault_dir = dir.path().join("vault");
         fs::create_dir_all(&vault_dir).unwrap();
@@ -1044,7 +1044,7 @@ mod tests {
     }
 
     #[test]
-    fn vk40_boot_profile_validate_error_and_repair() {
+    fn sy40_boot_profile_validate_error_and_repair() {
         let dir = TempDir::new().unwrap();
         let vault_dir = dir.path().join("vault");
         fs::create_dir_all(&vault_dir).unwrap();
@@ -1078,7 +1078,7 @@ mod tests {
     }
 
     #[test]
-    fn vk40_boot_corrupt_sqlite_classifies_queue_open() {
+    fn sy40_boot_corrupt_sqlite_classifies_queue_open() {
         let dir = TempDir::new().unwrap();
         let vault_dir = dir.path().join("vault");
         fs::create_dir_all(&vault_dir).unwrap();
@@ -1096,7 +1096,7 @@ mod tests {
     }
 
     #[test]
-    fn vk05_vk13_vk72_submit_drop_backup_and_paged_states_parity() {
+    fn sy05_sy13_sy72_submit_drop_backup_and_paged_states_parity() {
         let dir = TempDir::new().unwrap();
         let vault_dir = dir.path().join("vault");
         let drop_dir = dir.path().join("drop");
@@ -1114,7 +1114,7 @@ mod tests {
         fs::write(paths.profile(), valid_profile_toml(&vault_dir)).unwrap();
         let engine = boot_engine(paths, test_presets(), mem_secrets()).unwrap();
 
-        // VK-05 : `submit_drop_paths` retourne un `DropReport` détaillé (ajoutés, doublons, dossiers, refus, troncature).
+        // SY-05 : `submit_drop_paths` retourne un `DropReport` détaillé (ajoutés, doublons, dossiers, refus, troncature).
         let report =
             engine.submit_drop_paths(&[note_a.clone(), note_a.clone(), sub_dir.clone(), missing.clone(), note_b.clone()], Some("main"), 4);
         assert_eq!(report.added.len(), 1);
@@ -1123,7 +1123,7 @@ mod tests {
         assert_eq!(report.rejected.len(), 1);
         assert_eq!(report.truncated, 1);
 
-        // VK-72 : `list_states_paged` filtre et pagine correctement.
+        // SY-72 : `list_states_paged` filtre et pagine correctement.
         let (j2, _) = engine.submit_file(&note_b, SourceKind::Drop, Some("main")).unwrap();
         engine.cancel(&j2.id).unwrap();
         let queued = engine.queue.list_states_paged(&[JobState::Queued], 10, 0).unwrap();
@@ -1137,21 +1137,21 @@ mod tests {
         assert_eq!(both_page2.len(), 1);
         assert_ne!(both_page1[0].id, both_page2[0].id);
 
-        // VK-13 : `backup(None, false)` renvoie `Vec<VaultBackup>` structuré en mode local seul (`pushed == None`).
+        // SY-13 : `backup(None, false)` renvoie `Vec<VaultBackup>` structuré en mode local seul (`pushed == None`).
         let backups = engine.backup(None, false).unwrap();
         assert_eq!(backups.len(), 1);
         assert_eq!(backups[0].vault, "main");
         assert!(backups[0].skipped_no_repo);
         assert_eq!(backups[0].pushed, None);
 
-        // VK-07 : `diagnostic_bundle` retourne un JSON valide.
+        // SY-07 : `diagnostic_bundle` retourne un JSON valide.
         let bundle = engine.diagnostic_bundle();
         assert!(bundle.get("version").is_some());
         assert!(bundle.get("counts").is_some());
     }
 
     #[test]
-    fn vk14_profile_save_daemon_consistency_and_explicit_errors() {
+    fn sy14_profile_save_daemon_consistency_and_explicit_errors() {
         let dir = TempDir::new().unwrap();
         let vault_dir = dir.path().join("vault");
         let good_watch = dir.path().join("watch_good");
@@ -1163,7 +1163,7 @@ mod tests {
         paths.ensure().unwrap();
         fs::write(paths.profile(), valid_profile_toml(&vault_dir)).unwrap();
         let engine = boot_engine(paths.clone(), test_presets(), mem_secrets()).unwrap();
-        let thermal = engine.spawn_thermal(Box::new(vk_system::OsProbe::new()));
+        let thermal = engine.spawn_thermal(Box::new(sy_system::OsProbe::new()));
         let app_state =
             AppState { engine: engine.clone(), daemon: Arc::new(Mutex::new(DaemonState::default())), _thermal: Arc::new(thermal) };
 
@@ -1171,7 +1171,7 @@ mod tests {
         let competing_engine = boot_engine(paths.clone(), test_presets(), mem_secrets()).unwrap();
         let competing_handle = competing_engine.spawn_daemon().unwrap();
 
-        let mk_watcher = |id: &str, path: &Path| vk_config::WatcherCfg {
+        let mk_watcher = |id: &str, path: &Path| sy_config::WatcherCfg {
             id: id.into(),
             path: path.display().to_string(),
             vault: "main".into(),
@@ -1203,7 +1203,7 @@ mod tests {
         assert!(st.profile_errors.iter().any(|m| m.contains("démon d'ingestion")));
         assert!(st.worker_error.as_deref().is_some_and(|m| m.contains("démon d'ingestion")));
 
-        // 2. Libération de `daemon.lock` : démarrage partiel (VK-04) — watcher sain actif, watcher cassé dans `watcher_errors`.
+        // 2. Libération de `daemon.lock` : démarrage partiel (SY-04) — watcher sain actif, watcher cassé dans `watcher_errors`.
         drop(competing_handle);
         restart_daemon(&app_state).unwrap();
         let st_partial = status_of(&app_state).unwrap();
@@ -1233,7 +1233,7 @@ mod tests {
     }
 
     #[test]
-    fn vk100_should_notify_starts_from_none_without_underflow() {
+    fn sy100_should_notify_starts_from_none_without_underflow() {
         let now = Instant::now();
         assert!(should_notify(None, now, NOTIF_MIN_INTERVAL));
         assert!(!should_notify(Some(now), now, NOTIF_MIN_INTERVAL));
@@ -1242,7 +1242,7 @@ mod tests {
     }
 
     #[test]
-    fn vk106_concurrent_repair_rejected() {
+    fn sy106_concurrent_repair_rejected() {
         use std::sync::atomic::{AtomicUsize, Ordering};
         use std::sync::Barrier;
 
@@ -1279,7 +1279,7 @@ mod tests {
                 c1.fetch_add(1, Ordering::SeqCst);
                 e1.wait();
                 r1.wait();
-                let thermal = engine.spawn_thermal(Box::new(vk_system::OsProbe::new()));
+                let thermal = engine.spawn_thermal(Box::new(sy_system::OsProbe::new()));
                 Ok(AppState { engine, daemon: Arc::new(Mutex::new(DaemonState::default())), _thermal: Arc::new(thermal) })
             })
         });

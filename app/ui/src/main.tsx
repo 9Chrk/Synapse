@@ -4,14 +4,14 @@ import "./design/tokens.css";
 import "./design/app.css";
 import "./design/liquid-glass.css";
 import { App } from "./App";
-import { VkProvider } from "./store";
+import { SyProvider } from "./store";
 import { isTauri } from "./ipc/api";
 import { applyPlatformClass } from "./platform";
 import { applyLiquidGlass, readLiquidGlass } from "./design/material";
 
 // L'app est sombre uniquement : on oublie un éventuel ancien choix de thème.
 try {
-  localStorage.removeItem("vk.theme");
+  localStorage.removeItem("sy.theme");
 } catch {
   /* stockage indisponible */
 }
@@ -21,8 +21,8 @@ applyLiquidGlass(readLiquidGlass());
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <VkProvider>
+    <SyProvider>
       <App />
-    </VkProvider>
+    </SyProvider>
   </StrictMode>,
 );

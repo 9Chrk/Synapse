@@ -1,7 +1,7 @@
 import { useEffect, useState, type CSSProperties } from "react";
 import { fmtCost, fmtTokens, type ProfileJson, type Usage } from "../../ipc/api";
 import type { ProviderStatus } from "../../ipc/generated/ProviderStatus";
-import { useVk } from "../../store";
+import { useSy } from "../../store";
 import { Panel } from "../../components/ui";
 import { Help } from "../../components/Help";
 import { KIND_LABEL, sortByPriority, summarize, toHeights, tokenBuckets } from "./model";
@@ -11,7 +11,7 @@ import "./llm.css";
 
 /** Écran « Modèles » : compteurs du jour, fournisseurs par ordre de priorité, assistant d'ajout en 3 étapes. */
 export function Llm() {
-  const { b, status } = useVk();
+  const { b, status } = useSy();
   const [usage, setUsage] = useState<Usage[]>([]);
   const [profile, setProfile] = useState<ProfileJson | null>(null);
   const [adding, setAdding] = useState(false);
@@ -99,7 +99,7 @@ export function Llm() {
 }
 
 function ProviderCard({ p, rank, usage, now, profile }: { p: ProviderStatus; rank: number; usage: Usage[]; now: number; profile: ProfileJson | null }) {
-  const { b, toast, refresh } = useVk();
+  const { b, toast, refresh } = useSy();
   const [confirmingKey, setConfirmingKey] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [removing, setRemoving] = useState(false);

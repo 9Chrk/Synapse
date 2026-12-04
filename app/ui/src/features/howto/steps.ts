@@ -1,5 +1,5 @@
 // Contenu de l'écran « Comment ça marche » (lot C3) : le parcours d'un fichier, aligné sur les étapes du vrai pipeline
-// (crates/vk-types : Stage). Ajouter une étape = une entrée ici ; aucun texte dans le composant.
+// (crates/sy-types : Stage). Ajouter une étape = une entrée ici ; aucun texte dans le composant.
 export interface HowtoWhere {
   /** Id de page (nav.ts). */
   page: string;

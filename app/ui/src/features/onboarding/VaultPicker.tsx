@@ -1,12 +1,12 @@
 import { useEffect, useState } from "react";
 import type { VaultScan } from "../../ipc/api";
-import { useVk } from "../../store";
+import { useSy } from "../../store";
 import { Pre } from "../../components/ui";
 import { schemaLines, showVaultList, verdict } from "./vaultScan";
 
 /** Sous le champ « chemin du coffre » : analyse (lecture seule) du dossier + choix d'un coffre si plusieurs. */
 export function VaultPicker({ value, onPick }: { value: string; onPick: (path: string) => void }) {
-  const { b } = useVk();
+  const { b } = useSy();
   const [res, setRes] = useState<{ typed: string; scan: VaultScan } | null>(null);
   const [parent, setParent] = useState<{ typed: string; scan: VaultScan } | null>(null);
 

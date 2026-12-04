@@ -12,22 +12,22 @@ license = "Apache-2.0"
 publish = false
 
 [workspace.dependencies]
-vk-types = { path = "crates/vk-types" }
-vk-config = { path = "crates/vk-config" }
-vk-secrets = { path = "crates/vk-secrets" }
-vk-queue = { path = "crates/vk-queue" }
-vk-watch = { path = "crates/vk-watch" }
-vk-ingest = { path = "crates/vk-ingest" }
-vk-route = { path = "crates/vk-route" }
-vk-llm = { path = "crates/vk-llm" }
-vk-agents = { path = "crates/vk-agents" }
-vk-plan = { path = "crates/vk-plan" }
-vk-vault = { path = "crates/vk-vault" }
-vk-garden = { path = "crates/vk-garden" }
-vk-onboarding = { path = "crates/vk-onboarding" }
-vk-engine = { path = "crates/vk-engine" }
-vk-plugins = { path = "crates/vk-plugins" }
-vk-system = { path = "crates/vk-system" }
+sy-types = { path = "crates/sy-types" }
+sy-config = { path = "crates/sy-config" }
+sy-secrets = { path = "crates/sy-secrets" }
+sy-queue = { path = "crates/sy-queue" }
+sy-watch = { path = "crates/sy-watch" }
+sy-ingest = { path = "crates/sy-ingest" }
+sy-route = { path = "crates/sy-route" }
+sy-llm = { path = "crates/sy-llm" }
+sy-agents = { path = "crates/sy-agents" }
+sy-plan = { path = "crates/sy-plan" }
+sy-vault = { path = "crates/sy-vault" }
+sy-garden = { path = "crates/sy-garden" }
+sy-onboarding = { path = "crates/sy-onboarding" }
+sy-engine = { path = "crates/sy-engine" }
+sy-plugins = { path = "crates/sy-plugins" }
+sy-system = { path = "crates/sy-system" }
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -54,9 +54,9 @@ disallowed_types = "deny"
 [profile.release]
 lto = true
 codegen-units = 1
-# VK-07 : symboles externes (.dSYM / .dwp) pour symbolication post-mortem, binaire distribué strippé.
+# SY-07 : symboles externes (.dSYM / .dwp) pour symbolication post-mortem, binaire distribué strippé.
 debug = "line-tables-only"
 split-debuginfo = "packed"
 strip = "symbols"
-# VK-01 : unwind obligatoire pour que catch_unwind (conversion PDF) rattrape les paniques en release.
+# SY-01 : unwind obligatoire pour que catch_unwind (conversion PDF) rattrape les paniques en release.
 panic = "unwind"

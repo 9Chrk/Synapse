@@ -5,7 +5,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { SearchHit } from "../../ipc/api";
 
 const state = vi.hoisted(() => ({ store: {} as Record<string, unknown> }));
-vi.mock("../../store", () => ({ useVk: () => state.store }));
+vi.mock("../../store", () => ({ useSy: () => state.store }));
 
 import { Search } from "./Search";
 
@@ -39,7 +39,7 @@ const hit = (vault: string, title: string, path = `${title}.md`): SearchHit => (
   score: 1,
 });
 
-describe("Search (VK-59)", () => {
+describe("Search (SY-59)", () => {
   beforeEach(() => {
     localStorage.clear();
   });

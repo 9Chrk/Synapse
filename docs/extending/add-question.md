@@ -18,5 +18,5 @@ Réponse libre : `{{value}}` (texte) ou `{{number}}`.
 
 Presets d'usage : `docs/extending/add-preset.md`.
 
-**Vérifier** : `cargo test -p vk-onboarding` (valide le fichier et tous les presets).
+**Vérifier** : `cargo test -p sy-onboarding` (valide le fichier et tous les presets).
 Garder `custom_needs` en dernière question.

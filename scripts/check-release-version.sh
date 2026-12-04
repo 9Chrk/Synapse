@@ -1,23 +1,23 @@
 #!/usr/bin/env bash
-# VK-63 : vérifie que le tag de release (`vk-vX.Y.Z`) correspond exactement aux
-# versions déclarées dans `vault-keeper/Cargo.toml` et `vault-keeper/app/src-tauri/tauri.conf.json`.
+# SY-63 : vérifie que le tag de release (`sy-vX.Y.Z`) correspond exactement aux
+# versions déclarées dans `Cargo.toml` et `app/src-tauri/tauri.conf.json`.
 set -euo pipefail
 
 tag="${1:-}"
 if [ -z "$tag" ]; then
-  echo "✗ usage : $0 <tag>  (attendu : vk-vX.Y.Z)" >&2
+  echo "✗ usage : $0 <tag>  (attendu : sy-vX.Y.Z)" >&2
   exit 1
 fi
 
-if [[ ! "$tag" =~ ^vk-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
-  echo "✗ tag invalide : '$tag' (format attendu : vk-vX.Y.Z)" >&2
+if [[ ! "$tag" =~ ^sy-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+  echo "✗ tag invalide : '$tag' (format attendu : sy-vX.Y.Z)" >&2
   exit 1
 fi
 tag_version="${BASH_REMATCH[1]}"
 
-vk_root="$(cd "$(dirname "$0")/.." && pwd)"
-cargo_toml="$vk_root/Cargo.toml"
-tauri_conf="$vk_root/app/src-tauri/tauri.conf.json"
+sy_root="$(cd "$(dirname "$0")/.." && pwd)"
+cargo_toml="$sy_root/Cargo.toml"
+tauri_conf="$sy_root/app/src-tauri/tauri.conf.json"
 
 if [ ! -f "$cargo_toml" ]; then
   echo "✗ fichier introuvable : $cargo_toml" >&2

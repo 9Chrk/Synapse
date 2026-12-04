@@ -170,7 +170,7 @@ export function feedCount(p: ProfileJson, id: string): number {
   return r.watchers.length + r.rules.length + rolesOf(r).length;
 }
 
-/** Résumé et tonalité de toast pour `backupVaults()` (VK-13). */
+/** Résumé et tonalité de toast pour `backupVaults()` (SY-13). */
 export function backupFeedback(reports: VaultBackup[]): { text: string; level: "ok" | "info" | "warn" | "error" } {
   if (reports.length === 0) {
     return { text: "Aucun coffre sauvegardé", level: "info" };

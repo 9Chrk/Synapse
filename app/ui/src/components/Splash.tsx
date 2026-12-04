@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Logo } from "../brand/Logo";
-import { useVk } from "../store";
+import { useSy } from "../store";
 import { bootSteps, SLOW_MS, SPLASH_GUARD_MS, stamp } from "./splashSequence";
 import "./splash.css";
 
@@ -14,7 +14,7 @@ const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(pr
  * sortie immédiate dès que le moteur et les coffres sont prêts.
  */
 export function Splash() {
-  const { b, status, ready } = useVk();
+  const { b, status, ready } = useSy();
   const [reduced] = useState(reducedMotion);
   const [out, setOut] = useState(false);
   const [gone, setGone] = useState(false);

@@ -445,14 +445,14 @@ button.stat-tile:hover { background: var(--hover); }
 .nav-glider::before { content: ""; position: absolute; left: 0; top: 50%; width: 2px; height: 14px; margin-top: -7px; border-radius: 0 2px 2px 0; background: var(--fg); opacity: 0.85; }
 
 /* lueur au pointeur sur le filet des surfaces (blanche : répond à la traînée ASCII sans la concurrencer) */
-.vk-card { position: relative; }
-:is(.panel, .card, .hit, .vk-card)::after {
+.sy-card { position: relative; }
+:is(.panel, .card, .hit, .sy-card)::after {
   content: ""; position: absolute; inset: -1px; border-radius: inherit; padding: 1px; pointer-events: none;
   background: radial-gradient(240px circle at var(--mx, 50%) var(--my, 0%), #ffffff38, transparent 70%);
   -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
   opacity: 0; transition: opacity var(--motion-slow) var(--ease-out);
 }
-:is(.panel, .card, .hit, .vk-card):hover::after { opacity: 1; }
+:is(.panel, .card, .hit, .sy-card):hover::after { opacity: 1; }
 
 /* point vivant dans la barre du haut (violet = travail en cours) */
 .live-dot { display: inline-block; width: 5px; height: 5px; margin-right: 7px; border-radius: 50%; background: var(--fg-faint); vertical-align: 1px; }

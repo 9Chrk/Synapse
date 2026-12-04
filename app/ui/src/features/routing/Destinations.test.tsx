@@ -51,7 +51,7 @@ function makeProfile(overrides?: Partial<ProfileJson>): ProfileJson {
   };
 }
 
-describe("Destinations rules editing (VK-102)", () => {
+describe("Destinations rules editing (SY-102)", () => {
   it("efface folder lors du passage route -> skip et affiche (choisir un dossier)", async () => {
     let latest = makeProfile({
       routing: {

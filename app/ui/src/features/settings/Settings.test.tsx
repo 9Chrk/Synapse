@@ -4,7 +4,7 @@ import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ store: {} as Record<string, unknown> }));
-vi.mock("../../store", () => ({ useVk: () => state.store }));
+vi.mock("../../store", () => ({ useSy: () => state.store }));
 
 import { Settings } from "./Settings";
 
@@ -24,7 +24,7 @@ function findSaveButton(host: HTMLElement): HTMLButtonElement {
   return btn;
 }
 
-describe("Settings profile TOML loading & save guard (VK-101)", () => {
+describe("Settings profile TOML loading & save guard (SY-101)", () => {
   it("désactive le bouton avant résolution de getProfile puis l'active avec du TOML non vide", async () => {
     let resolveProfile!: (val: string) => void;
     const pending = new Promise<string>((res) => {

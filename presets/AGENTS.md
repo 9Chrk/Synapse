@@ -12,7 +12,7 @@ Tout ce qu'on adapte **sans coder** (les fichiers de `<config>/presets/` ont pri
 | `pricing.toml` | prix/token **locaux**, jamais téléchargés |
 
 Les identifiants de modèles ne sont jamais codés en dur : `A-RENSEIGNER` dans les presets API.
-`cargo test -p vk-onboarding` valide le questionnaire et chaque preset.
+`cargo test -p sy-onboarding` valide le questionnaire et chaque preset.
 
 ## Presets d'usage (règles préfaites)
 
@@ -20,7 +20,7 @@ Un fragment de `profiles/` qui porte une table `[preset]` (`name`, `summary`, `a
 **preset d'usage** : étudiant, dev, chercheur, perso, pro, veille, journal, recettes. Il est proposé par la question
 `usage` du QCM **et** listé / ajouté plus tard depuis l'écran Aiguillage (« Règles préfaites »).
 * Contenu autorisé : `[preset]`, `[[vaults]]` (dossiers : `color`, `desc`, `default_type`, `sensitivity`) et `[[routing.rules]]`. Rien d'autre (testé).
-* **Pas de `[[llm.routes]]`** : une route exige un fournisseur déclaré (`vk-config` refuse sinon). Les actions du lot D passent par
+* **Pas de `[[llm.routes]]`** : une route exige un fournisseur déclaré (`sy-config` refuse sinon). Les actions du lot D passent par
   `write_action` d'une règle (`split`, `tag_link`, `journal`, `tasks`), qui n'a besoin d'aucun fournisseur. Pas d'identifiant de modèle.
 * Sensibilité : `sensitivity = "secret"` sur le dossier ⇒ local uniquement (perso, journal). Le dossier du journal doit s'appeler `Journal`, celui des tâches `Tâches`.
 * Les motifs de règle sont **uniques** entre presets (le moteur retrouve la règle par son motif).

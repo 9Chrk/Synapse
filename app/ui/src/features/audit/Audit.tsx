@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import type { EgressRecord } from "../../ipc/api";
-import { useVk } from "../../store";
+import { useSy } from "../../store";
 import { Empty, Panel } from "../../components/ui";
 import type { ScreenProps } from "../../nav";
 
@@ -8,7 +8,7 @@ const PAGE = 50;
 
 /** Audit & Sécurité : chaque sortie réseau (jamais le contenu), hôtes autorisés, trousseau, exceptions. */
 export function Audit({ go }: ScreenProps) {
-  const { b, status } = useVk();
+  const { b, status } = useSy();
   const [rows, setRows] = useState<EgressRecord[]>([]);
   const [updates, setUpdates] = useState(false);
   const [filter, setFilter] = useState<"all" | "ok" | "denied">("all");

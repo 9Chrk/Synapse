@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { PresetDiff, PresetInfo } from "../../ipc/api";
-import { useVk } from "../../store";
+import { useSy } from "../../store";
 import { Empty, LoadingBlock, Panel } from "../../components/ui";
 import { canAdd, countLabel, keptLabel, previewHeadline, resultHeadline, ruleLine } from "./presetsModel";
 
@@ -9,7 +9,7 @@ import { canAdd, countLabel, keptLabel, previewHeadline, resultHeadline, ruleLin
  * L'ajout ne remplace rien (dossiers et règles déjà là restent) et peut être refait sans doublon.
  */
 export function Presets({ dirty, profileRev = 0, onApplied }: { dirty: boolean; profileRev?: number; onApplied: () => void }) {
-  const { b, toast, presets: cachedPresets, setCachedPresets } = useVk();
+  const { b, toast, presets: cachedPresets, setCachedPresets } = useSy();
   const [list, setList] = useState<PresetInfo[] | null>(() => cachedPresets ?? null);
   const [open, setOpen] = useState<{ id: string; diff: PresetDiff } | null>(null);
   const [done, setDone] = useState<Record<string, PresetDiff>>({});

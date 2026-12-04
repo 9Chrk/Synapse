@@ -194,8 +194,8 @@ export function AsciiBackground({ state, enabled, suspended = false }: { state: 
     });
     themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-material"] });
     // Mesure (DevTools / tests headless) : coût par image du Worker, en ms.
-    const win = window as Window & { __vkAsciiStats?: () => Promise<unknown> };
-    win.__vkAsciiStats = () =>
+    const win = window as Window & { __syAsciiStats?: () => Promise<unknown> };
+    win.__syAsciiStats = () =>
       new Promise((res) => {
         const h = (e: MessageEvent) => {
           if (e.data?.type !== "stats") return;
@@ -212,7 +212,7 @@ export function AsciiBackground({ state, enabled, suspended = false }: { state: 
       removeBatteryListener?.();
       cancelAnimationFrame(pointerFrame);
       cancelAnimationFrame(maskFrame);
-      delete win.__vkAsciiStats;
+      delete win.__syAsciiStats;
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerdown", down);
       document.removeEventListener("pointerover", over);

@@ -1,5 +1,5 @@
 // Backend de démo riche : implémente TOUTE l'interface `Backend` sur un état en mémoire.
-// Activé par `VITE_VK_MOCK=1` hors Tauri (voir `api.ts`) ; scénarios documentés dans `scenarios.ts`.
+// Activé par `VITE_SY_MOCK=1` hors Tauri (voir `api.ts`) ; scénarios documentés dans `scenarios.ts`.
 // Les mutations (approuver, rejeter, réessayer, pause, purge, coffres…) modifient l'état et émettent
 // les événements correspondants ; un petit moteur simulé fait avancer les tâches en cours.
 import type { Backend, LintReport, ProfileJson, Question, RouteDecision, SearchHit, VaultCandidate, VaultDetection } from "../api";
@@ -286,7 +286,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       allowed_hosts: w.profile.providers.filter((p) => p.kind !== "agent").map((p) => [p.id, p.base_url ?? (p.flavor === "openai" ? "api.openai.com:443" : "api.anthropic.com:443")] as [string, string]),
       profile_errors: spec.errors
         ? [
-            "providers[3] « openai » : clé API absente (aucune entrée dans le trousseau pour vault-keeper/openai)",
+            "providers[3] « openai » : clé API absente (aucune entrée dans le trousseau pour synapse/openai)",
             "vaults[2] « travail » : dossier introuvable : ~/Obsidian/TravailVault (volume non monté ?)",
             "watchers[1] « scans » : chemin illisible : ~/Documents/Scans (Operation not permitted)",
           ]

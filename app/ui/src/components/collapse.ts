@@ -1,5 +1,5 @@
 // Replis mémorisés (barre latérale, sections de navigation, panneaux) : logique PURE + un hook.
-// Toutes les préférences vivent dans localStorage sous `vk.*` ; stockage indisponible = défaut.
+// Toutes les préférences vivent dans localStorage sous `sy.*` ; stockage indisponible = défaut.
 import { useCallback, useState } from "react";
 
 export interface KvStore {
@@ -56,7 +56,7 @@ export function panelKey(id: string | undefined, title: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
-  return `vk.panel.${base || "sans-titre"}`;
+  return `sy.panel.${base || "sans-titre"}`;
 }
 
 export interface KeyLike {

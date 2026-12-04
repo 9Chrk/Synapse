@@ -26,7 +26,7 @@ folder = "70-Mon-dossier"
 ```
 2. Le proposer dans le QCM : ajouter une option à la question `usage` de `presets/questionnaire.yaml`
    (`effects: [{ preset: profiles/<id>.toml }]`).
-3. `cargo test -p vk-onboarding` : le preset doit être valide seul, avec tous les autres, idempotent, et proposé dans `usage`.
+3. `cargo test -p sy-onboarding` : le preset doit être valide seul, avec tous les autres, idempotent, et proposé dans `usage`.
 
 À savoir : pas de `[[llm.routes]]` dans un preset (une route exige un fournisseur déclaré) ni d'identifiant de modèle ;
 utiliser `write_action` pour les actions. Le dossier du journal s'appelle `Journal`, celui des tâches `Tâches`.

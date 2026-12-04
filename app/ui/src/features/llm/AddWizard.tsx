@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { LlmDetection, ProfileJson, ProviderCfg } from "../../ipc/api";
-import { useVk } from "../../store";
+import { useSy } from "../../store";
 import { Panel } from "../../components/ui";
 import { ADAPTERS, API_FLAVORS, KIND_LABEL, LMSTUDIO_URL, LOCAL_FLAVORS, OLLAMA_URL, agentCfg, cleanCfg, draftFor, validateCfg, withFlavor, type Kind } from "./model";
 import { KeyInput } from "./KeyInput";
@@ -18,7 +18,7 @@ type TestState = { state: "idle" } | { state: "running" } | { state: "ok"; ms: n
 
 /** Assistant « Ajouter un modèle » : 01 Type → 02 Détection (propose ce qui est installé) → 03 Test & activation. */
 export function AddWizard({ profile, onClose }: { profile: ProfileJson; onClose: () => void }) {
-  const { b, toast, refresh } = useVk();
+  const { b, toast, refresh } = useSy();
   const [step, setStep] = useState<Step>(1);
   const [det, setDet] = useState<LlmDetection | null>(null);
   const [detecting, setDetecting] = useState(false);

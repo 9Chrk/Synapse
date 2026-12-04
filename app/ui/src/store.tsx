@@ -40,7 +40,7 @@ interface Ctx {
   lastSyncedAt: number | null;
   /** Dernière erreur de synchronisation (y compris échec partiel statut/file). */
   syncError: string | null;
-  /** Mode récupération au démarrage (VK-40) si profil ou file invalide. */
+  /** Mode récupération au démarrage (SY-40) si profil ou file invalide. */
   recovery: StartupRecovery | null;
   /** Demande (Réglages, palette) de relancer la visite guidée : compteur incrémenté à chaque demande. */
   tourRequest: number;
@@ -49,7 +49,7 @@ interface Ctx {
 
 const C = createContext<Ctx | null>(null);
 
-export function VkProvider({ children }: { children: ReactNode }) {
+export function SyProvider({ children }: { children: ReactNode }) {
   const [b, setB] = useState<Backend | null>(null);
   const [status, setStatus] = useState<Status | null>(null);
   const [thermal, setThermal] = useState<ThermalStatus | null>(null);
@@ -331,8 +331,8 @@ export function VkProvider({ children }: { children: ReactNode }) {
   return <C.Provider value={ctxValue}>{children}</C.Provider>;
 }
 
-export function useVk(): Ctx {
+export function useSy(): Ctx {
   const c = useContext(C);
-  if (!c) throw new Error("VkProvider manquant");
+  if (!c) throw new Error("SyProvider manquant");
   return c;
 }

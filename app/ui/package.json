@@ -1,11 +1,11 @@
 {
-  "name": "vault-keeper-ui",
+  "name": "synapse-ui",
   "private": true,
   "version": "0.1.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "dev:mock": "VITE_VK_MOCK=1 vite",
+    "dev:mock": "VITE_SY_MOCK=1 vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",

@@ -25,7 +25,7 @@ export interface PanelProps {
 
 /**
  * Panneau. L'en-tête est un bouton qui replie / déplie le contenu ; l'état est mémorisé par id
- * (`vk.panel.<id>`). Les actions restent cliquables à part et sont masquées une fois replié.
+ * (`sy.panel.<id>`). Les actions restent cliquables à part et sont masquées une fois replié.
  */
 export function Panel({ title, actions, children, id, collapsible = true, defaultOpen = true, plain = false, tour, help }: PanelProps) {
   const bodyId = useId();

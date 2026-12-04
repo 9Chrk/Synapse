@@ -7,7 +7,7 @@ import { RecoveryView } from "./RecoveryView";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-describe("RecoveryView (VK-40)", () => {
+describe("RecoveryView (SY-40)", () => {
   it("charge le profil TOML brut et appelle repairProfile quand can_edit_profile est vrai", async () => {
     const readRawProfile = vi.fn(async () => "version = 2\n[broken");
     const repairProfile = vi.fn(async () => {});
@@ -15,7 +15,7 @@ describe("RecoveryView (VK-40)", () => {
     const recovery: StartupRecovery = {
       kind: "profile_parse",
       message: "expected `]` on line 2",
-      profile_path: "/home/user/.config/vault-keeper/profile.toml",
+      profile_path: "/home/user/.config/synapse/profile.toml",
       can_edit_profile: true,
     };
     const b = { readRawProfile, repairProfile } as unknown as Backend;
@@ -32,7 +32,7 @@ describe("RecoveryView (VK-40)", () => {
       expect(readRawProfile).toHaveBeenCalledTimes(1);
       expect(host.textContent).toContain("profile_parse");
       expect(host.textContent).toContain("expected `]` on line 2");
-      expect(host.textContent).toContain("/home/user/.config/vault-keeper/profile.toml");
+      expect(host.textContent).toContain("/home/user/.config/synapse/profile.toml");
       expect(host.textContent).toContain("sauvegarde automatique");
 
       const ta = host.querySelector("#recovery-profile-toml") as HTMLTextAreaElement;
@@ -67,7 +67,7 @@ describe("RecoveryView (VK-40)", () => {
     const recovery: StartupRecovery = {
       kind: "queue_open",
       message: "database disk image is malformed",
-      profile_path: "/home/user/.config/vault-keeper/profile.toml",
+      profile_path: "/home/user/.config/synapse/profile.toml",
       can_edit_profile: false,
     };
     const b = { readRawProfile } as unknown as Backend;

@@ -1,0 +1,20 @@
+[package]
+name = "sy-watch"
+description = "Surveillance de dossiers (notify) avec debounce et filtres glob."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sy-types.workspace = true
+sy-config.workspace = true
+notify = "6"
+notify-debouncer-mini = "0.4"
+
+[dev-dependencies]
+tempfile.workspace = true
+
+
+[lints]
+workspace = true

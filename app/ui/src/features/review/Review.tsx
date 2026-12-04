@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ScreenProps } from "../../nav";
 import type { Job, OpPreview, ProfileJson, WritePlan } from "../../ipc/api";
-import { useVk } from "../../store";
+import { useSy } from "../../store";
 import { Empty, LoadingBlock, Panel, Pre } from "../../components/ui";
 import { MarkdownView } from "../../components/MarkdownView";
 import { undoFeedback } from "../history/model";
@@ -47,7 +47,7 @@ function fmValue(fm: [string, string][], key: string): string {
 
 /** Revue des WritePlan : aperçu Markdown, diff, édition complète, triage clavier et lot confiance haute. */
 export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
-  const { b, jobs, lastSyncedAt, toast, refresh } = useVk();
+  const { b, jobs, lastSyncedAt, toast, refresh } = useSy();
   const [profile, setProfile] = useState<ProfileJson | null>(null);
   const [fetchedPending, setFetchedPending] = useState<Job[] | null>(null);
   const [listReload, setListReload] = useState(0);

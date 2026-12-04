@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { ProfileJson, ProviderStatus } from "../../ipc/api";
 
 const state = vi.hoisted(() => ({ store: {} }));
-vi.mock("../../store", () => ({ useVk: () => state.store }));
+vi.mock("../../store", () => ({ useSy: () => state.store }));
 
 import { Llm } from "./Llm";
 
@@ -25,7 +25,7 @@ const baseProfile: ProfileJson = {
   app: { ascii_background: false, updates: false, language: "fr", default_pipeline: "default", preview_prompts: false, thermal_mode: "balanced" },
 };
 
-describe("Llm (VK-37 & VK-48)", () => {
+describe("Llm (SY-37 & SY-48)", () => {
   it("distingue key_error de clé absente, permet de confirmer key_needs_confirm et de choisir conservation/suppression de la clé", async () => {
     const confirmSecretBinding = vi.fn(async () => {});
     const removeProvider = vi.fn(async () => {});
@@ -100,7 +100,7 @@ describe("Llm (VK-37 & VK-48)", () => {
       expect(cards[1].textContent).toContain("clé manquante");
       expect(cards[1].textContent).not.toContain("trousseau indisponible");
 
-      // Confirmer la clé sur anthropic (VK-48).
+      // Confirmer la clé sur anthropic (SY-48).
       const confirmBtn = Array.from(cards[0].querySelectorAll("button")).find((b) =>
         b.textContent?.includes("Confirmer la clé"),
       ) as HTMLButtonElement;

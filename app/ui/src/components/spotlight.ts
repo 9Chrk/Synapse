@@ -3,7 +3,7 @@
 // la lueur (blanche, jamais colorée : le violet reste au cortex et au fond ASCII).
 // Coupé si « réduire les animations ».
 
-export const SPOTLIT = ".panel, .card, .hit, .vk-card";
+export const SPOTLIT = ".panel, .card, .hit, .sy-card";
 
 export function installSpotlight(doc: Document = document): () => void {
   const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;

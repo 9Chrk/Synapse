@@ -7,10 +7,10 @@ pause, purge, coffres…) modifient l'état et émettent les événements corres
 ## Usage
 
 ```bash
-npm run dev:mock          # = VITE_VK_MOCK=1 vite
+npm run dev:mock          # = VITE_SY_MOCK=1 vite
 ```
 
-Puis ouvrir `http://127.0.0.1:1420/?scenario=many` (ou un autre scénario). Sans `VITE_VK_MOCK=1`,
+Puis ouvrir `http://127.0.0.1:1420/?scenario=many` (ou un autre scénario). Sans `VITE_SY_MOCK=1`,
 le comportement reste celui de `mock.ts` ; le backend de démo n'est jamais embarqué dans le build de
 production (import dynamique derrière une constante figée par Vite). Dans Tauri, il est ignoré.
 

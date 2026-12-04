@@ -5,7 +5,7 @@ import type { ScreenProps } from "../../nav";
 import type { ThermalMode, ThermalStatus } from "../../ipc/api";
 import { Panel } from "../../components/ui";
 import { Icon } from "../../components/Icon";
-import { useVk } from "../../store";
+import { useSy } from "../../store";
 import {
   arcDash,
   arcPath,
@@ -42,7 +42,7 @@ const TAG: Record<Tone, string> = { ok: "tag-ok", warn: "tag-warn", danger: "tag
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function Machine(_: ScreenProps) {
-  const { b, toast } = useVk();
+  const { b, toast } = useSy();
   const [st, setSt] = useState<ThermalStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [hist, setHist] = useState<Point[]>([]);

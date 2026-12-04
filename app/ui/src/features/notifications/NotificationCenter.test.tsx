@@ -5,8 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import type { Backend, Job } from "../../ipc/api";
 import { makeFailedJobs } from "../../ipc/fixtures/failures";
 
-const vk = vi.hoisted(() => ({ cur: null as unknown }));
-vi.mock("../../store", () => ({ useVk: () => vk.cur }));
+const sy = vi.hoisted(() => ({ cur: null as unknown }));
+vi.mock("../../store", () => ({ useSy: () => sy.cur }));
 
 import { NotificationsProvider, useNotifications } from "./NotificationsProvider";
 import { NotificationCenter } from "./NotificationCenter";
@@ -46,7 +46,7 @@ const click = (el: HTMLElement | undefined | null) => act(async () => { el!.clic
 async function mount(n = 320, feed: unknown[] = []) {
   const jobs = makeFailedJobs(n);
   const fb = fakeBackend(jobs);
-  vk.cur = { b: fb.b, status: { failed_open: n, notif_seen_at: null, vaults: [], providers: [] }, jobs: [], feed };
+  sy.cur = { b: fb.b, status: { failed_open: n, notif_seen_at: null, vaults: [], providers: [] }, jobs: [], feed };
   await act(async () => {
     root.render(
       <NotificationsProvider>

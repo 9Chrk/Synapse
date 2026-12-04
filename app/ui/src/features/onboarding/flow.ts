@@ -1,4 +1,4 @@
-// Même logique de branchement que `vk_onboarding::Questionnaire::next_after` (testée des deux côtés).
+// Même logique de branchement que `sy_onboarding::Questionnaire::next_after` (testée des deux côtés).
 import type { Answer, Question } from "../../ipc/api";
 
 function applies(q: Question, a: Record<string, Answer>): boolean {

@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { HistoryDiff, HistoryEntry, UndoReport } from "../../ipc/api";
 
 const state = vi.hoisted(() => ({ store: {} }));
-vi.mock("../../store", () => ({ useVk: () => state.store }));
+vi.mock("../../store", () => ({ useSy: () => state.store }));
 
 import { History } from "./History";
 
@@ -25,7 +25,7 @@ const multiVaultEntry: HistoryEntry = {
   ],
 };
 
-describe("History (VK-17 & VK-10)", () => {
+describe("History (SY-17 & SY-10)", () => {
   it("distingue deux fichiers au même chemin relatif dans deux coffres, passe f.vault à historyDiff/openInObsidian et différencie supprimé vs modifié", async () => {
     const historyDiff = vi.fn(async (_job: string, path: string, vault?: string): Promise<HistoryDiff> => {
       if (vault === "etude") {
@@ -94,7 +94,7 @@ describe("History (VK-17 & VK-10)", () => {
       });
       expect(openInObsidian).toHaveBeenCalledWith("job-mv", "01-Cours/Note.md", "perso");
 
-      // VK-10 : Défaire ces écritures affiche un toast warn mentionnant annulés ET conflits.
+      // SY-10 : Défaire ces écritures affiche un toast warn mentionnant annulés ET conflits.
       const undoBtn = Array.from(host.querySelectorAll("button")).find((b) =>
         b.textContent?.includes("Défaire ces écritures"),
       ) as HTMLButtonElement;

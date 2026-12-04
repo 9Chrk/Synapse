@@ -6,7 +6,7 @@ import type { ProfileJson, VaultBackup } from "../../ipc/api";
 import { backupFeedback } from "./model";
 
 const state = vi.hoisted(() => ({ store: {} }));
-vi.mock("../../store", () => ({ useVk: () => state.store }));
+vi.mock("../../store", () => ({ useSy: () => state.store }));
 
 import { Vaults } from "./Vaults";
 
@@ -38,7 +38,7 @@ const baseProfile: ProfileJson = {
   app: { ascii_background: false, updates: false, language: "fr", default_pipeline: "default", preview_prompts: false, thermal_mode: "balanced" },
 };
 
-describe("Vaults backup feedback (VK-13)", () => {
+describe("Vaults backup feedback (SY-13)", () => {
   it("attribue les tonalités ok / info / warn / error selon VaultBackup", () => {
     const committed = backupFeedback([
       { vault: "perso", files: 3, committed: true, skipped_no_repo: false, pushed: true, error: null },
@@ -128,7 +128,7 @@ describe("Vaults backup feedback (VK-13)", () => {
   });
 });
 
-describe("Vaults error handling (VK-108)", () => {
+describe("Vaults error handling (SY-108)", () => {
   it("garde la vue d'ajout ouverte si addVaults échoue", async () => {
     const toast = vi.fn();
     const addVaults = vi.fn(async () => {
@@ -178,7 +178,7 @@ describe("Vaults error handling (VK-108)", () => {
         form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
       });
 
-      const confirmAddBtn = Array.from(host.querySelectorAll(".vk-detect button")).find((b) =>
+      const confirmAddBtn = Array.from(host.querySelectorAll(".sy-detect button")).find((b) =>
         /ajouter 1/i.test(b.textContent ?? ""),
       ) as HTMLButtonElement;
       expect(confirmAddBtn).toBeTruthy();

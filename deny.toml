@@ -29,26 +29,26 @@ multiple-versions = "allow"
 wildcards = "deny"
 allow-wildcard-paths = true
 deny = [
-  # Réseau : uniquement vk-llm.
-  { crate = "ureq", wrappers = ["vk-llm"] },
+  # Réseau : uniquement sy-llm.
+  { crate = "ureq", wrappers = ["sy-llm"] },
   { crate = "reqwest" },
   { crate = "hyper" },
   { crate = "tokio-tungstenite" },
   { crate = "curl" },
-  # Base interne : uniquement vk-queue.
-  { crate = "rusqlite", wrappers = ["vk-queue"] },
-  # Trousseau : uniquement vk-secrets.
-  { crate = "keyring", wrappers = ["vk-secrets"] },
-  # Exécution de code tiers : uniquement vk-plugins.
-  { crate = "wasmi", wrappers = ["vk-plugins"] },
+  # Base interne : uniquement sy-queue.
+  { crate = "rusqlite", wrappers = ["sy-queue"] },
+  # Trousseau : uniquement sy-secrets.
+  { crate = "keyring", wrappers = ["sy-secrets"] },
+  # Exécution de code tiers : uniquement sy-plugins.
+  { crate = "wasmi", wrappers = ["sy-plugins"] },
   { crate = "wasmtime" },
-  # Surveillance FS : uniquement vk-watch.
-  { crate = "notify", wrappers = ["vk-watch", "notify-debouncer-mini"] },
-  { crate = "notify-debouncer-mini", wrappers = ["vk-watch"] },
-  # Sondes système (CPU, batterie) : uniquement vk-system, en lecture seule. `objc2-foundation`
+  # Surveillance FS : uniquement sy-watch.
+  { crate = "notify", wrappers = ["sy-watch", "notify-debouncer-mini"] },
+  { crate = "notify-debouncer-mini", wrappers = ["sy-watch"] },
+  # Sondes système (CPU, batterie) : uniquement sy-system, en lecture seule. `objc2-foundation`
   # est déjà tiré par Tauri : sa frontière est vérifiée dans le code (check-boundaries.sh).
-  { crate = "sysinfo", wrappers = ["vk-system"] },
-  { crate = "starship-battery", wrappers = ["vk-system"] },
+  { crate = "sysinfo", wrappers = ["sy-system"] },
+  { crate = "starship-battery", wrappers = ["sy-system"] },
   # Télémétrie : jamais.
   { crate = "sentry" },
   { crate = "opentelemetry" },

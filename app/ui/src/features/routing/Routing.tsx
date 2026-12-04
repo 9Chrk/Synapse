@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fmtCost, fmtTokens, type LlmRouteJson, type ProfileJson, type RouteDecision, type RouteExplanation } from "../../ipc/api";
 import type { ScreenProps } from "../../nav";
-import { useVk } from "../../store";
+import { useSy } from "../../store";
 import { Empty, LoadingBlock, Panel } from "../../components/ui";
 import { fxRipple } from "../../ascii/bus";
 import { Destinations } from "./Destinations";
@@ -18,7 +18,7 @@ const ACTION_LABEL: Record<string, string> = { create: "créer une note", enrich
  * puis deux onglets éditent les deux tables qui le décident. Un seul bouton Enregistrer.
  */
 export function Routing({ go }: ScreenProps) {
-  const { b, toast, profile: cachedProfile, setCachedProfile } = useVk();
+  const { b, toast, profile: cachedProfile, setCachedProfile } = useSy();
   const [p, setP] = useState<ProfileJson | null>(() => cachedProfile ?? null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);

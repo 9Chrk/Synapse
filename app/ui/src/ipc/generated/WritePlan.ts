@@ -9,7 +9,7 @@ export type WritePlan = { job_id: string, vault: string, ops: Array<WriteOp>,
 confidence: number, rationale: string, provider_usage: Array<Usage>, 
 /**
  * Empreinte (SHA-256) de chaque fichier ciblé au moment de la
- * planification (`None` = n'existait pas). `vk-vault` refuse d'appliquer
+ * planification (`None` = n'existait pas). `sy-vault` refuse d'appliquer
  * si le fichier a changé entre-temps (Obsidian, synchro…) → replanifier.
  */
 base: Array<[string, string | null]>, };

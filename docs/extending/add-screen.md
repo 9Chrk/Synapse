@@ -5,7 +5,7 @@
    Styles : réutiliser les classes de `app/ui/src/design/app.css` (`panel`, `stat`, `dots`, `ticks`, `switch`, `segmented`, `empty-state`, `stagger`…) ; styles propres dans `features/<nom>/<nom>.css`. Animations : `transform` / `opacity` seulement.
 3. Données : une commande dans `app/src-tauri/src/lib.rs` (`#[tauri::command]`, **mince** : un appel à `Engine`) + `generate_handler!`.
 4. `app/ui/src/ipc/api.ts` : méthode du `Backend` + `tauriBackend` ; `app/ui/src/ipc/mock.ts` : version simulée.
-5. Type partagé nouveau ? Le définir dans `vk-types` avec `cfg_attr(feature = "ts", …)` puis `just gen-bindings`.
+5. Type partagé nouveau ? Le définir dans `sy-types` avec `cfg_attr(feature = "ts", …)` puis `just gen-bindings`.
 6. Logique pure → fichier `.ts` + test vitest.
 
 **Vérifier** : `npm --prefix app/ui test && npm --prefix app/ui run typecheck && just lint && just ui`

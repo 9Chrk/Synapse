@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Status, ThermalStatus } from "../../ipc/api";
 
 const state = vi.hoisted(() => ({ store: {} }));
-vi.mock("../../store", () => ({ useVk: () => state.store }));
+vi.mock("../../store", () => ({ useSy: () => state.store }));
 vi.mock("../notifications/NotificationsProvider", () => ({
   useNotifications: () => ({ failures: 0, failureGroups: [], openCenter: vi.fn() }),
 }));
@@ -17,7 +17,7 @@ import { Dashboard } from "./Dashboard";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-describe("Dashboard (VK-03, VK-04, VK-08)", () => {
+describe("Dashboard (SY-03, SY-04, SY-08)", () => {
   it("affiche distinctement worker_error, watcher_errors par ID, audit_errors, tool_missing et le bridage thermique", async () => {
     const go = vi.fn();
     const status: Status = {
@@ -67,18 +67,18 @@ describe("Dashboard (VK-03, VK-04, VK-08)", () => {
         root.render(<Dashboard go={go} ascii={false} setAscii={vi.fn()} />);
       });
 
-      // VK-03 : worker_error est distinct de « Au repos »
+      // SY-03 : worker_error est distinct de « Au repos »
       expect(host.textContent).toContain("Moteur en erreur");
       expect(host.textContent).toContain("worker loop crashed: disk full");
       expect(host.querySelector(".hm-state")?.textContent).not.toBe("Au repos");
 
-      // VK-04 : watcher_errors attribués par ID
+      // SY-04 : watcher_errors attribués par ID
       expect(host.textContent).toContain("scans");
       expect(host.textContent).toContain("permission denied");
       expect(host.textContent).toContain("downloads");
       expect(host.textContent).toContain("notify backend limit");
 
-      // Audit errors & VK-08 tool_missing & thermique
+      // Audit errors & SY-08 tool_missing & thermique
       expect(host.textContent).toContain("3 erreurs d'écriture");
       expect(host.textContent).toContain("2 fichiers ignorés");
       expect(host.textContent).toContain("Pause thermique");

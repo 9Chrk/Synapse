@@ -2,7 +2,7 @@
 // Échecs ouverts chargés via `listOpenFailures`, tenus à jour par `job_updated`, réconciliés
 // avec `status.failed_open` ; notices de session issues du `feed` ; toasts en rafale.
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { useVk, type FeedItem } from "../../store";
+import { useSy, type FeedItem } from "../../store";
 import type { Event } from "../../ipc/api";
 import { subscribeWithRetry } from "../../ipc/eventChannel";
 import {
@@ -88,7 +88,7 @@ const parseDate = (iso: string | null | undefined): number => {
 };
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
-  const { b, status, jobs, feed } = useVk();
+  const { b, status, jobs, feed } = useSy();
   const [jobNotices, setJobNotices] = useState<Notice[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [dismissedSession, setDismissedSession] = useState<ReadonlySet<string>>(new Set());

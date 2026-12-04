@@ -5,8 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import type { Backend, Event, Job } from "../../ipc/api";
 import { makeFailedJobs } from "../../ipc/fixtures/failures";
 
-const vk = vi.hoisted(() => ({ cur: null as unknown }));
-vi.mock("../../store", () => ({ useVk: () => vk.cur }));
+const sy = vi.hoisted(() => ({ cur: null as unknown }));
+vi.mock("../../store", () => ({ useSy: () => sy.cur }));
 
 import { NotificationsProvider, useNotifications, type NotificationsCtx } from "./NotificationsProvider";
 
@@ -77,7 +77,7 @@ async function mount(opts: {
       };
     },
   } as unknown as Backend;
-  vk.cur = {
+  sy.cur = {
     b,
     status: { failed_open: initial.length, notif_seen_at: null, vaults: [], providers: [] },
     jobs: opts.jobs ?? [],

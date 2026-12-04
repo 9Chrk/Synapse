@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PAGES, SECTIONS, type ScreenId } from "../nav";
 import type { SearchHit } from "../ipc/api";
-import { useVk } from "../store";
+import { useSy } from "../store";
 import { TOUR_UI } from "../features/tour/steps";
 import { Icon, type IconName } from "./Icon";
 
@@ -29,7 +29,7 @@ export function Palette({
   liquidGlass?: boolean;
   setLiquidGlass?: (v: boolean) => void;
 }) {
-  const { b, globalPaused, refresh, toast, status, startTour } = useVk();
+  const { b, globalPaused, refresh, toast, status, startTour } = useSy();
   const [q, setQ] = useState("");
   const [sel, setSel] = useState(0);
   const [noteHits, setNoteHits] = useState<SearchHit[]>([]);

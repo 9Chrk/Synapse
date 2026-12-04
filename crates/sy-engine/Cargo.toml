@@ -1,0 +1,41 @@
+[package]
+name = "sy-engine"
+description = "Orchestrateur : pipeline par étapes, scheduler, pause, budgets, bus d'événements."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sy-types.workspace = true
+sy-config.workspace = true
+sy-queue.workspace = true
+sy-ingest.workspace = true
+sy-route.workspace = true
+sy-llm.workspace = true
+sy-agents.workspace = true
+sy-plan.workspace = true
+sy-vault.workspace = true
+sy-garden.workspace = true
+sy-secrets.workspace = true
+sy-plugins.workspace = true
+sy-onboarding.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+toml.workspace = true
+sha2.workspace = true
+hex.workspace = true
+sy-watch.workspace = true
+sy-system.workspace = true
+regex.workspace = true
+ts-rs = { version = "10", optional = true }
+
+[features]
+ts = ["dep:ts-rs", "sy-types/ts"]
+
+[dev-dependencies]
+tempfile.workspace = true
+
+
+[lints]
+workspace = true
