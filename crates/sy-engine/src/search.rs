@@ -540,7 +540,7 @@ model_fast = "m"
         std::fs::write(vault.join("01-Cours/Temp.md"), "# Temp\nMot-clé temporaire.\n").unwrap();
 
         assert_eq!(e.reindex(Some("main")).unwrap(), 3);
-        let root_str = vault.to_string_lossy().into_owned();
+        let root_str = canonical_root(&vault).to_string_lossy().into_owned();
         assert!(e.queue.is_search_scan_complete("main", &root_str).unwrap());
 
         // Rend le sous-dossier illisible et supprime Temp.md.
@@ -585,7 +585,7 @@ model_fast = "m"
                 fingerprint: "fp-alpha",
             })
             .unwrap();
-        let root_str = vault.to_string_lossy().into_owned();
+        let root_str = canonical_root(&vault).to_string_lossy().into_owned();
         assert_eq!(e.queue.indexed_count(Some("main")).unwrap(), 1);
         assert!(!e.queue.is_search_scan_complete("main", &root_str).unwrap());
 
