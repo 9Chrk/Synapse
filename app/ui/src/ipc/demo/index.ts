@@ -286,7 +286,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       allowed_hosts: w.profile.providers.filter((p) => p.kind !== "agent").map((p) => [p.id, p.base_url ?? (p.flavor === "openai" ? "api.openai.com:443" : "api.anthropic.com:443")] as [string, string]),
       profile_errors: spec.errors
         ? [
-            "providers[3] « openai » : clé API absente (aucune entrée dans le trousseau pour vault-keeper/openai)",
+            "providers[3] « openai » : clé API absente (aucune entrée dans le trousseau pour synapse/openai)",
             "vaults[2] « travail » : dossier introuvable : ~/Obsidian/TravailVault (volume non monté ?)",
             "watchers[1] « scans » : chemin illisible : ~/Documents/Scans (Operation not permitted)",
           ]

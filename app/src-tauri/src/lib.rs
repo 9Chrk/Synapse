@@ -848,7 +848,7 @@ pub fn run() {
                         profile_path: String::new(),
                         can_edit_profile: false,
                     },
-                    paths: AppPaths::under(&std::env::temp_dir().join("vault-keeper-recovery")),
+                    paths: AppPaths::under(&std::env::temp_dir().join("synapse-recovery")),
                     presets,
                     secrets,
                 }),

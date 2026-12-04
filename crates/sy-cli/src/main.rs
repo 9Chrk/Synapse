@@ -1,4 +1,4 @@
-//! `sy` — CLI headless de Vault Keeper. Même cœur que l'app : utile sur un
+//! `sy` — CLI headless de Synapse. Même cœur que l'app : utile sur un
 //! serveur, dans un script, depuis un hook d'agent, et pour qu'un agent teste
 //! une modification sans lancer l'interface.
 
@@ -231,7 +231,7 @@ fn presets_dir() -> PathBuf {
         return PathBuf::from(p);
     }
     if let Ok(exe) = std::env::current_exe() {
-        for c in ["../presets", "../share/vault-keeper/presets", "../Resources/presets", "presets"] {
+        for c in ["../presets", "../share/synapse/presets", "../Resources/presets", "presets"] {
             if let Some(d) = exe.parent().map(|p| p.join(c)) {
                 if d.join("questionnaire.yaml").is_file() {
                     return d;
@@ -326,7 +326,7 @@ fn cmd_init(e: &Engine, answers: Option<PathBuf>, force: bool) -> Result<()> {
         None => Answers::new(),
     };
     if answers.is_none() {
-        println!("Vault Keeper — configuration (≈ 3 min). Entrée = valeur par défaut.");
+        println!("Synapse — configuration (≈ 3 min). Entrée = valeur par défaut.");
         let mut cur: Option<String> = None;
         while let Some(question) = q.next_after(cur.as_deref(), &a).cloned() {
             if let Some(ans) = ask(&question)? {
@@ -420,7 +420,7 @@ fn main() -> Result<()> {
         std::process::exit(guard::run());
     }
     if std::env::var("SY_CHILD").is_ok() && matches!(cli.cmd, Cmd::Text { .. } | Cmd::Add { .. }) {
-        // Appel depuis un agent lancé par Vault Keeper lui-même : pas de boucle.
+        // Appel depuis un agent lancé par Synapse lui-même : pas de boucle.
         return Ok(());
     }
     if let Cmd::ImportKbConfig { path, dry_run: true, .. } = &cli.cmd {
@@ -491,7 +491,7 @@ fn main() -> Result<()> {
             let rx = e.subscribe();
             let _h = e.spawn_daemon()?;
             let _thermal = e.spawn_thermal(Box::new(sy_system::OsProbe::new()));
-            println!("vault-keeper : watchers actifs (Ctrl+C pour arrêter)");
+            println!("synapse : watchers actifs (Ctrl+C pour arrêter)");
             for ev in rx {
                 match ev {
                     Event::JobUpdated { job } => print_job(&job),
@@ -890,7 +890,7 @@ fn doctor(e: &Engine, bundle: bool) -> Result<()> {
 }
 
 /// Détecte si les anciens jobs launchd ou hooks Python (`lifecycle.sh`) sont encore branchés
-/// en parallèle de Vault Keeper (risque de double écriture sur les coffres).
+/// en parallèle de Synapse (risque de double écriture sur les coffres).
 fn detect_legacy_coexistence() -> Vec<String> {
     let mut warns = vec![];
     let launch_dir = sy_config::expand_home("~/Library/LaunchAgents");

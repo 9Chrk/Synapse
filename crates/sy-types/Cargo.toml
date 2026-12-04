@@ -1,6 +1,6 @@
 [package]
 name = "sy-types"
-description = "Types de domaine purs (aucune IO) partagés par tous les crates Vault Keeper."
+description = "Types de domaine purs (aucune IO) partagés par tous les crates Synapse."
 version.workspace = true
 edition.workspace = true
 license.workspace = true

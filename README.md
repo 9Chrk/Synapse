@@ -6,7 +6,7 @@ Synapse est une **application desktop et une CLI qui alimentent des coffres Obsi
 
 Le cœur est écrit en **Rust** (un crate par responsabilité), l’interface en **React + TypeScript** dans une fenêtre **Tauri 2**. Le LLM est au choix : 100 % local (Ollama, LM Studio), par clé API (Anthropic, OpenAI, Mistral, OpenRouter…) ou via votre agent CLI (Claude Code, Codex, Gemini). Rien n’est écrit sans plan révisable et annulable.
 
-> Projet personnel · macOS, Windows, Linux · anciennement « Vault Keeper », d’où le préfixe `sy` des crates et de la CLI.
+> Projet personnel · macOS, Windows, Linux · préfixe `sy` (Synapse) pour les crates et la CLI.
 > « Obsidian » est une marque déposée : Synapse n’est ni officielle ni affiliée.
 
 <a id="captures-decran"></a>
@@ -158,11 +158,13 @@ Toute la configuration tient dans un seul `profile.toml`, rangé hors des coffre
 
 | Système | Emplacement |
 |---|---|
-| macOS | `~/Library/Application Support/org.vault-keeper.Vault-Keeper/` |
-| Linux | `~/.config/vault-keeper/` et `~/.local/share/vault-keeper/` |
-| Windows | `%APPDATA%\vault-keeper\Vault Keeper\` |
+| macOS | `~/Library/Application Support/org.synapse.Synapse/` |
+| Linux | `~/.config/synapse/` et `~/.local/share/synapse/` |
+| Windows | `%APPDATA%\synapse\Synapse\` |
 
 `SY_HOME=/un/dossier` force un emplacement unique (mode portable). `sy doctor` affiche les chemins réels.
+
+Venant de « Vault Keeper » : au premier lancement, les anciens dossiers `vault-keeper` sont déplacés vers ceux-ci, la base `vk.sqlite` devient `sy.sqlite` et les clés API du trousseau sont reprises (service `vault-keeper` → `synapse`). Les hooks d'agent appelant `vk` / `VK_*` sont à repointer vers `sy` / `SY_*`.
 
 Les clés `git_backup` et `git_push` d’un coffre activent la sauvegarde : commit local périodique, puis push vers `origin` seulement si un vrai changement a été commité (un rapport régénéré dont seule la date change ne compte pas).
 
@@ -302,7 +304,7 @@ Vérifiez qu’Ollama tourne (`ollama serve`) et que le modèle du profil est t�
 
 ### Les hooks de Claude Code ne capturent rien
 
-`sy` doit être trouvable par les hooks : vérifiez `which sy` ou définissez `SY_BIN`. Les anomalies sont notées, sans contenu de conversation, dans `~/.local/state/vault-keeper/hook-diagnostics.log`.
+`sy` doit être trouvable par les hooks : vérifiez `which sy` ou définissez `SY_BIN`. Les anomalies sont notées, sans contenu de conversation, dans `~/.local/state/synapse/hook-diagnostics.log`.
 
 ### macOS refuse d’ouvrir l’application
 

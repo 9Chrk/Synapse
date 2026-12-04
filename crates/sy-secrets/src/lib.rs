@@ -11,7 +11,9 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 use sy_types::{SyError, SyResult};
 
-pub const SERVICE: &str = "vault-keeper";
+pub const SERVICE: &str = "synapse";
+/// Service utilisé avant le renommage : relu en secours, puis recopié sous [`SERVICE`].
+pub const LEGACY_SERVICE: &str = "vault-keeper";
 
 /// Valeur secrète : impossible à afficher par accident.
 #[derive(Clone, PartialEq, Eq)]
@@ -96,10 +98,14 @@ impl SecretStore for Keyring {
     }
     fn delete(&self, id: &str) -> SyResult<()> {
         check_id(id)?;
-        match keyring::Entry::new(SERVICE, id).and_then(|e| e.delete_credential()) {
-            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
-            Err(e) => Err(SyError::Other(format!("trousseau : {e}"))),
+        // L'entrée de l'ancien service part aussi : sinon la clé « supprimée » reviendrait au prochain accès.
+        for service in [SERVICE, LEGACY_SERVICE] {
+            match keyring::Entry::new(service, id).and_then(|e| e.delete_credential()) {
+                Ok(()) | Err(keyring::Error::NoEntry) => {}
+                Err(e) => return Err(SyError::Other(format!("trousseau : {e}"))),
+            }
         }
+        Ok(())
     }
     fn has(&self, id: &str) -> bool {
         self.check(id).unwrap_or(false)
@@ -109,7 +115,16 @@ impl SecretStore for Keyring {
     }
     fn reveal_for_provider(&self, id: &str) -> SyResult<Option<Secret>> {
         check_id(id)?;
-        map_keyring_lookup(keyring::Entry::new(SERVICE, id).and_then(|e| e.get_password()))
+        if let Some(s) = map_keyring_lookup(keyring::Entry::new(SERVICE, id).and_then(|e| e.get_password()))? {
+            return Ok(Some(s));
+        }
+        // Clé enregistrée avant le renommage : recopiée sous le nouveau service (best-effort,
+        // l'ancienne entrée est conservée, jamais supprimée).
+        let legacy = map_keyring_lookup(keyring::Entry::new(LEGACY_SERVICE, id).and_then(|e| e.get_password()))?;
+        if let Some(s) = &legacy {
+            let _ = self.set(id, s.expose());
+        }
+        Ok(legacy)
     }
 }
 

@@ -216,7 +216,7 @@ impl GuardedHttp {
                     .redirects(0)
                     .timeout_connect(timeout.min(Duration::from_secs(10)))
                     .timeout(timeout)
-                    .user_agent("vault-keeper")
+                    .user_agent("synapse")
                     .resolver(GuardedResolver { loopback_only: a.loopback })
                     .build()
             })
@@ -329,7 +329,7 @@ impl GuardedHttp {
         let guard = EgressGuard { allowed: vec![allowed_host.clone()] };
         let http = GuardedHttp::new(guard, sink.clone());
         let agent = http.agent(&allowed_host, Duration::from_secs(20));
-        let res = agent.get(u.as_str()).set("user-agent", "VaultKeeper/0.1 (local-note-clipper)").call();
+        let res = agent.get(u.as_str()).set("user-agent", "Synapse/0.1 (local-note-clipper)").call();
         let (status, body, reason) = match res {
             Ok(r) => {
                 use std::io::Read;

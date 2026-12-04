@@ -116,7 +116,7 @@ pub(crate) fn run_sandboxed_with_limit(
     for (k, v) in fixed_env {
         cmd.env(k, v);
     }
-    // Empêche les hooks d'un agent (sy ou legacy kb) de ré-entrer dans Vault Keeper (boucle).
+    // Empêche les hooks d'un agent (sy ou legacy kb) de ré-entrer dans Synapse (boucle).
     cmd.env("SY_CHILD", "1");
     cmd.env("KB_CAPTURE_CHILD", "1");
     #[cfg(unix)]

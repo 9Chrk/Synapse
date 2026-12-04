@@ -1,4 +1,4 @@
-;; Plugin d'exemple Vault Keeper : « a␠␠␠b␠␠\n » → « a␠b\n ». Écrit la sortie après l'entrée.
+;; Plugin d'exemple Synapse : « a␠␠␠b␠␠\n » → « a␠b\n ». Écrit la sortie après l'entrée.
 (module
   (memory (export "memory") 1)
   (global $heap (mut i32) (i32.const 1024))

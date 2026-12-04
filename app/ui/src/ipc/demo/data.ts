@@ -256,7 +256,7 @@ interface Doc {
 }
 
 const PERSO_DOCS = ["facture-edf-nov-2026.pdf", "Scan 2026-11-12.png", "Contrat bail Ixelles.pdf", "Mutuelle - remboursement dentiste.pdf", "attestation-assurance-habitation.pdf", "releve-stib-2026.pdf", "recette-carbonade.md", "ordonnance.jpg", "memo-vocal-idee-flashcards.m4a", "avis-imposition-2025.pdf"];
-const TRAVAIL_DOCS = ["compte-rendu-point-hebdo.md", "spec-vault-keeper-v2.docx", "roadmap-q1.pptx", "devis-atelier-dupont.pdf", "transcript-reunion-12-11.vtt", "main.rs", "export-budget-llm.csv", "notes-retro-sprint.txt"];
+const TRAVAIL_DOCS = ["compte-rendu-point-hebdo.md", "spec-synapse-v2.docx", "roadmap-q1.pptx", "devis-atelier-dupont.pdf", "transcript-reunion-12-11.vtt", "main.rs", "export-budget-llm.csv", "notes-retro-sprint.txt"];
 
 function docPools(): Record<string, Doc[]> {
   const etude = COURSES.flatMap((c) => courseDocs(c).map((d) => ({ name: d.name, path: d.path, chapter: d.chapter, course: c, vault: "etude" })));

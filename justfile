@@ -69,12 +69,12 @@ build-id:
       echo "symbol_archived=target/release/symbols/$name" >> "$out"
     done
     if command -v dwarfdump >/dev/null 2>&1; then
-      for item in target/release/sy target/release/vault-keeper target/release/symbols/*.dSYM target/release/bundle/macos/*.app/Contents/MacOS/*; do
+      for item in target/release/sy target/release/synapse target/release/symbols/*.dSYM target/release/bundle/macos/*.app/Contents/MacOS/*; do
         [ -e "$item" ] || continue
         dwarfdump --uuid "$item" 2>/dev/null >> "$out" || true
       done
     elif command -v readelf >/dev/null 2>&1; then
-      for bin in target/release/sy target/release/vault-keeper; do
+      for bin in target/release/sy target/release/synapse; do
         [ -f "$bin" ] || continue
         bid=$(readelf -n "$bin" 2>/dev/null | awk '/Build ID:/ { print $3; exit }' || true)
         [ -n "$bid" ] && echo "build_id(${bin})=${bid}" >> "$out"

@@ -276,7 +276,7 @@ pub fn spawn_incremental(engine: Arc<Engine>, known: &BTreeSet<(String, PathBuf)
 fn spawn_with_known(engine: Arc<Engine>, known: Option<&BTreeSet<(String, PathBuf)>>) -> SyResult<Handle> {
     let lock_path = engine.lock_dir.join("daemon.lock");
     let Some(daemon_lock) = sy_vault::try_lock_exclusive(&lock_path)? else {
-        return Err(SyError::Other("un autre démon Vault Keeper est déjà actif sur ce profil".into()));
+        return Err(SyError::Other("un autre démon Synapse est déjà actif sur ce profil".into()));
     };
     // SY-74 : reprise immédiate une fois `daemon.lock` détenu par cette instance.
     if engine.recover_abandoned_jobs_inner(true).unwrap_or(false) {

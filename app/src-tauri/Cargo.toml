@@ -1,5 +1,5 @@
 [package]
-name = "vault-keeper-app"
+name = "synapse-app"
 description = "Shell desktop Tauri : commandes IPC minces au-dessus de sy-engine (aucune logique métier ici)."
 version.workspace = true
 edition.workspace = true
@@ -7,7 +7,7 @@ license.workspace = true
 publish.workspace = true
 
 [lib]
-name = "vault_keeper_app"
+name = "synapse_app"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]

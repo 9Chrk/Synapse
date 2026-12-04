@@ -482,3 +482,30 @@ fn ensure_migrates_legacy_vk_database() {
     paths.ensure().unwrap();
     assert_eq!(std::fs::read(paths.db()).unwrap(), b"db");
 }
+
+#[test]
+fn legacy_app_dirs_are_moved_once_and_never_overwrite_new_ones() {
+    let d = tempfile::tempdir().unwrap();
+    let (new_c, new_d) = (d.path().join("new/config"), d.path().join("new/data"));
+    let (old_c, old_d) = (d.path().join("old/config"), d.path().join("old/data"));
+    std::fs::create_dir_all(&old_c).unwrap();
+    std::fs::create_dir_all(&old_d).unwrap();
+    std::fs::write(old_c.join("profile.toml"), "x").unwrap();
+    std::fs::write(old_d.join("sy.sqlite"), "db").unwrap();
+    let got = migrate_legacy_dirs((new_c.clone(), new_d.clone()), (old_c.clone(), old_d.clone()));
+    assert_eq!(got, (new_c.clone(), new_d.clone()));
+    assert_eq!(std::fs::read_to_string(new_c.join("profile.toml")).unwrap(), "x");
+    assert_eq!(std::fs::read_to_string(new_d.join("sy.sqlite")).unwrap(), "db");
+    assert!(!old_c.exists() && !old_d.exists());
+
+    // Un ancien dossier réapparu ne remplace jamais les nouveaux.
+    std::fs::create_dir_all(&old_c).unwrap();
+    std::fs::write(old_c.join("profile.toml"), "old").unwrap();
+    assert_eq!(migrate_legacy_dirs((new_c.clone(), new_d.clone()), (old_c, old_d)).0, new_c);
+    assert_eq!(std::fs::read_to_string(new_c.join("profile.toml")).unwrap(), "x");
+
+    // macOS : config et données partagent un seul dossier.
+    let (n, o) = (d.path().join("mac-new"), d.path().join("mac-old"));
+    std::fs::create_dir_all(&o).unwrap();
+    assert_eq!(migrate_legacy_dirs((n.clone(), n.clone()), (o.clone(), o)), (n.clone(), n));
+}

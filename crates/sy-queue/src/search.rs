@@ -1,7 +1,7 @@
 //! Recherche plein texte locale (SQLite FTS5) — port de `kb/search.py`.
 //!
 //! L'index est un **cache reconstructible** : la source de vérité reste les
-//! fichiers Markdown du coffre. Il vit dans la base interne de Vault Keeper
+//! fichiers Markdown du coffre. Il vit dans la base interne de Synapse
 //! (jamais dans un coffre : la recherche n'écrit rien chez l'utilisateur).
 //!
 //! - `notes_fts` : table virtuelle FTS5 (`porter unicode61`, comme en Python).

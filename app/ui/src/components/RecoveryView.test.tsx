@@ -15,7 +15,7 @@ describe("RecoveryView (SY-40)", () => {
     const recovery: StartupRecovery = {
       kind: "profile_parse",
       message: "expected `]` on line 2",
-      profile_path: "/home/user/.config/vault-keeper/profile.toml",
+      profile_path: "/home/user/.config/synapse/profile.toml",
       can_edit_profile: true,
     };
     const b = { readRawProfile, repairProfile } as unknown as Backend;
@@ -32,7 +32,7 @@ describe("RecoveryView (SY-40)", () => {
       expect(readRawProfile).toHaveBeenCalledTimes(1);
       expect(host.textContent).toContain("profile_parse");
       expect(host.textContent).toContain("expected `]` on line 2");
-      expect(host.textContent).toContain("/home/user/.config/vault-keeper/profile.toml");
+      expect(host.textContent).toContain("/home/user/.config/synapse/profile.toml");
       expect(host.textContent).toContain("sauvegarde automatique");
 
       const ta = host.querySelector("#recovery-profile-toml") as HTMLTextAreaElement;
@@ -67,7 +67,7 @@ describe("RecoveryView (SY-40)", () => {
     const recovery: StartupRecovery = {
       kind: "queue_open",
       message: "database disk image is malformed",
-      profile_path: "/home/user/.config/vault-keeper/profile.toml",
+      profile_path: "/home/user/.config/synapse/profile.toml",
       can_edit_profile: false,
     };
     const b = { readRawProfile } as unknown as Backend;

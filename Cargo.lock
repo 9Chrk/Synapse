@@ -5288,6 +5288,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "synapse-app"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sy-config",
+ "sy-engine",
+ "sy-garden",
+ "sy-onboarding",
+ "sy-queue",
+ "sy-route",
+ "sy-secrets",
+ "sy-system",
+ "sy-types",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-notification",
+ "tauri-plugin-opener",
+ "tempfile",
+ "toml 0.8.2",
+]
+
+[[package]]
 name = "sync_wrapper"
 version = "1.0.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6258,30 +6282,6 @@ dependencies = [
  "js-sys",
  "serde_core",
  "wasm-bindgen",
-]
-
-[[package]]
-name = "vault-keeper-app"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "sy-config",
- "sy-engine",
- "sy-garden",
- "sy-onboarding",
- "sy-queue",
- "sy-route",
- "sy-secrets",
- "sy-system",
- "sy-types",
- "tauri",
- "tauri-build",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-notification",
- "tauri-plugin-opener",
- "tempfile",
- "toml 0.8.2",
 ]
 
 [[package]]

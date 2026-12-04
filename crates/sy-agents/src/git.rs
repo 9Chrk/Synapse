@@ -15,7 +15,7 @@ use std::time::Duration;
 use sy_types::provider::CancelToken;
 use sy_types::{SyError, SyResult};
 
-const IDENT: [&str; 6] = ["-c", "user.name=Vault Keeper", "-c", "user.email=vault-keeper@localhost", "-c", "commit.gpgsign=false"];
+const IDENT: [&str; 6] = ["-c", "user.name=Synapse", "-c", "user.email=synapse@localhost", "-c", "commit.gpgsign=false"];
 
 #[cfg(test)]
 thread_local! {

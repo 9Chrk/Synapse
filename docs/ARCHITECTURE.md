@@ -1,6 +1,6 @@
 # Synapse — Architecture
 
-> **Synapse** (anciennement « Vault Keeper », d'où le préfixe `sy` des crates et de la CLI).
+> **Synapse** (préfixe `sy` pour les crates et la CLI).
 > « Obsidian » est une marque déposée : l'app n'est ni officielle ni affiliée.
 
 Une app desktop installable (macOS / Windows / Linux) qui centralise **toute
@@ -355,7 +355,7 @@ détection auto des dossiers) · moteur d'IA · sensibilité des données · niv
 d'automatisation (tout valider / auto si confiance haute / auto total) · types de
 fichiers · langue des notes · dossiers à surveiller · budget mensuel.
 
-Sortie : un **profil TOML lisible** (`~/…/vault-keeper/profile.toml`), commenté,
+Sortie : un **profil TOML lisible** (`~/…/synapse/profile.toml`), commenté,
 versionné (migrations), exportable — c'est ce fichier qu'on partage pour
 « recréer mon setup ».
 
@@ -464,7 +464,7 @@ Jalons M0–M7 livrés (M6 : signature en attente de certificats).
 
 **Tranchées**
 
-* Nom : **Synapse** (les identifiants techniques `sy` / `vault-keeper` restent pour la compatibilité des profils et données).
+* Nom : **Synapse** (préfixe technique `sy` ; les anciens dossiers, clés du trousseau, base `vk.sqlite` et marqueurs `vk_*` de « Vault Keeper » sont repris automatiquement).
 
 * Rust natif, sans sidecar Python (ADR 0002).
 * Licence Apache-2.0 (README).
@@ -473,7 +473,7 @@ Jalons M0–M7 livrés (M6 : signature en attente de certificats).
 
 **Ouvertes**
 
-* Plugin Obsidian compagnon : pas en v1 ; plus tard, plugin local (IPC sur socket local) pour « envoyer cette note à Vault Keeper ».
+* Plugin Obsidian compagnon : pas en v1 ; plus tard, plugin local (IPC sur socket local) pour « envoyer cette note à Synapse ».
 
 ---
 
@@ -595,7 +595,7 @@ classification + route + estimation **sans aucun appel LLM** (pour l'UI).
 
 ## 18. Régulation thermique
 
-But : Vault Keeper tourne en tâche de fond et ne doit pas faire hurler les ventilateurs.
+But : Synapse tourne en tâche de fond et ne doit pas faire hurler les ventilateurs.
 Une sonde **en lecture seule** (`crates/sy-system`) lit l'état de la machine ; un
 **gouverneur pur** (même crate, aucune IO) en déduit un *régime* ; le moteur
 (`crates/sy-engine/src/thermal.rs`) applique ce régime.
@@ -715,7 +715,7 @@ Lissage CPU : moyenne mobile exponentielle, α = 0,3 par échantillon.
 
 ## 19. Interface Liquid Glass
 
-> Regroupe et finalise les travaux des brouillons **#17** (audit & spécification) et **#18** (fondations matériaux & fenêtre macOS) sur l'architecture courante de Vault Keeper (Vagues 1–4, Cortex 3D Option A).
+> Regroupe et finalise les travaux des brouillons **#17** (audit & spécification) et **#18** (fondations matériaux & fenêtre macOS) sur l'architecture courante de Synapse (Vagues 1–4, Cortex 3D Option A).
 
 ### Principes directeurs
 
@@ -799,13 +799,13 @@ Ouvrir un *security advisory* privé sur le dépôt GitHub (pas d'issue publique
 
 | Garantie | Mécanisme | Preuve automatisée |
 |---|---|---|
-| Le client HTTP contrôle les connexions de Vault Keeper | Liste blanche fournisseur+hôte+port+schéma, HTTPS hors boucle locale, aucune redirection, DNS filtré et aucun proxy implicite. Voir les options réseau ci-dessous. | Tests de `sy-llm` pour les hôtes déclarés et les redirections. Test du parcours local dans `sy-cli/tests/zero_network.rs`. |
+| Le client HTTP contrôle les connexions de Synapse | Liste blanche fournisseur+hôte+port+schéma, HTTPS hors boucle locale, aucune redirection, DNS filtré et aucun proxy implicite. Voir les options réseau ci-dessous. | Tests de `sy-llm` pour les hôtes déclarés et les redirections. Test du parcours local dans `sy-cli/tests/zero_network.rs`. |
 | Pas de télémétrie ni ressource distante dans l'UI | CSP `connect-src ipc: http://ipc.localhost`, polices système, capabilities minimales (pas de http/shell/fs/updater) | `scripts/check-boundaries.sh` |
 | Clés API protégées | Trousseau OS (`sy-secrets`), écriture seule depuis l'UI, `Secret` non affichable, profil refusé s'il contient une clé | `sy-secrets` tests, `sy-config` `rejects_secret_in_profile`, test CLI `secrets_never_echoed…` |
 | Données sensibles non envoyées | Sensibilité par coffre/dossier/watcher ; `secret` ⇒ fournisseurs locaux uniquement ; dossiers secrets jamais proposés à un LLM cloud ; masquage (clés, IBAN, registre national, JWT, clés privées, cartes Luhn, entropie, motifs utilisateur) ; aperçu exact du prompt | `sy-engine` `secret_vault_never_goes_to_cloud`, `secrets_are_masked_before_sending`, `deterministic_rule_auto_applies_without_llm` |
 | Document piégé (prompt injection) | Prompt système « donnée, jamais instruction » ; sortie JSON validée (enum de dossiers, longueurs, chemins relatifs) ; jamais exécutée ; chemins construits par le code ; liens filtrés sur notes existantes | `prompt_injection_cannot_escape_vault`, `sy-types` distill tests |
 | Intégrité des coffres | `sy-vault` seul écrivain : jail canonicalisé (symlinks, `..`, absolus, UNC, noms Windows), dossiers autorisés, plan tout-ou-rien, écriture atomique, verrou, empreinte anti-conflit, jamais d'écrasement, `sy_lock`, undo, snapshot git optionnel | `sy-vault/tests/security.rs` + unitaires |
-| Chemins protégés des agents CLI | `sandbox-exec` sur macOS ou Bubblewrap avec namespaces sur Linux. Le lancement exige un mécanisme disponible. Les chemins masqués comprennent les coffres configurés, les répertoires de Vault Keeper et certains répertoires de clés. | Tests de délai et d'environnement dans `sy-agents` |
+| Chemins protégés des agents CLI | `sandbox-exec` sur macOS ou Bubblewrap avec namespaces sur Linux. Le lancement exige un mécanisme disponible. Les chemins masqués comprennent les coffres configurés, les répertoires de Synapse et certains répertoires de clés. | Tests de délai et d'environnement dans `sy-agents` |
 | Archives brutes et sauvegarde distante | Le routage choisit le coffre avant l'archivage. Un transfert vers un coffre moins sensible est refusé. Le dossier d'archives doit fournir le niveau de protection requis. Un coffre avec un périmètre marqué `secret` est éligible à la sauvegarde Git locale uniquement. | `cross_vault_archive_cannot_lower_source_sensitivity` |
 | Plugins sans pouvoir | WASM sans aucun import, carburant et mémoire bornés | `sy-plugins` tests |
 | Fichiers hostiles | Tailles max, bombes zip, PDF malformés isolés, pas d'entités XML externes, HTML sans scripts ni téléchargement | `sy-ingest` tests |
@@ -813,7 +813,7 @@ Ouvrir un *security advisory* privé sur le dépôt GitHub (pas d'issue publique
 | Supply chain | Lockfiles, `cargo deny` (bans, licences, sources), `cargo audit`, `npm audit`, `unsafe` interdit | CI |
 
 ### Limites assumées
-- Les fournisseurs agents CLI peuvent joindre leur propre réseau. Le confinement masque les chemins déclarés par Vault Keeper. Les autres ressources accessibles au compte peuvent rester accessibles à l'agent. Les fournisseurs locaux et API restent disponibles sous Windows.
+- Les fournisseurs agents CLI peuvent joindre leur propre réseau. Le confinement masque les chemins déclarés par Synapse. Les autres ressources accessibles au compte peuvent rester accessibles à l'agent. Les fournisseurs locaux et API restent disponibles sous Windows.
 - La capture d'URL permet de joindre un hôte HTTPS public lorsqu'elle est activée. La sauvegarde Git distante contacte le remote `origin` choisi pour le coffre si l'utilisateur a activé le push et que le périmètre du coffre le permet.
 - Les versions antérieures ont pu archiver des originaux avant le routage. Pour un coffre déjà synchronisé, vérifier les archives existantes et l'historique du remote avant de réactiver le push.
 - Le masquage est heuristique : marque les dossiers vraiment sensibles en `secret`.

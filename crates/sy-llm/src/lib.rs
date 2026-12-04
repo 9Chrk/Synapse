@@ -1,4 +1,4 @@
-//! **SEUL** crate réseau de Vault Keeper (P1).
+//! **SEUL** crate réseau de Synapse (P1).
 //!
 //! * [`egress`] : liste blanche, HTTPS, pas de redirection, DNS filtré, audit.
 //! * [`providers`] : Anthropic, OpenAI-compatible, Ollama derrière le trait

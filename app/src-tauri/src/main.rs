@@ -1,3 +1,3 @@
 fn main() {
-    vault_keeper_app::run()
+    synapse_app::run()
 }

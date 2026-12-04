@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SY-63 : vérifie que le tag de release (`sy-vX.Y.Z`) correspond exactement aux
-# versions déclarées dans `vault-keeper/Cargo.toml` et `vault-keeper/app/src-tauri/tauri.conf.json`.
+# versions déclarées dans `Cargo.toml` et `app/src-tauri/tauri.conf.json`.
 set -euo pipefail
 
 tag="${1:-}"

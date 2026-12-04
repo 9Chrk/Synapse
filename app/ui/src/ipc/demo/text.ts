@@ -102,7 +102,7 @@ export interface Seed {
 }
 
 const MONTH = "2026-11";
-const journalThemes = ["révisions de Q2", "séance de sport et courses", "avancement du projet Vault Keeper", "appel avec la famille", "soirée cuisine", "séance à la bibliothèque", "réflexion sur les cours de crypto", "ménage du coffre Obsidian"];
+const journalThemes = ["révisions de Q2", "séance de sport et courses", "avancement du projet Synapse", "appel avec la famille", "soirée cuisine", "séance à la bibliothèque", "réflexion sur les cours de crypto", "ménage du coffre Obsidian"];
 
 export function persoSeeds(r: Rng): Seed[] {
   const out: Seed[] = [];
@@ -126,7 +126,7 @@ export function persoSeeds(r: Rng): Seed[] {
 export function travailSeeds(r: Rng): Seed[] {
   const out: Seed[] = [];
   ["Architecture", "Roadmap", "Pipeline d'ingestion", "Revue de la file", "Politique de sensibilité", "Budget LLM", "Journal des décisions"].forEach((t) =>
-    out.push({ folder: "01-Projets/Vault Keeper", title: `Vault Keeper — ${t}`, tags: ["projet", "architecture"], text: `${t} : le moteur Rust orchestre l'ingestion et seule la crate sy-vault écrit dans un coffre, via un plan d'écriture atomique et annulable.` }),
+    out.push({ folder: "01-Projets/Synapse", title: `Synapse — ${t}`, tags: ["projet", "architecture"], text: `${t} : le moteur Rust orchestre l'ingestion et seule la crate sy-vault écrit dans un coffre, via un plan d'écriture atomique et annulable.` }),
   );
   for (let d = 24; d >= 2; d -= 2) {
     out.push({ folder: "02-Réunions", title: `${MONTH}-${String(d).padStart(2, "0")} Point hebdo`, tags: ["reunion"], text: `Compte rendu du point hebdomadaire : ${pick(r, ["priorités de la semaine", "revue de la file de tâches", "budget des appels LLM", "bugs de l'interface", "préparation de la démo"])}. Décisions et actions listées ci-dessous.` });
@@ -164,7 +164,7 @@ export function courseBody(r: Rng, c: Course, chapter: string, source: string, l
 }
 
 export function seedBody(s: Seed, links: string[]): string {
-  const lines = [`# ${s.title}`, "", s.text, "", "## Détails", "- Dernière mise à jour automatique par Vault Keeper.", "- Voir les liens ci-dessous pour le contexte."];
+  const lines = [`# ${s.title}`, "", s.text, "", "## Détails", "- Dernière mise à jour automatique par Synapse.", "- Voir les liens ci-dessous pour le contexte."];
   if (links.length) lines.push("", "## Voir aussi", ...links.map((l) => `- [[${l}]]`));
   return lines.join("\n");
 }
@@ -185,14 +185,14 @@ export function failureFor(r: Rng, name: string, path: string, vault: string): F
     () => ({ stage: "distill", error: "anthropic : HTTP 429 Too Many Requests — rate_limit_error : le nombre de tokens par minute est dépassé pour cette organisation (retry-after : 34 s) ; requête abandonnée après 4 tentatives" }),
     () => ({ stage: "distill", error: "openai : délai dépassé après 120 s (timeout) en attente de la réponse de api.openai.com/v1/chat/completions ; la requête a été annulée côté client" }),
     () => ({ stage: "distill", error: "quota mensuel atteint : 5,00 $ dépensés sur 5,00 $ (budget « anthropic », mode strict) — le job reprendra au prochain cycle ou après relèvement du budget dans Modèles" }),
-    () => ({ stage: "convert", error: `permission refusée (os error 13) : impossible de lire ${path} — Operation not permitted. Accorder l'accès complet au disque à Vault Keeper dans Réglages Système › Confidentialité et sécurité` }),
+    () => ({ stage: "convert", error: `permission refusée (os error 13) : impossible de lire ${path} — Operation not permitted. Accorder l'accès complet au disque à Synapse dans Réglages Système › Confidentialité et sécurité` }),
     () => ({ stage: "classify", error: "ollama : connexion refusée (http://127.0.0.1:11434) — Connection refused (os error 61) ; le démon est-il lancé ? (commande « ollama serve »)" }),
     () => ({ stage: "distill", error: "réponse du modèle invalide : JSON attendu, erreur à la ligne 14 colonne 3 (expected `,` or `}`) ; 3 réparations automatiques tentées sans succès" }),
     () => ({ stage: "apply", error: `refus d'appliquer : « ${dir.split("/").slice(-2).join("/")}/${name.replace(/\.\w+$/, "")}.md » a changé depuis la planification (empreinte différente) ; replanifier le job` }),
     () => ({ stage: "plan", error: "contexte trop long : 187 342 tokens estimés pour une fenêtre de 32 768 (qwen2.5:7b) ; découpage impossible sans perte d'information" }),
     () => ({ stage: "convert", error: `conversion : pdftotext a échoué (code 1) : Syntax Error: Couldn't read xref table — ${name}` }),
     () => ({ stage: "convert", error: `${name} : fichier chiffré, mot de passe requis (PDF protégé) ; ignoré` }),
-    () => ({ stage: "archive", error: "disque plein : écriture impossible dans ~/Library/Application Support/vault-keeper/archive (os error 28 : No space left on device)" }),
+    () => ({ stage: "archive", error: "disque plein : écriture impossible dans ~/Library/Application Support/synapse/archive (os error 28 : No space left on device)" }),
     () => ({ stage: "classify", error: `politique : sensibilité « secret » ; envoi vers un fournisseur cloud refusé pour le coffre « ${vault} » (llm_policy = local_only)` }),
   ];
   const weights = [4, 3, 3, 2, 2, 2, 2, 2, 2, 1, 1, 1, 1, 1];
@@ -265,7 +265,7 @@ export function reviewNoteBody(r: Rng, c: Course, chapter: string, source: strin
 export const PROMPT_TEXT = (name: string, chapter: string, long: boolean): string => {
   const base = [
     "[système]",
-    "Tu es l'assistant de classement de Vault Keeper. Tu reçois un document déjà converti en texte ; tu proposes un plan d'écriture (jamais de suppression, jamais de réécriture d'une note existante).",
+    "Tu es l'assistant de classement de Synapse. Tu reçois un document déjà converti en texte ; tu proposes un plan d'écriture (jamais de suppression, jamais de réécriture d'une note existante).",
     "Réponds uniquement par un objet JSON conforme au schéma fourni. Les titres sont en français, sans date dans le nom de fichier.",
     "",
     "[contexte du coffre]",

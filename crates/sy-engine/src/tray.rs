@@ -120,8 +120,7 @@ fn result_label(s: JobState) -> &'static str {
 impl TraySummary {
     /// Texte court (info-bulle Windows/Linux), identique aux lignes du menu.
     pub fn tooltip(&self) -> String {
-        let mut s =
-            format!("Vault Keeper — {} job(s) actif(s), {} tokens aujourd'hui", self.active_total, format_tokens(self.tokens_today));
+        let mut s = format!("Synapse — {} job(s) actif(s), {} tokens aujourd'hui", self.active_total, format_tokens(self.tokens_today));
         if self.needs_review > 0 {
             s.push_str(&format!("\n{} note(s) à réviser", self.needs_review));
         }

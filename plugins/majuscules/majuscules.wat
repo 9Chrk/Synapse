@@ -1,4 +1,4 @@
-;; Plugin d'exemple Vault Keeper : a-z → A-Z (ASCII), en place.
+;; Plugin d'exemple Synapse : a-z → A-Z (ASCII), en place.
 ;; Aucun import : pas d'accès fichier, réseau ni horloge.
 (module
   (memory (export "memory") 1)

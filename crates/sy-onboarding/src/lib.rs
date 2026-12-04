@@ -557,7 +557,7 @@ pub fn custom_needs_md(need: &str, profile: &Profile, extending_docs: &[(String,
     }
     let points = relevant.iter().map(|(f, t)| format!("- `docs/extending/{f}` — {t}")).collect::<Vec<_>>().join("\n");
     format!(
-        "# Besoin non couvert — Vault Keeper\n\n\
+        "# Besoin non couvert — Synapse\n\n\
          > **Confidentialité de cet export** : ce fichier inclut le texte de besoin que vous avez saisi \
          ci-dessous ainsi qu'une version anonymisée de votre profil (identifiants pseudonymisés `vault-1`, \
          `watcher-1`, `provider-1`, chemins locaux, noms de dossiers, descriptions, motifs de routage, \
@@ -568,7 +568,7 @@ pub fn custom_needs_md(need: &str, profile: &Profile, extending_docs: &[(String,
          et seulement ensuite du code (voir la table « je veux X → je modifie Y » dans `AGENTS.md`).\n\n\
          ## Profil actuel (anonymisé, sans secret)\n\n```toml\n{profile_toml}```\n\n\
          ## Prompt à coller dans ton agent\n\n```text\n\
-         Je travaille sur le dépôt Vault Keeper. Lis d'abord AGENTS.md à la racine puis le AGENTS.md du crate concerné.\n\
+         Je travaille sur le dépôt Synapse. Lis d'abord AGENTS.md à la racine puis le AGENTS.md du crate concerné.\n\
          Mon besoin : {need}\n\
          Contraintes : aucun réseau hors sy-llm, aucune écriture de coffre hors sy-vault (via un WritePlan), \
          tests + `just test` verts, checklist sécurité de la recette respectée.\n\

@@ -9,7 +9,7 @@
 
 **Rôle** : agents CLI comme fournisseurs (`AgentProvider` + `adapters` : claude-code, codex, gemini, générique), outils locaux optionnels (`tools` : tesseract, whisper-cli), snapshot `git` local (`git`).
 
-**Fournisseurs agents CLI** : Vault Keeper exige `sandbox-exec` sous macOS ou Bubblewrap avec namespaces sous Linux. Ces mécanismes masquent les chemins configurés. Le processus reçoit un répertoire de travail temporaire et une liste limitée de variables d'environnement. Le délai couvre l'exécution et la lecture des sorties. Claude Code reçoit `--tools ""`.
+**Fournisseurs agents CLI** : Synapse exige `sandbox-exec` sous macOS ou Bubblewrap avec namespaces sous Linux. Ces mécanismes masquent les chemins configurés. Le processus reçoit un répertoire de travail temporaire et une liste limitée de variables d'environnement. Le délai couvre l'exécution et la lecture des sorties. Claude Code reçoit `--tools ""`.
 
 **Limite assumée** : le réseau de l'agent n'est pas filtrable par l'app (affiché dans l'UI). Contenu `secret` refusé.
 

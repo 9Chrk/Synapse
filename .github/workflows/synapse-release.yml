@@ -49,7 +49,7 @@ jobs:
           projectPath: app/src-tauri
           tauriScript: ../ui/node_modules/.bin/tauri
           tagName: ${{ github.ref_name }}
-          releaseName: "Vault Keeper ${{ github.ref_name }}"
+          releaseName: "Synapse ${{ github.ref_name }}"
           releaseDraft: true
           args: ${{ matrix.args }}
   checksums-sbom:

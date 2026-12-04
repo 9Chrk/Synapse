@@ -56,7 +56,7 @@ pub fn probe_ollama(base_url: &str, timeout: Duration) -> OllamaProbe {
         .redirects(0)
         .timeout_connect(timeout)
         .timeout(timeout)
-        .user_agent("vault-keeper")
+        .user_agent("synapse")
         .resolver(LoopbackResolver)
         .build();
     let body = match agent.get(&url).call() {

@@ -247,10 +247,7 @@ impl Engine {
         let lock_dir = paths.data_dir.join("locks");
         let hub = Arc::new(EventHub::default());
         hub.set_log_file(paths.logs_dir.join("sy.log"));
-        hub.log(
-            "info",
-            format!("démarrage Vault Keeper v{} ({}/{})", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH),
-        );
+        hub.log("info", format!("démarrage Synapse v{} ({}/{})", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH));
         let audit_errors = Arc::new(AtomicU64::new(0));
         let pricing = Arc::new(load_pricing(&paths, &presets_dir));
         let sink: Arc<dyn EgressSink> = Arc::new(AuditSink { queue: queue.clone(), hub: hub.clone(), audit_errors: audit_errors.clone() });

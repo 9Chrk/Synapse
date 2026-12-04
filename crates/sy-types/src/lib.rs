@@ -1,4 +1,4 @@
-//! Types de domaine purs de Vault Keeper.
+//! Types de domaine purs de Synapse.
 //!
 //! Invariant : **aucune IO** dans ce crate (pas de `std::fs`, pas de réseau,
 //! pas d'horloge système sauf via les constructeurs explicites `*_now`).

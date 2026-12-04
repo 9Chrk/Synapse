@@ -976,7 +976,7 @@ impl Engine {
                 let vault = self.open_vault(&plan.vault)?;
                 if self.profile().vault(&plan.vault).map(|v| v.git_snapshot).unwrap_or(false) {
                     let _vlock = vault.lock_guard();
-                    if let Err(e) = sy_agents::git::snapshot(vault.root(), &format!("vault-keeper : avant le job {id}")) {
+                    if let Err(e) = sy_agents::git::snapshot(vault.root(), &format!("synapse : avant le job {id}")) {
                         self.hub.log("warn", format!("snapshot git impossible : {e}"));
                     }
                 }

@@ -11,7 +11,7 @@ Les installateurs et leurs sommes SHA-256 sont disponibles après publication d'
 > Tant que les binaires ne sont pas signés, macOS demande un clic droit → Ouvrir (Windows : « Informations complémentaires » → Exécuter quand même).
 
 ## Mises à jour manuelles
-Vault Keeper n'effectue **aucune mise à jour automatique** : les montées de version sont manuelles.
+Synapse n'effectue **aucune mise à jour automatique** : les montées de version sont manuelles.
 1. Télécharger le nouvel installeur depuis les Releases GitHub et vérifier sa somme dans `SHA256SUMS` (ou recompiler avec `just build` / `just cli`).
 2. Installer la nouvelle version par-dessus la précédente : `profile.toml`, la file SQLite, le trousseau de l'OS et les coffres Obsidian sont conservés tels quels.
 3. Le champ `app.updates` de `profile.toml` est actuellement **réservé** et ne déclenche ni vérification réseau ni téléchargement automatique.
@@ -24,7 +24,7 @@ Prérequis :
 - Linux (Debian/Ubuntu) : `sudo apt install libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev build-essential libdbus-1-dev`.
 
 ```bash
-git clone https://github.com/9Chrk/agent-brain && cd agent-brain/vault-keeper
+git clone https://github.com/9Chrk/synapse && cd synapse
 just setup     # vérifie cargo/rustup/node/npm (+ Xcode CLT sur macOS), installe les dépendances UI
 just dev       # app en mode dev
 just test      # Rust + UI + tests de sécurité + test « zéro réseau »
@@ -39,7 +39,7 @@ just cli       # binaire headless target/release/sy
 sy init                         # ou: sy init --answers reponses.json
 sy daemon                       # watchers + worker (service launchd / systemd)
 ```
-Exemple systemd (`~/.config/systemd/user/vault-keeper.service`) :
+Exemple systemd (`~/.config/systemd/user/synapse.service`) :
 ```ini
 [Service]
 ExecStart=%h/.cargo/bin/sy daemon
@@ -50,10 +50,12 @@ WantedBy=default.target
 
 ## Où sont mes données ?
 Hors des coffres (pour ne pas polluer la synchro Obsidian), dossiers standard de l'OS :
-- macOS : `~/Library/Application Support/org.vault-keeper.Vault-Keeper/` (config + données)
-- Linux : `~/.config/vault-keeper/` et `~/.local/share/vault-keeper/`
-- Windows : `%APPDATA%\vault-keeper\Vault Keeper\`
+- macOS : `~/Library/Application Support/org.synapse.Synapse/` (config + données)
+- Linux : `~/.config/synapse/` et `~/.local/share/synapse/`
+- Windows : `%APPDATA%\synapse\Synapse\`
 `SY_HOME=/un/dossier` force un emplacement unique (mode portable). `sy doctor` affiche les chemins.
+
+Venant de « Vault Keeper » : au premier lancement, les anciens dossiers `vault-keeper` sont déplacés vers ceux-ci, la base `vk.sqlite` devient `sy.sqlite` et les clés API du trousseau sont reprises (service `vault-keeper` → `synapse`). Les hooks d'agent appelant `vk` / `VK_*` sont à repointer vers `sy` / `SY_*`.
 
 ## Recréer un setup sur une autre machine
 ```bash
@@ -98,10 +100,10 @@ sh ../agent-config/hooks/install-sy-hooks.sh --client codex    # gabarit Codex s
 `sy` doit être dans le `PATH` (`just cli`, puis copier `target/release/sy` dans `~/.local/bin`),
 ou indiqué par `SY_BIN`. Les jobs de capture sont traités par l'app ou `sy daemon` ; sans eux,
 `SY_CAPTURE_RUN=1` fait lancer `sy run` en arrière-plan par le hook. Les agents lancés par
-Vault Keeper portent `SY_CHILD=1` : leurs propres hooks ne relancent pas de capture.
+Synapse portent `SY_CHILD=1` : leurs propres hooks ne relancent pas de capture.
 
 **Diagnostic local (non bloquant)** : `sy-capture.sh` sort toujours avec le code `0` afin de ne
 jamais bloquer le client hôte. En cas d'anomalie (par ex. `status=binary_missing`), il écrit une
 ligne structurée sans contenu de conversation dans
-`${SY_HOME:-${XDG_STATE_HOME:-~/.local/state}/vault-keeper}/hook-diagnostics.log` (borné à
+`${SY_HOME:-${XDG_STATE_HOME:-~/.local/state}/synapse}/hook-diagnostics.log` (borné à
 200 lignes ; surchargeable via `SY_HOOK_LOG`).

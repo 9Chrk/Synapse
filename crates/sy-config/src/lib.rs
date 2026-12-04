@@ -41,9 +41,14 @@ impl AppPaths {
         if let Ok(home) = std::env::var("SY_HOME") {
             return Ok(Self::under(Path::new(&home)));
         }
-        let pd = directories::ProjectDirs::from("org", "vault-keeper", "Vault Keeper")
-            .ok_or_else(|| SyError::Config("impossible de déterminer le dossier utilisateur".into()))?;
-        Ok(Self { config_dir: pd.config_dir().to_path_buf(), data_dir: pd.data_dir().to_path_buf(), logs_dir: pd.data_dir().join("logs") })
+        let no_home = || SyError::Config("impossible de déterminer le dossier utilisateur".into());
+        let pd = directories::ProjectDirs::from("org", "synapse", "Synapse").ok_or_else(no_home)?;
+        let legacy = directories::ProjectDirs::from("org", "vault-keeper", "Vault Keeper").ok_or_else(no_home)?;
+        let (config_dir, data_dir) = migrate_legacy_dirs(
+            (pd.config_dir().to_path_buf(), pd.data_dir().to_path_buf()),
+            (legacy.config_dir().to_path_buf(), legacy.data_dir().to_path_buf()),
+        );
+        Ok(Self { logs_dir: data_dir.join("logs"), config_dir, data_dir })
     }
     pub fn under(root: &Path) -> Self {
         Self { config_dir: root.join("config"), data_dir: root.join("data"), logs_dir: root.join("logs") }
@@ -80,6 +85,35 @@ impl AppPaths {
         }
         std::fs::rename(&old, &new).map_err(|e| SyError::Config(format!("{}: {e}", old.display())))
     }
+}
+
+/// Dossiers de l'application avant le renommage « Vault Keeper » → « Synapse » : chacun est
+/// déplacé vers son nouvel emplacement si celui-ci n'existe pas encore. Si un déplacement
+/// échoue, l'ancien dossier reste utilisé (rien n'est perdu ni dupliqué).
+/// `new` et `old` : (config, données) ; sous macOS les deux sont le même dossier.
+fn migrate_legacy_dirs(new: (PathBuf, PathBuf), old: (PathBuf, PathBuf)) -> (PathBuf, PathBuf) {
+    let pick = |n: PathBuf, o: PathBuf| -> PathBuf {
+        if n.exists() || !o.is_dir() {
+            return n;
+        }
+        let moved = n.parent().is_none_or(|p| std::fs::create_dir_all(p).is_ok()) && std::fs::rename(&o, &n).is_ok();
+        if moved {
+            n
+        } else {
+            o
+        }
+    };
+    let config = pick(new.0.clone(), old.0.clone());
+    let data = if new.1 == new.0 && old.1 == old.0 {
+        if config == new.0 {
+            new.1
+        } else {
+            old.1
+        }
+    } else {
+        pick(new.1, old.1)
+    };
+    (config, data)
 }
 
 /// Développe `~` en début de chemin.
@@ -704,7 +738,7 @@ impl Profile {
     pub fn to_toml(&self) -> SyResult<String> {
         let body = toml::to_string_pretty(self).map_err(|e| SyError::Config(e.to_string()))?;
         Ok(format!(
-            "# Profil Vault Keeper — lisible, partageable, SANS secret.\n\
+            "# Profil Synapse — lisible, partageable, SANS secret.\n\
              # Les clés API sont dans le trousseau de l'OS (référencées par l'id du fournisseur).\n\
              # Doc : docs/ARCHITECTURE.md §11\n\n{body}"
         ))

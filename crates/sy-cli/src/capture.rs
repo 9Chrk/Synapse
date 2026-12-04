@@ -380,7 +380,7 @@ where
 
 /// Mode hook : toujours code 0.
 pub fn run_capture_hook(json: bool, a: &CaptureArgs) -> i32 {
-    // Anti-boucle : un agent lancé par Vault Keeper ne déclenche pas de capture.
+    // Anti-boucle : un agent lancé par Synapse ne déclenche pas de capture.
     if std::env::var_os("SY_CHILD").is_some() {
         return 0;
     }
