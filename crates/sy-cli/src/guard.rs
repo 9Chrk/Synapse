@@ -67,7 +67,8 @@ fn patterns() -> &'static Patterns {
             env_blocked_suffix: re(r"^(?:example|sample|template|dist)$"),
             ssh_key: re(&format!(r#"(?:^|[/{WS}"'])(?:id_rsa|id_ed25519|id_ecdsa)\b"#)),
             pub_ext: re(r"^\.pub"),
-            key_ext: re(&format!(r#"\.(?:pem|p12|pfx|key)(?:$|[{WS}"';|&)<>])"#)),
+            // Un nom de fichier (ou `/`) doit précéder l'extension : `jq .key` n'est pas une clé.
+            key_ext: re(&format!(r#"[\w/-]\.(?:pem|p12|pfx|key)(?:$|[{WS}"';|&)<>])"#)),
             cred_json: re(&format!(r#"(?:^|[/{WS}"'])(?:credentials|secrets|service-account)[\w-]*\.json\b"#)),
             codex_aws: re(r"\.codex/auth\.json|\.aws/credentials"),
             ssh_dir: re(&format!(r#"\.ssh(?:/|$|[{WS}"';|&<>])"#)),
