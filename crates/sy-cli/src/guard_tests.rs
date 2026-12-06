@@ -134,6 +134,31 @@ fn parite_avec_guard_py() {
     assert!(ecarts.is_empty(), "écarts de parité :\n{}", ecarts.join("\n"));
 }
 
+/// Une extension de clé n'est sensible que derrière un nom de fichier ou un `/` :
+/// l'accès de champ jq `.key` (ou `.pem`) n'est pas un fichier.
+#[test]
+fn key_extension_requires_a_file_name() {
+    let blocked = [
+        r#"{"tool_name":"Bash","tool_input":{"command":"cat server.key"}}"#,
+        r#"{"tool_name":"Bash","tool_input":{"command":"cat certs/tls-prod.pem"}}"#,
+        r#"{"tool_name":"Bash","tool_input":{"command":"cat /etc/ssl/.key"}}"#,
+        r#"{"tool_name":"Read","tool_input":{"file_path":"/a/b/client.p12"}}"#,
+    ];
+    for case in blocked {
+        assert!(check(case).is_some(), "expected BLOCKED (2): {case}");
+    }
+    let allowed = [
+        r#"{"tool_name":"Bash","tool_input":{"command":"jq -r .key a.json"}}"#,
+        r#"{"tool_name":"Bash","tool_input":{"command":"jq -r '.key' a.json"}}"#,
+        r#"{"tool_name":"Bash","tool_input":{"command":"jq 'to_entries[] | .key' a.json"}}"#,
+        r#"{"tool_name":"Bash","tool_input":{"command":"jq -r '\"\\(.key): \\(.value)\"' a.json"}}"#,
+        r#"{"tool_name":"Bash","tool_input":{"command":"yq .pem config.yaml"}}"#,
+    ];
+    for case in allowed {
+        assert!(check(case).is_none(), "expected ALLOWED (0): {case}");
+    }
+}
+
 #[test]
 fn messages_francais_sans_nom_de_personne() {
     let m = check(r#"{"tool_name":"Bash","tool_input":{"command":"git reset --hard"}}"#).unwrap();
