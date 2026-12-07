@@ -907,6 +907,24 @@ impl Engine {
                         }
                     }
                 }
+                // Injecte les métadonnées Web/document (`source_url`, `author`, `published`) dans le frontmatter.
+                let doc_meta = self.queue.get_json::<sy_ingest::Doc>(&id, "doc")?.map(|d| d.meta).unwrap_or_default();
+                if !doc_meta.is_empty() {
+                    for op in &mut plan.ops {
+                        if let WriteOp::CreateNote { frontmatter, .. } = op {
+                            for key in ["source_url", "author", "published"] {
+                                if let Some((_, val)) = doc_meta.iter().find(|(k, v)| k == key && !v.trim().is_empty()) {
+                                    if !frontmatter.iter().any(|(k, _)| k == key) {
+                                        let clean = self.redactor().scrub(val.trim());
+                                        if !clean.trim().is_empty() {
+                                            frontmatter.push((key.to_string(), clean));
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 self.put_json_run(&id, run_id, "plan", &plan)?;
                 Ok(Flow::Next)
             }

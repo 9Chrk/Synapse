@@ -240,7 +240,7 @@ export interface ProfileJson {
   llm: { policy: LlmPolicy; routing: Record<string, string>; local_fallback: boolean; monthly_budget?: number; routes?: LlmRouteJson[] };
   routing: { rules: RoutingRule[] };
   redact: { extra_patterns: string[]; entropy: boolean };
-  app: { ascii_background: boolean; updates: boolean; language: string; default_pipeline: string; preview_prompts: boolean; thermal_mode: ThermalMode };
+  app: { ascii_background: boolean; updates: boolean; language: string; default_pipeline: string; preview_prompts: boolean; thermal_mode: ThermalMode; allow_url_fetch?: boolean };
 }
 
 export interface QuestionOption {
@@ -339,6 +339,8 @@ export interface Backend {
   readNote(vault: string, path: string): Promise<string>;
   /** Capture Web opt-in (HTTPS uniquement, nécessite app.allow_url_fetch = true). */
   clipUrl(url: string, vault?: string): Promise<Job>;
+  /** Active ou désactive la capture Web opt-in (`app.allow_url_fetch`). */
+  setAllowUrlFetch?(enabled: boolean): Promise<boolean>;
   /** Sauvegarde Git locale des coffres. */
   backupVaults(vault?: string): Promise<VaultBackup[]>;
   /** Réindexe un coffre (ou tous) ; renvoie le nombre de notes mises à jour. */
@@ -424,6 +426,7 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     openNote: (vault, path) => invoke("open_note", { vault, path }),
     readNote: (vault, path) => invoke("read_note", { vault, path }),
     clipUrl: (url, vault) => invoke("clip_url", { url, vault: vault ?? null }),
+    setAllowUrlFetch: (enabled) => invoke("set_allow_url_fetch", { enabled }),
     backupVaults: (vault) => invoke("backup_vaults", { vault: vault ?? null }),
     reindexNotes: (vault) => invoke("reindex_notes", { vault: vault ?? null }),
     cortexGraph: (maxNodes) => invoke("cortex_graph", { maxNodes: maxNodes ?? 260 }),

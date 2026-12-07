@@ -143,7 +143,7 @@ export function buildProfile(spec: ScenarioSpec, choice: ScenarioChoice): Profil
           ],
     },
     redact: { extra_patterns: spec.empty ? [] : ["BE\\d{2}( ?\\d{4}){3}", "\\b\\d{2}\\.\\d{2}\\.\\d{2}-\\d{3}\\.\\d{2}\\b"], entropy: true },
-    app: { ascii_background: true, updates: false, language: "fr", default_pipeline: "ingest-default", preview_prompts: true, thermal_mode: "balanced" },
+    app: { ascii_background: true, updates: false, language: "fr", default_pipeline: "ingest-default", preview_prompts: true, thermal_mode: "balanced", allow_url_fetch: false },
   };
 }
 

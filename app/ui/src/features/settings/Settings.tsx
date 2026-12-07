@@ -13,6 +13,7 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
   const [toml, setToml] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [allowUrlFetch, setAllowUrlFetch] = useState(false);
   const [tint, setTint] = useState<Tint>(() => readPref<Tint>("sy.search.tint", "theme"));
   const pickTint = (t: Tint) => {
     setTint(t);
@@ -34,10 +35,32 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
         setLoadError(String(e));
         toast(String(e), "error");
       });
+    if (typeof b.profileJson === "function") {
+      b.profileJson()
+        .then((p) => {
+          if (!cancelled) setAllowUrlFetch(Boolean(p.app?.allow_url_fetch));
+        })
+        .catch(() => {});
+    }
     return () => {
       cancelled = true;
     };
   }, [b, toast]);
+
+  const toggleAllowUrlFetch = () => {
+    if (!b || typeof b.setAllowUrlFetch !== "function") return;
+    const next = !allowUrlFetch;
+    b.setAllowUrlFetch(next)
+      .then((saved) => {
+        setAllowUrlFetch(saved);
+        if (typeof b.getProfile === "function") {
+          b.getProfile().then((text) => setToml(text)).catch(() => {});
+        }
+        toast(saved ? "Capture Web HTTPS activée (SSRF gardée, auditée)" : "Capture Web HTTPS désactivée", "ok");
+        refresh();
+      })
+      .catch((e) => toast(String(e), "error"));
+  };
 
   const canSave = loaded && !loadError && toml.trim().length > 0;
 
@@ -85,6 +108,21 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
 
       <Panel title="Configuration et prise en main" tour="tour-restart">
         <div className="settings-rows">
+          <div className="setting">
+            <div>
+              <b>Capture Web (URL HTTPS)</b>
+              <p className="hint">
+                Autorise la capture d'articles Web depuis Déposer ou la CLI (opt-in, HTTPS seul, garde-fou SSRF strict et journalisé dans Audit).
+              </p>
+            </div>
+            <button
+              className="switch"
+              role="switch"
+              aria-checked={allowUrlFetch}
+              aria-label="Capture Web (URL HTTPS)"
+              onClick={toggleAllowUrlFetch}
+            />
+          </div>
           <div className="setting">
             <div>
               <b>Assistant de configuration</b>

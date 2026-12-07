@@ -2670,3 +2670,41 @@ fn sy107_manual_garden_indexes_new_wikilinks_in_fts5() {
         "après garden, le wikilien ajouté dans BetaTargetConcept doit être immédiatement trouvable en FTS5 : {after:?}"
     );
 }
+
+#[test]
+fn t012_html_with_source_url_injects_frontmatter_in_created_note() {
+    let env = env("auto", "");
+    let mut reply = distill_reply("01-Cours");
+    reply["title"] = serde_json::json!("Synapse Web Clipper");
+    reply["body"] = serde_json::json!("Contenu essentiel de la page Web.");
+    env.e.set_provider_override("cloud", Mock::new("cloud", ProviderKind::Api, reply));
+    let html = r#"<!-- source_url: https://example.com/articles/synapse-web -->
+<html>
+  <head>
+    <title>Synapse Web Clipper</title>
+    <meta name="author" content="Jean Dupont">
+    <meta property="article:published_time" content="2026-12-01">
+    <script>evilScript()</script>
+  </head>
+  <body>
+    <nav>Navigation bruyante</nav>
+    <article><p>Contenu essentiel de la page Web.</p></article>
+    <footer>Pied de page bruyant</footer>
+  </body>
+</html>"#;
+    let (j, _) = env.e.submit_bytes("synapse-web.html", None, html.as_bytes().to_vec(), SourceKind::Drop, None).unwrap();
+    env.e.run_until_idle(20).unwrap();
+    let final_job = job(&env, &j.id);
+    assert_eq!(final_job.state, JobState::Applied, "{:?}", final_job.last_error);
+
+    let notes: Vec<String> = all_files(&env.vault)
+        .into_iter()
+        .filter(|rel| rel.ends_with(".md") && !rel.starts_with("05-Archives/"))
+        .map(|rel| std::fs::read_to_string(env.vault.join(rel)).unwrap())
+        .collect();
+    let created = notes.iter().find(|n| n.contains("Contenu essentiel de la page Web.")).expect("note Markdown créée");
+    assert!(created.contains("source_url:") && created.contains("https://example.com/articles/synapse-web"), "note :\n{created}");
+    assert!(created.contains("author:") && created.contains("Jean Dupont"), "note :\n{created}");
+    assert!(created.contains("published:") && created.contains("2026-12-01"), "note :\n{created}");
+    assert!(!created.contains("Navigation bruyante") && !created.contains("Pied de page bruyant") && !created.contains("evilScript"));
+}

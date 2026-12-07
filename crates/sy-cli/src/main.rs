@@ -45,6 +45,12 @@ enum Cmd {
         #[arg(long)]
         vault: Option<String>,
     },
+    /// Capturer une page Web HTTPS (`app.allow_url_fetch = true` requis).
+    AddUrl {
+        url: String,
+        #[arg(long)]
+        vault: Option<String>,
+    },
     /// Déposer un texte lu sur stdin (hooks d'agents).
     Text {
         #[arg(long)]
@@ -419,7 +425,7 @@ fn main() -> Result<()> {
     if matches!(cli.cmd, Cmd::Guard) {
         std::process::exit(guard::run());
     }
-    if std::env::var("SY_CHILD").is_ok() && matches!(cli.cmd, Cmd::Text { .. } | Cmd::Add { .. }) {
+    if std::env::var("SY_CHILD").is_ok() && matches!(cli.cmd, Cmd::Text { .. } | Cmd::Add { .. } | Cmd::AddUrl { .. }) {
         // Appel depuis un agent lancé par Synapse lui-même : pas de boucle.
         return Ok(());
     }
@@ -468,6 +474,10 @@ fn main() -> Result<()> {
             if failed > 0 {
                 bail!("{failed} fichier(s) n'ont pas été ajoutés");
             }
+        }
+        Cmd::AddUrl { url, vault } => {
+            let (j, created) = e.clip_url(&url, vault.as_deref())?;
+            out(json, &j, || println!("{} {} ({url})", if created { "+" } else { "=" }, j.id));
         }
         Cmd::Text { title, vault, pipeline } => {
             let mut s = String::new();

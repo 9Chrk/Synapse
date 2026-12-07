@@ -811,6 +811,10 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       w.jobs.unshift(j);
       return j;
     },
+    setAllowUrlFetch: async (enabled) => {
+      w.profile = { ...w.profile, app: { ...w.profile.app, allow_url_fetch: enabled } };
+      return enabled;
+    },
     backupVaults: async (vault) => {
       const targets = vault ? [vault] : w.profile.vaults.map((v) => v.id);
       return targets.map((v) => ({

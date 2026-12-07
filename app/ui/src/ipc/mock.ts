@@ -69,7 +69,7 @@ export function mockBackend(): Backend {
     llm: { policy: "local_first", routing: { classify: "ollama", distill: "anthropic" }, local_fallback: true, monthly_budget: 5 },
     routing: { rules: [{ pattern: "facture", on: "name", action: "route", vault: "perso", folder: "04-Administratif" }] },
     redact: { extra_patterns: [], entropy: true },
-    app: { ascii_background: true, updates: false, language: "fr", default_pipeline: "ingest-default", preview_prompts: true, thermal_mode: "balanced" },
+    app: { ascii_background: true, updates: false, language: "fr", default_pipeline: "ingest-default", preview_prompts: true, thermal_mode: "balanced", allow_url_fetch: false },
   };
   // Même règle que le cœur : un job qui quitte `failed` perd son acquittement.
   const emit = (e: Event) => {
@@ -393,6 +393,10 @@ export function mockBackend(): Backend {
       acked_at: null,
       last_error: null,
     }),
+    setAllowUrlFetch: async (enabled) => {
+      profile = { ...profile, app: { ...profile.app, allow_url_fetch: enabled } };
+      return enabled;
+    },
     backupVaults: async (vault) => [
       { vault: vault ?? "perso", files: 2, committed: true, skipped_no_repo: false, pushed: null, error: null },
     ],
