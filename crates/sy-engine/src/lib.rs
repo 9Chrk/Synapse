@@ -1906,6 +1906,19 @@ impl Engine {
         &self.pricing
     }
 
+    /// Purge les artefacts transitoires anciens (`raw`/`doc`/`redacted`) et compacte SQLite (`VACUUM`).
+    pub fn compact_db(&self, retention_days: Option<u32>) -> SyResult<sy_queue::CompactReport> {
+        let _owner = sy_vault::lock_shared(&self.lock_dir.join("jobs.lock"))?;
+        let days = retention_days.unwrap_or(self.profile().app.artifact_retention_days);
+        let cutoff = if days == 0 { sy_types::iso_hours_ago(-1) } else { sy_types::iso_hours_ago(i64::from(days) * 24) };
+        let rep = self.queue.compact(&cutoff)?;
+        self.hub.log(
+            "info",
+            format!("compaction SQLite : {} artefact(s) purgé(s), {} B -> {} B", rep.pruned_artifacts, rep.bytes_before, rep.bytes_after),
+        );
+        Ok(rep)
+    }
+
     pub fn registry(&self) -> &Registry {
         &self.registry
     }
@@ -2487,5 +2500,26 @@ mod wave3b1_tests {
         e.queue.set_state(&j.id, JobState::Running, None).unwrap();
         assert!(e.recover_abandoned_jobs_inner(true).unwrap());
         assert_eq!(e.queue.get(&j.id).unwrap().unwrap().state, JobState::Failed);
+    }
+
+    #[test]
+    fn t013_compact_db_and_reopen_running_to_queued() {
+        let (dir, vault, _inbox, e) = make_engine(Arc::new(sy_secrets::MemoryStore::default()));
+        let paths = e.paths.clone();
+        let (j_run, _) = e.submit_bytes("crash-open.md", None, b"open crash".to_vec(), SourceKind::Drop, None).unwrap();
+        let (j_old, _) = e.submit_bytes("old-done.md", None, b"x".repeat(4096), SourceKind::Drop, None).unwrap();
+        e.queue.set_state(&j_run.id, JobState::Running, None).unwrap();
+        e.queue.set_state(&j_old.id, JobState::Applied, None).unwrap();
+        drop(e);
+
+        // Réouverture après crash : `Running` repasse en `Queued`.
+        let reopened = Engine::open(paths, dir.path().join("presets"), Arc::new(sy_secrets::MemoryStore::default())).unwrap();
+        assert_eq!(reopened.queue.get(&j_run.id).unwrap().unwrap().state, JobState::Queued);
+        assert!(reopened.queue.get_artifact(&j_old.id, "raw").unwrap().is_some());
+
+        let rep = reopened.compact_db(Some(0)).unwrap();
+        assert_eq!(rep.pruned_artifacts, 1);
+        assert!(reopened.queue.get_artifact(&j_old.id, "raw").unwrap().is_none());
+        let _ = vault;
     }
 }

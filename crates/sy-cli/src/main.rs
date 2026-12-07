@@ -184,6 +184,20 @@ enum Cmd {
         #[arg(long)]
         bundle: bool,
     },
+    /// Entretien de la base interne SQLite (`compact`).
+    Db {
+        #[command(subcommand)]
+        action: DbCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum DbCmd {
+    /// Purge les gros artefacts transitoires terminés (> N jours) puis exécute `VACUUM`.
+    Compact {
+        #[arg(long)]
+        retention_days: Option<u32>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -722,6 +736,17 @@ fn main() -> Result<()> {
             });
         }
         Cmd::Doctor { bundle } => doctor(&e, bundle)?,
+        Cmd::Db { action } => match action {
+            DbCmd::Compact { retention_days } => {
+                let r = e.compact_db(retention_days)?;
+                out(json, &r, || {
+                    println!(
+                        "✓ base compactée : {} artefact(s) purgé(s), {} B -> {} B ({} -> {} pages)",
+                        r.pruned_artifacts, r.bytes_before, r.bytes_after, r.pages_before, r.pages_after
+                    );
+                });
+            }
+        },
     }
     Ok(())
 }
@@ -781,6 +806,8 @@ fn doctor_bundle_json(e: &Engine) -> Result<serde_json::Value> {
     let status = e.status()?;
     let ocr = sy_agents::tools::ocr_status();
     let storage_stats = e.queue.storage_stats().ok();
+    let db_bytes = storage_stats.as_ref().map(|s| s.page_count.saturating_mul(s.page_size));
+    let db_integrity = e.queue.integrity_check().ok();
     let hook_diagnostics = capture::summarize_hook_diagnostics(&e.paths);
     let log_file = e.paths.logs_dir.join("sy.log");
     let recent_logs: Vec<String> = std::fs::read_to_string(&log_file)
@@ -795,6 +822,8 @@ fn doctor_bundle_json(e: &Engine) -> Result<serde_json::Value> {
         "counts": status.counts,
         "failed_open": status.failed_open,
         "storage_stats": storage_stats,
+        "db_bytes": db_bytes,
+        "db_integrity": db_integrity,
         "app_updates_notice": app_updates_notice(&p),
         "hook_diagnostics": hook_diagnostics,
         "vaults": p.vaults_health(),
@@ -868,9 +897,18 @@ fn doctor(e: &Engine, bundle: bool) -> Result<()> {
     println!("· agents détectés : {:?}", sy_agents::detect_agents().iter().map(|a| a.0.clone()).collect::<Vec<_>>());
     println!("· presets : {}", presets_dir().display());
     println!("· données : {}", e.paths.data_dir.display());
+    match e.queue.integrity_check() {
+        Ok(chk) => line(chk.ok, format!("intégrité SQLite : {}", chk.messages.join(" ; "))),
+        Err(err) => line(false, format!("intégrité SQLite : erreur ({err})")),
+    }
     match e.queue.storage_stats() {
         Ok(stats) => println!("· stockage SQLite : {}", format_storage_stats(&stats)),
         Err(err) => println!("! stockage SQLite : indisponible ({err})"),
+    }
+    if let Ok(counts) = e.queue.counts() {
+        let total_jobs: u64 = counts.values().sum();
+        let details = counts.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(", ");
+        println!("· jobs SQLite : {total_jobs} total{}", if details.is_empty() { String::new() } else { format!(" ({details})") });
     }
     if let Some(notice) = app_updates_notice(&p) {
         println!("! {notice}");
@@ -978,6 +1016,8 @@ mod tests {
         let e = Engine::open(paths, presets_dir(), Arc::new(sy_secrets::MemoryStore::default())).unwrap();
         let bundle = doctor_bundle_json(&e).unwrap();
         assert!(bundle["storage_stats"]["page_count"].as_u64().unwrap_or(0) > 0);
+        assert!(bundle["db_bytes"].as_u64().unwrap_or(0) > 0);
+        assert_eq!(bundle["db_integrity"]["ok"].as_bool(), Some(true));
         assert!(bundle["app_updates_notice"].as_str().unwrap().contains("GitHub Releases"));
         assert_eq!(bundle["hook_diagnostics"]["failure_count"].as_u64(), Some(1));
     }
