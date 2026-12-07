@@ -1,5 +1,5 @@
 .sim-form { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(220px, 2fr) auto; gap: var(--space-2); align-items: start; }
-.sim-form textarea { resize: vertical; min-height: 34px; }
+.sim-form textarea { resize: vertical; min-height: var(--ctrl); padding-top: 6px; padding-bottom: 6px; }
 /* parcours du fichier : une chaîne de nœuds qui s'allument l'un après l'autre */
 .chain { list-style: none; margin: var(--space-4) 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0; counter-reset: step; }
 .chain li { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 10px 14px 10px 14px; border: 1px solid var(--border); margin-left: -1px; background: var(--bg-hi); min-width: 0; animation: rise var(--motion-slow) var(--ease-out) both; }
@@ -14,13 +14,14 @@
 .chain li.warn b { color: var(--warn); } .chain li.muted b { color: var(--fg-muted); }
 .tab-actions { margin-bottom: var(--space-3); }
 .rules-toolbar { flex-wrap: wrap; gap: var(--space-2); }
-.rules-filter { width: 220px; max-width: 100%; height: 28px; padding: 0 10px; font-size: 12.5px; }
+.rules-filter { width: 220px; max-width: 100%; height: var(--ctrl-sm); padding: 0 10px; font-size: 12.5px; }
 .rules-table tbody tr { content-visibility: auto; contain-intrinsic-size: auto 42px; }
 .rules-more { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--border); gap: var(--space-2); }
 .rules-empty { padding: var(--space-4) 0; text-align: center; }
 .rules-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.rule-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-hi); transition: border-color 140ms ease; }
-.rule-card.open { border-color: var(--accent); }
+.rule-card { border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-panel); transition: border-color var(--motion-fast); }
+.rule-card:hover { border-color: var(--border-strong); }
+.rule-card.open { border-color: var(--signal-line); }
 .rule-card.invalid { border-color: var(--danger); }
 .rule-summary { display: flex; align-items: center; gap: 8px; padding: 8px 10px; flex-wrap: wrap; }
 .rule-toggle { flex: 1 1 280px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; text-align: left; background: none; border: none; color: inherit; cursor: pointer; padding: 2px 4px; font: inherit; min-width: 0; }

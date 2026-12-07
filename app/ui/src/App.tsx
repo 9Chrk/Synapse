@@ -341,34 +341,42 @@ function Shell() {
       {liquidGlass && !fullCanvasScreen && <Grain />}
       <div className={`shell${collapsed ? " side-collapsed" : ""}${sideAnim ? " side-anim" : ""}${tour.status === "active" ? " tour-active" : ""}`}>
         <header className="topbar" data-tauri-drag-region>
-          <div className="brand" data-tauri-drag-region>
-            <Logo size={22} />
-            <span className="brand-word">Synapse</span>
+          <div className="topbar-left" data-tauri-drag-region>
+            <button type="button" className="brand" onClick={() => go("home")} title="Synapse — Accueil (⌘0)">
+              <Logo size={20} />
+              <span className="brand-word">Synapse</span>
+            </button>
+            <button
+              type="button"
+              className="side-toggle"
+              onClick={toggleSide}
+              aria-pressed={collapsed}
+              aria-label={collapsed ? "Déplier la barre latérale" : "Réduire la barre latérale"}
+              title={`${collapsed ? "Déplier" : "Réduire"} la barre latérale (⌘B)`}
+            >
+              <Icon name="sidebar" size={16} />
+            </button>
           </div>
-          <button
-            className="btn btn-ghost side-toggle"
-            onClick={toggleSide}
-            aria-pressed={collapsed}
-            aria-label={collapsed ? "Déplier la barre latérale" : "Réduire la barre latérale"}
-            title={`${collapsed ? "Déplier" : "Réduire"} la barre latérale (⌘B)`}
-          >
-            <Icon name="sidebar" size={17} />
-          </button>
           <div className="top-dock" role="toolbar" aria-label="Outils">
             <div className="top-stats" aria-live="polite">
               <span className={running ? "live" : ""} title="Jobs en attente et estimation">
                 <i className="live-dot" aria-hidden="true" />
-                {status ? `${status.pending_jobs} en attente ≈ ${fmtTokens(status.pending_tokens)} tok` : "…"}
+                {status ? `${status.pending_jobs} en attente · ${fmtTokens(status.pending_tokens)} tok` : "…"}
               </span>
             </div>
             <span className="dock-sep" aria-hidden="true" />
             <Bell />
-            <button className="btn btn-ghost search-btn" data-tour="palette" onClick={() => setPalette(true)} title="Palette de commandes (⌘K)">
-              <Icon name="search" size={15} />
+            <button type="button" className="btn btn-ghost search-btn" data-tour="palette" onClick={() => setPalette(true)} title="Palette de commandes (⌘K)">
+              <Icon name="search" size={14} />
               Commandes <span className="kbd">⌘K</span>
             </button>
-            <button className={`btn ${globalPaused ? "btn-warn" : ""}`} onClick={() => b?.setPause({ scope: "global" }, !globalPaused)} title="Pause dans la fenêtre (⌘/Ctrl+Shift+P)">
-              <Icon name={globalPaused ? "play" : "pause"} size={15} />
+            <button
+              type="button"
+              className={`btn pause-btn ${globalPaused ? "btn-warn" : ""}`}
+              onClick={() => b?.setPause({ scope: "global" }, !globalPaused)}
+              title="Pause dans la fenêtre (⌘/Ctrl+Shift+P)"
+            >
+              <Icon name={globalPaused ? "play" : "pause"} size={14} />
               {globalPaused ? "Reprendre" : "Pause"}
             </button>
           </div>

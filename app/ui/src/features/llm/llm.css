@@ -2,7 +2,22 @@
 
 /* rangée de compteurs */
 .llm-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-3); }
-.llm-stats .stat { padding: var(--space-3) var(--space-4); border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-raised); }
+.llm-stats .stat { padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-raised); box-shadow: var(--facet); }
+
+.llm-section-title { font: 600 14px/1.2 var(--font-ui); letter-spacing: -0.01em; color: var(--fg); }
+
+.llm-detect-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+.llm-detect-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+}
+.llm-detect-info { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.llm-detect-info .hint { font-size: 11.5px; }
 
 /* cartes fournisseurs */
 .llm-card header.llm-head { flex-wrap: nowrap; min-width: 0; }
@@ -14,9 +29,10 @@
 .llm-card .llm-model { font-family: var(--font-mono); font-size: 12px; color: var(--fg-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .llm-spark { display: flex; align-items: flex-end; justify-content: space-between; gap: var(--space-2); }
 .llm-spark .dots { height: 32px; }
-.llm-spark .l { font: 600 10px var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; color: var(--fg-faint); text-align: right; }
-.llm-key { display: flex; gap: var(--space-2); flex: 1 1 200px; min-width: 0; }
-.llm-key input { flex: 1; min-width: 0; }
+.llm-spark .l { font: 600 10px var(--font-mono); letter-spacing: 0.1em; text-transform: uppercase; color: var(--fg-faint); text-align: right; }
+.llm-key { display: flex; align-items: center; gap: 6px; width: 100%; min-width: 0; }
+.llm-key input { flex: 1; min-width: 0; height: var(--ctrl-sm); font-size: 12.5px; }
+.llm-foot { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding-top: var(--space-2); border-top: 1px solid var(--border); }
 
 /* assistant d'ajout */
 .wiz-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); list-style: none; margin: 0 0 var(--space-4); padding: 0; }

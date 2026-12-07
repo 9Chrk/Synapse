@@ -29,6 +29,7 @@
   background: var(--bg-hi);
   border-color: var(--border-strong);
   box-shadow: var(--shadow-pop);
+  padding: 18px 20px;
   opacity: 0;
   will-change: transform, opacity;
   transition: opacity 220ms var(--ease-out);

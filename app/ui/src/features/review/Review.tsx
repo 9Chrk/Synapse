@@ -362,8 +362,12 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
             </li>
           ))}
         </ul>
-        <p className="hint" style={{ marginTop: 10 }}>
-          Clavier : <kbd className="kbd">J</kbd>/<kbd className="kbd">K</kbd> naviguer · <kbd className="kbd">A</kbd> accepter · <kbd className="kbd">E</kbd> éditer · <kbd className="kbd">I</kbd> inbox · <kbd className="kbd">R</kbd> rejeter
+        <p className="review-keys">
+          <span><kbd className="kbd">J</kbd>/<kbd className="kbd">K</kbd> naviguer</span>
+          <span><kbd className="kbd">A</kbd> accepter</span>
+          <span><kbd className="kbd">E</kbd> éditer</span>
+          <span><kbd className="kbd">I</kbd> inbox</span>
+          <span><kbd className="kbd">R</kbd> rejeter</span>
         </p>
       </Panel>
       <Panel
@@ -371,7 +375,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
         help="plan"
         actions={
           current && (
-            <div className="chips" role="tablist" aria-label="Mode d'affichage du plan">
+            <div className="segmented" role="tablist" aria-label="Mode d'affichage du plan">
               {(
                 [
                   ["preview", "Aperçu"],
@@ -384,7 +388,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                   role="tab"
                   aria-selected={tab === id}
                   disabled={!plan}
-                  className={`chip ${tab === id ? "on" : ""}`}
+                  className={tab === id ? "on" : ""}
                   onClick={() => setTab(id)}
                 >
                   {label}
@@ -395,23 +399,8 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
         }
       >
         {current && (
-          <div
-            className="row"
-            role="toolbar"
-            aria-label="Décision sur le plan"
-            style={{
-              justifyContent: "space-between",
-              alignItems: "center",
-              flexWrap: "wrap",
-              gap: 12,
-              padding: "10px 14px",
-              marginBottom: 14,
-              border: "1px solid var(--border)",
-              borderRadius: "var(--r)",
-              background: "var(--bg-1)",
-            }}
-          >
-            <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+          <div className="review-bar" role="toolbar" aria-label="Décision sur le plan">
+            <div className="row">
               <button
                 className="btn btn-primary"
                 disabled={!preview}
@@ -489,7 +478,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
               </div>
 
               {tab === "preview" && (
-                <div style={{ padding: "12px 14px", border: "1px solid var(--border)", borderRadius: "var(--r)", background: "var(--bg-1)" }}>
+                <div className="op-preview">
                   <MarkdownView content={previewContent} />
                 </div>
               )}
@@ -497,11 +486,11 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
               {tab === "diff" && <ReviewDiffBlock path={p.path} before={p.before ?? ""} after={previewContent} />}
 
               {tab === "edit" && op && (
-                <div className="op-editor" style={{ display: "flex", flexDirection: "column", gap: 8, padding: 12, border: "1px solid var(--border)", borderRadius: "var(--r)", background: "var(--bg-1)" }}>
+                <div className="op-editor">
                   {op.op === "create_note" && (
                     <>
-                      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                        <label style={{ flex: "2 1 200px", display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+                      <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+                        <label style={{ flex: "2 1 200px" }}>
                           <span className="muted">Titre</span>
                           <input
                             value={ed.title ?? fmValue(op.frontmatter, "title")}
@@ -509,7 +498,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                           />
                         </label>
                         {allowedFolders.length > 0 && (
-                          <label style={{ flex: "1 1 160px", display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+                          <label style={{ flex: "1 1 160px" }}>
                             <span className="muted">Dossier cible</span>
                             <select
                               value={ed.folder ?? (op.path.includes("/") ? op.path.split("/").slice(0, -1).join("/") : "")}
@@ -524,7 +513,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                           </label>
                         )}
                       </div>
-                      <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+                      <label>
                         <span className="muted">Tags (séparés par des virgules)</span>
                         <input
                           value={ed.tags ?? fmValue(op.frontmatter, "tags").replace(/^\[|\]$/g, "")}
@@ -532,11 +521,10 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                           placeholder="ex: cours, algo, synthèse"
                         />
                       </label>
-                      <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+                      <label>
                         <span className="muted">Contenu Markdown</span>
                         <textarea
                           rows={12}
-                          style={{ fontFamily: "var(--mono)", fontSize: 12.5, lineHeight: 1.5 }}
                           value={ed.body ?? op.body}
                           onChange={(e) => setEdit(i, { body: e.target.value })}
                         />
@@ -544,18 +532,17 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                     </>
                   )}
                   {op.op === "append_section" && (
-                    <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+                    <label>
                       <span className="muted">Contenu de la section « {op.heading} »</span>
                       <textarea
                         rows={8}
-                        style={{ fontFamily: "var(--mono)", fontSize: 12.5, lineHeight: 1.5 }}
                         value={ed.body ?? op.body}
                         onChange={(e) => setEdit(i, { body: e.target.value })}
                       />
                     </label>
                   )}
                   {op.op === "append_bullet" && (
-                    <label style={{ display: "flex", flexDirection: "column", gap: 4, fontSize: 12 }}>
+                    <label>
                       <span className="muted">Puce à ajouter sous « {op.section} »</span>
                       <input
                         value={ed.body ?? op.bullet}

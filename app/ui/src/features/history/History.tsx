@@ -161,55 +161,59 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
         help="annulation"
         actions={
           <>
-            <input
-              type="search"
-              placeholder="Filtrer par fichier…"
-              aria-label="Filtrer l'historique par nom de fichier"
-              value={searchQ}
-              onChange={(e) => setSearchQ(e.target.value)}
-              style={{ height: 28, fontSize: 12, width: 165 }}
-            />
-            <div className="chips" role="tablist" aria-label="Filtrer l'historique par état">
-              {(
-                [
-                  ["all", "Tous"],
-                  ["applied", "Appliqués"],
-                  ["failed", "Échecs"],
-                  ["skipped", "Ignorés"],
-                  ["cancelled", "Annulés"],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  role="tab"
-                  aria-selected={stateFilter === id}
-                  className={`chip ${stateFilter === id ? "on" : ""}`}
-                  onClick={() => setStateFilter(id)}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            {vaults.length > 1 && (
-              <select
-                aria-label="Filtrer par coffre"
-                value={vaultFilter}
-                onChange={(e) => setVaultFilter(e.target.value)}
-                style={{ height: 28, fontSize: 12 }}
-              >
-                <option value="">Tous les coffres</option>
-                {vaults.map((v) => (
-                  <option key={v} value={v}>
-                    {v}
-                  </option>
+            <div className="toolbar-left">
+              <input
+                type="search"
+                className="input-sm"
+                placeholder="Filtrer par fichier…"
+                aria-label="Filtrer l'historique par nom de fichier"
+                value={searchQ}
+                onChange={(e) => setSearchQ(e.target.value)}
+                style={{ width: 170 }}
+              />
+              <div className="chips" role="tablist" aria-label="Filtrer l'historique par état">
+                {(
+                  [
+                    ["all", "Tous"],
+                    ["applied", "Appliqués"],
+                    ["failed", "Échecs"],
+                    ["skipped", "Ignorés"],
+                    ["cancelled", "Annulés"],
+                  ] as const
+                ).map(([id, label]) => (
+                  <button
+                    key={id}
+                    role="tab"
+                    aria-selected={stateFilter === id}
+                    className={`chip ${stateFilter === id ? "on" : ""}`}
+                    onClick={() => setStateFilter(id)}
+                  >
+                    {label}
+                  </button>
                 ))}
-              </select>
-            )}
-            <UndoWindow onDone={load} />
-            <button className="btn btn-sm btn-ghost" onClick={load}>
-              <Icon name="refresh" size={14} />
-              Rafraîchir
-            </button>
+              </div>
+              {vaults.length > 1 && (
+                <select
+                  aria-label="Filtrer par coffre"
+                  value={vaultFilter}
+                  onChange={(e) => setVaultFilter(e.target.value)}
+                >
+                  <option value="">Tous les coffres</option>
+                  {vaults.map((v) => (
+                    <option key={v} value={v}>
+                      {v}
+                    </option>
+                  ))}
+                </select>
+              )}
+            </div>
+            <div className="toolbar-right">
+              <UndoWindow onDone={load} />
+              <button className="btn btn-sm btn-ghost" onClick={load}>
+                <Icon name="refresh" size={14} />
+                Rafraîchir
+              </button>
+            </div>
           </>
         }
       >
@@ -268,12 +272,12 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
                             const fileVault = f.vault || e.vault_id || "";
                             const showVaultBadge = multiVault || (!!f.vault && f.vault !== e.vault_id);
                             return (
-                              <li key={`${f.vault}::${f.path}`} className="row">
-                                <button className="btn btn-ghost" onClick={() => setSel({ job: e.job_id, path: f.path, vault: fileVault })}>
+                              <li key={`${f.vault}::${f.path}`} className="hist-file-row">
+                                <button className="hist-file-btn" onClick={() => setSel({ job: e.job_id, path: f.path, vault: fileVault })}>
                                   <span className="tag">{KIND_LABEL[f.kind]}</span>
-                                  {showVaultBadge && <span className="tag">{f.vault_name ?? f.vault}</span>}{" "}
-                                  {f.path}
-                                  {f.reverted && <span className="tag"> annulé</span>}
+                                  {showVaultBadge && <span className="tag">{f.vault_name ?? f.vault}</span>}
+                                  <span>{f.path}</span>
+                                  {f.reverted && <span className="tag">annulé</span>}
                                 </button>
                                 {canOpen(f) && fileVault && f.path.endsWith(".md") && (
                                   <button
@@ -283,7 +287,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
                                     Aperçu
                                   </button>
                                 )}
-                                <button className="btn" disabled={!canOpen(f)} onClick={() => openInObsidian(e.job_id, f.path, fileVault)}>
+                                <button className="btn btn-sm" disabled={!canOpen(f)} onClick={() => openInObsidian(e.job_id, f.path, fileVault)}>
                                   Ouvrir dans Obsidian
                                 </button>
                               </li>

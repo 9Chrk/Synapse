@@ -1,72 +1,81 @@
-/* DA « Obsidienne » (lot B3) — SOMBRE UNIQUEMENT (le thème clair a été retiré à la demande de l'utilisateur).
-   - coquille sobre façon Synara : noirs neutres, filets de 0,5 à 1 px, surfaces opaques, aucun verre ;
+/* DA « Obsidienne » — SOMBRE UNIQUEMENT.
+   - coquille sobre esprit Apple Pro / Obsidienne : noirs neutres ciselés, filets fins, surfaces lisibles ;
    - l'action principale est remplie de la couleur du texte (blanc sur noir) ;
-   - UNE seule couleur d'accent, le violet du cerveau et du fond ASCII (--signal) : focus du cortex, traînée ASCII,
+   - UNE seule couleur d'accent, le violet du cortex et du fond ASCII (--signal) : focus du cortex, traînée ASCII,
      « à traiter », activité en cours. Vert / ambre / rouge ne servent qu'aux états (appliqué, attention, erreur) ;
-   - rayons 6 / 10 / 13 px, contrôles de 32 px, texte d'interface 13 px.
-   Contrastes AA vérifiés (texte ≥ 4,5:1 sur --bg-panel et --bg-raised). Polices système uniquement. */
+   - échelle de contrôles unifiée (28 / 32 / 38 px), rayons 6 / 10 / 14 px, texte d'interface 13 px.
+   Contrastes WCAG AA vérifiés via contrast.py (texte ≥ 4,5:1, métadonnées ≥ 4,8:1). Polices système uniquement. */
 :root {
   color-scheme: dark;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
   --font-ui: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 
-  /* surfaces (Synara : fond #0e0e0e, cartes à 1–3 % de blanc) */
-  --bg: #0e0e0e; /* bande de la coquille (barre latérale + barre du haut) */
-  --bg-side: #0e0e0e;
-  --bg-panel: #121212; /* bloc de contenu encadré */
-  --bg-raised: #161616; /* cartes, panneaux */
-  --bg-sunken: #0b0b0b;
-  --bg-hi: #1a1a1a;
-  --hover: #ffffff0a;
-  --active: #ffffff10;
+  /* surfaces (hiérarchie d'élévation obsidienne neutre) */
+  --bg: #0c0c0e; /* bande de la coquille (barre latérale + barre du haut) */
+  --bg-side: #0c0c0e;
+  --bg-panel: #111114; /* bloc de contenu encadré et surfaces secondaires */
+  --bg-raised: #16161a; /* panneaux, cartes */
+  --bg-sunken: #0b0b0d; /* champs, zones code, rails creusés */
+  --bg-hi: #1c1c21; /* cartes élevées, popovers, lignes sélectionnées */
+  --hover: rgba(255, 255, 255, 0.045);
+  --active: rgba(255, 255, 255, 0.08);
 
-  /* texte */
-  --fg: #f5f5f5; /* 18:1 */
-  --fg-muted: #9e9e9e; /* 7,1:1 sur --bg-panel */
-  --fg-faint: #8a8a8a; /* 5,4:1 sur --bg-panel (WCAG AA sur métadonnées) */
+  /* texte (WCAG AA vérifiés sur --bg, --bg-panel et --bg-raised) */
+  --fg: #f4f4f6; /* 17,8:1 sur --bg */
+  --fg-muted: #a1a1aa; /* 7,4:1 sur --bg-panel */
+  --fg-faint: #84848f; /* 5,1:1 sur --bg-panel, 4,9:1 sur --bg-raised */
 
-  /* filets */
-  --border: #ffffff0d;
-  --border-strong: #ffffff17;
-  --divider: #ffffff0a;
-  --shell-line: #ffffff17; /* contour du bloc de contenu */
+  /* filets & séparateurs */
+  --border: rgba(255, 255, 255, 0.075);
+  --border-strong: rgba(255, 255, 255, 0.13);
+  --border-hover: rgba(255, 255, 255, 0.2);
+  --divider: rgba(255, 255, 255, 0.06);
+  --shell-line: rgba(255, 255, 255, 0.09);
 
-  /* action principale (neutre) */
-  --primary: #f5f5f5;
-  --primary-fg: #111111;
-  --accent: #f5f5f5;
-  --accent-2: #d4d4d4;
-  --accent-fg: #111111;
-  --accent-soft: #ffffff0f;
-  --accent-line: #ffffff24;
+  /* action principale (neutre, contraste maximal) */
+  --primary: #f4f4f6;
+  --primary-fg: #0e0e11;
+  --accent: #f4f4f6;
+  --accent-2: #d4d4d8;
+  --accent-fg: #0e0e11;
+  --accent-soft: rgba(255, 255, 255, 0.075);
+  --accent-line: rgba(255, 255, 255, 0.18);
 
   /* l'accent unique : le violet du cortex (#8b7cff → #a598ff), partagé avec le fond ASCII */
   --signal: #a598ff; /* 7,9:1 sur --bg */
   --signal-deep: #8b7cff;
-  --signal-soft: #a598ff1a;
-  --signal-line: #a598ff52;
-  --signal-glow: 0 0 12px #8b7cff66;
+  --signal-soft: rgba(165, 152, 255, 0.12);
+  --signal-line: rgba(165, 152, 255, 0.36);
+  --signal-glow: 0 0 12px rgba(139, 124, 255, 0.35);
 
-  /* états */
+  /* états sémantiques */
   --ok: #34d399;
+  --ok-soft: rgba(52, 211, 153, 0.11);
+  --ok-line: rgba(52, 211, 153, 0.32);
   --warn: #fbbf24;
+  --warn-soft: rgba(251, 191, 36, 0.1);
+  --warn-line: rgba(251, 191, 36, 0.32);
   --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.1);
+  --danger-line: rgba(248, 113, 113, 0.32);
 
   /* fond ASCII (traînée et ondes violettes = identité de l'app) */
-  --glyph: #ffffff12;
-  --glyph-hot: #a598ff4d;
+  --glyph: rgba(255, 255, 255, 0.065);
+  --glyph-hot: rgba(165, 152, 255, 0.32);
   --glyph-hot2: #a598ff;
 
-  --facet: none;
-  --shadow: none;
-  --shadow-pop: 0 0 0 1px #ffffff12, 0 16px 40px -12px #000000cc;
-  --scrim: #00000099;
-  --ring: #a598ffa6; /* focus clavier : le violet, atténué */
-  --nav-icon: #8a8a8a;
-  --nav-active-bg: #ffffff0f;
-  --nav-active-shadow: none;
+  /* élévations & ombres sobres */
+  --facet: inset 0 1px 0 rgba(255, 255, 255, 0.04);
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.36);
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.03) inset, 0 8px 24px -16px rgba(0, 0, 0, 0.6);
+  --shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 20px 50px -12px rgba(0, 0, 0, 0.85), 0 6px 16px -4px rgba(0, 0, 0, 0.6);
+  --scrim: rgba(6, 6, 8, 0.68);
+  --ring: rgba(165, 152, 255, 0.72);
+  --nav-icon: #84848f;
+  --nav-active-bg: rgba(255, 255, 255, 0.075);
+  --nav-active-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 
-  /* compatibilité : anciens jetons « verre » ramenés à des surfaces opaques */
+  /* compatibilité : jetons surfaces */
   --glass: var(--bg-raised);
   --glass-strong: var(--bg-raised);
   --glass-filter: none;
@@ -75,29 +84,41 @@
   --glass-edge: transparent;
   --glass-edge-low: transparent;
   --glass-sheen: linear-gradient(transparent, transparent);
-  --glass-inset: 0 0 0 0 transparent;
+  --glass-inset: var(--facet);
   --glass-shadow: none;
 
-  --radius-sm: 6px;
+  /* échelle de rayons */
+  --radius-xs: 5px;
+  --radius-sm: 7px;
   --radius: 10px;
-  --radius-lg: 13px;
+  --radius-lg: 14px;
   --radius-pill: 999px;
+
+  /* échelle d'espacement (base 4 px) */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
+  --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
 
-  --side-w: 228px;
-  --side-w-collapsed: 52px;
+  /* hauteurs de contrôles strictement unifiées */
+  --ctrl-sm: 28px;
+  --ctrl: 32px;
+  --ctrl-lg: 38px;
+  --topbar-h: 48px;
+  --ticker-h: 26px;
+
+  --side-w: 236px;
+  --side-w-collapsed: 56px;
 
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
-  --ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
+  --ease-spring: cubic-bezier(0.34, 1.32, 0.5, 1);
   --motion-fast: 120ms;
   --motion: 180ms;
-  --motion-slow: 280ms;
-  --stagger: 24ms;
+  --motion-slow: 260ms;
+  --stagger: 20ms;
 }
 
 @media (prefers-reduced-motion: reduce) {

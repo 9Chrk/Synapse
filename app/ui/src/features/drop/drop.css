@@ -19,7 +19,7 @@
 
 .dp-dest { display: flex; align-items: center; gap: var(--space-2); font-size: 13px; min-width: 0; }
 .dp-dest label { color: var(--fg-muted); }
-.dp-dest select { min-width: 0; max-width: 260px; height: 30px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--bg-hi); font-size: 13px; }
+.dp-dest select { min-width: 0; max-width: 260px; height: var(--ctrl-sm); padding: 0 9px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--bg-hi); font-size: 12.5px; }
 .dp-dest select:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
 
 .dp-link { border: 0; background: none; padding: 2px 0; color: var(--fg-muted); text-decoration: underline; text-decoration-color: var(--border-strong); text-underline-offset: 3px; cursor: pointer; font: 12.5px var(--font-ui); white-space: nowrap; transition: color var(--motion-fast); }
@@ -55,9 +55,24 @@
 
 /* ---------- Derniers dépôts ---------- */
 .dp-feed { list-style: none; margin: 0; padding: 0; overflow: hidden; }
-.dp-item { padding: 10px 0; border-bottom: 1px solid var(--border); min-width: 0; }
-.dp-item:first-child { padding-top: 2px; }
-.dp-item:last-child { border-bottom: 0; padding-bottom: 0; }
+.dp-item { border-bottom: 1px solid var(--border); min-width: 0; }
+.dp-item:last-child { border-bottom: 0; }
+.dp-item-btn {
+  display: block;
+  width: 100%;
+  padding: 10px 8px;
+  margin: 0 -8px;
+  width: calc(100% + 16px);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--motion-fast);
+}
+.dp-item-btn:hover { background: var(--hover); }
 .dp-item-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
 .dp-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
 .dp-item-meta { display: flex; gap: 6px; margin-top: 2px; font-size: 12px; color: var(--fg-muted); }

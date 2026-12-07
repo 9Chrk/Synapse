@@ -147,25 +147,29 @@ function Drawer({ go }: { go?: (s: ScreenId) => void }) {
           <span className="nc-count">{counterLabel(open, unseen)}</span>
           <button className="nc-x" onClick={closeCenter} aria-label="Fermer" title="Fermer (Échap)">×</button>
         </header>
-        <div className="nc-tabs" role="tablist" aria-label="Filtrer par niveau" onKeyDown={onTabKey}>
-          {FILTERS.map((f) => (
-            <button
-              key={f.id} id={`nc-tab-${f.id}`} role="tab" aria-selected={filter === f.id}
-              tabIndex={filter === f.id ? 0 : -1} className={`nc-tab${filter === f.id ? " on" : ""}`}
-              onClick={() => setFilter(f.id)}
-            >
-              {f.label} <span className="nc-n">{tabCount(f.id)}</span>
-            </button>
-          ))}
-        </div>
-        <div className="nc-bulk">
-          <button className="nc-link" onClick={() => void markAllSeen()} disabled={unseen === 0}>Tout marquer comme lu</button>
-          <span aria-hidden="true">·</span>
-          <button className="nc-link" onClick={() => void dismiss(allIds)} disabled={allIds.length === 0}>Tout effacer</button>
+        <div className="nc-bar">
+          <div className="nc-tabs" role="tablist" aria-label="Filtrer par niveau" onKeyDown={onTabKey}>
+            {FILTERS.map((f) => (
+              <button
+                key={f.id} id={`nc-tab-${f.id}`} role="tab" aria-selected={filter === f.id}
+                tabIndex={filter === f.id ? 0 : -1} className={`nc-tab${filter === f.id ? " on" : ""}`}
+                onClick={() => setFilter(f.id)}
+              >
+                {f.label} <span className="nc-n">{tabCount(f.id)}</span>
+              </button>
+            ))}
+          </div>
+          <div className="nc-bulk">
+            <button className="nc-link" onClick={() => void markAllSeen()} disabled={unseen === 0}>Tout lu</button>
+            <button className="nc-link" onClick={() => void dismiss(allIds)} disabled={allIds.length === 0}>Tout effacer</button>
+          </div>
         </div>
         <div className="nc-list">
           {visible.length === 0 && (
-            <p className="nc-empty"><span aria-hidden="true">• • •</span> Rien à signaler. Les échecs effacés restent dans l'Historique.</p>
+            <div className="nc-empty">
+              <b>Rien à signaler</b>
+              <span>Les échecs effacés restent consultables dans l'Historique.</span>
+            </div>
           )}
           {visible.map((g) => (
             <GroupView
@@ -183,7 +187,7 @@ function Drawer({ go }: { go?: (s: ScreenId) => void }) {
           {truncated && <p className="nc-note">{truncated}</p>}
         </div>
         {failures > 0 && (
-          <footer className="nc-foot"><span aria-hidden="true">• • •</span> {failures} {failures > 1 ? "échecs conservés" : "échec conservé"} dans l'Historique après effacement</footer>
+          <footer className="nc-foot">{failures} {failures > 1 ? "échecs conservés" : "échec conservé"} dans l'Historique après effacement</footer>
         )}
       </div>
     </>
@@ -226,7 +230,7 @@ function GroupView({ g, seenAt, isOpen, tab, limit, details, copied, onToggle, o
       {subtitle && <p className="nc-sub">{subtitle}</p>}
       {isOpen && g.cause && <p className="nc-cause">{g.cause}</p>}
       <div className="nc-acts">
-        {canRetry && <button className="nc-btn" onClick={() => onRetry(jobIds)}>{jobIds.length > 1 ? `Relancer les ${jobIds.length}` : "Relancer"}</button>}
+        {canRetry && <button className="nc-btn nc-btn-primary" onClick={() => onRetry(jobIds)}>{jobIds.length > 1 ? `Relancer les ${jobIds.length}` : "Relancer"}</button>}
         {g.actions.map((a) => LINKS[a] && <button key={a} className="nc-btn" onClick={() => onGo(LINKS[a]!.screen)}>{LINKS[a]!.label}</button>)}
         <button className="nc-btn nc-btn-subtle" onClick={() => onDismiss(ids)}>{n > 1 || g.key.startsWith("session:") ? "Effacer le groupe" : "Effacer"}</button>
       </div>
@@ -280,9 +284,11 @@ function Row({ it, isNew, open, copied, onDetail, onCopy, onRetry, onDismiss, on
           </button>
           {open && (
             <div className="nc-detail">
-              <button className="nc-btn nc-copy" onClick={() => onCopy(it.id, tech)}>{copied ? "Copié" : "Copier"}</button>
               <pre>{tech}</pre>
-              <button className="nc-link" onClick={() => onGo("history")}>Voir dans l'Historique</button>
+              <div className="nc-detail-bar">
+                <button className="nc-link" onClick={() => onGo("history")}>Voir dans l'Historique</button>
+                <button className="nc-btn" onClick={() => onCopy(it.id, tech)}>{copied ? "Copié" : "Copier"}</button>
+              </div>
             </div>
           )}
         </>

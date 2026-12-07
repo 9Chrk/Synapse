@@ -3,18 +3,18 @@
    à filet fin (comme le reste de l'interface), violet réservé au point focal (il répond au fond ASCII).
    Tout est borné à .cx (aucun style global). */
 .cx {
-  --cx-text: #f5f5f5;
-  --cx-text-2: rgba(245, 245, 245, 0.54);
-  --cx-text-3: rgba(245, 245, 245, 0.34);
+  --cx-text: #f4f4f6;
+  --cx-text-2: #a1a1aa;
+  --cx-text-3: #84848f;
   --cx-accent: #8b7cff;
   --cx-accent-hi: #a598ff;
   --cx-accent-border: rgba(139, 124, 255, 0.45);
   --cx-accent-strong: rgba(139, 124, 255, 0.74);
   --cx-accent-soft: rgba(139, 124, 255, 0.14);
-  --cx-hair: rgba(255, 255, 255, 0.075);
-  --cx-glass-border: rgba(255, 255, 255, 0.08);
-  --cx-surface: #121212;
-  --cx-surface-hi: #161616;
+  --cx-hair: rgba(255, 255, 255, 0.08);
+  --cx-glass-border: rgba(255, 255, 255, 0.1);
+  --cx-surface: #111114;
+  --cx-surface-hi: #16161a;
   position: relative;
   overflow: hidden;
   height: 100%;
