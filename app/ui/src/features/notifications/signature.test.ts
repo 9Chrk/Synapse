@@ -3,7 +3,7 @@ import type { Job } from "../../ipc/generated/Job";
 import { classify, normalize, shortPath } from "./signature";
 
 const LEPTO =
-  "tesseract : Error in pixReadStream: Pdf reading is not supported\nLeptonica Error in pixRead: pix not read: /Users/Jawad/Documents/ULB - BA2/F114 Q2/Cours12.pdf\nError during processing.";
+  "tesseract : Error in pixReadStream: Pdf reading is not supported\nLeptonica Error in pixRead: pix not read: /Users/dev/Documents/Cours/F114 Q2/Cours12.pdf\nError during processing.";
 
 describe("classify : une règle par message réel", () => {
   const cases: Array<[string, string]> = [
@@ -20,8 +20,8 @@ describe("classify : une règle par message réel", () => {
     ["connection refused (os error 61)", "provider_down"],
     ["sortie LLM invalide : JSON attendu", "llm_output"],
     ["contexte trop long : 300000 tokens", "too_long"],
-    ["coffre introuvable : /Users/Jawad/Obsidian/travail", "vault_missing"],
-    ["fichier introuvable : /Users/Jawad/Downloads/scan-3.jpg", "file_missing"],
+    ["coffre introuvable : /Users/dev/Obsidian/travail", "vault_missing"],
+    ["fichier introuvable : /Users/dev/Downloads/scan-3.jpg", "file_missing"],
     ["No such file or directory (os error 2)", "file_missing"],
     ["permission refusée : /Users/x", "permission"],
     ["note modifiée depuis la planification", "conflict"],
@@ -71,7 +71,7 @@ describe("classify : une règle par message réel", () => {
 
 describe("normalize", () => {
   it("retire chemins (avec espaces), fichiers, nombres, URLs, guillemets, hex", () => {
-    expect(normalize("Échec lecture /Users/Jawad/ULB - BA2/Cours12.pdf")).toBe("échec lecture #");
+    expect(normalize("Échec lecture /Users/dev/Cours/Cours12.pdf")).toBe("échec lecture #");
     expect(normalize("lecture de Cours3 (6).pdf impossible")).toBe("lecture de # impossible");
     expect(normalize("os error 61 après 120 s")).toBe("os error # après # s");
     expect(normalize("GET " + "https" + "://api.example.invalid/v1/x échoué")).toBe("get # échoué");

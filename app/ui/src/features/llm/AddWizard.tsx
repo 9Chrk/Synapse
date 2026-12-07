@@ -30,10 +30,18 @@ export function AddWizard({ profile, onClose }: { profile: ProfileJson; onClose:
   const taken = profile.providers.map((p) => p.id);
 
   useEffect(() => {
+    if (!b || typeof b.detectLlms !== "function") return;
+    let alive = true;
+    b.detectLlms()
+      .then((d) => {
+        if (alive) setDet(d);
+      })
+      .catch(() => {});
     return () => {
+      alive = false;
       detectGen.current += 1;
     };
-  }, []);
+  }, [b]);
 
   const patchUser: PatchUser = (p) => {
     for (const k of Object.keys(p)) dirtyFields.current.add(k);
@@ -92,10 +100,9 @@ export function AddWizard({ profile, onClose }: { profile: ProfileJson; onClose:
     detectGen.current += 1;
     dirtyFields.current = new Set();
     setDetecting(false);
-    setCfg(draftFor(kind, null, taken));
-    setDet(null);
+    setCfg(draftFor(kind, det, taken));
     setStep(2);
-    if (kind !== "api") void detect(kind);
+    if (kind !== "api" && !det) void detect(kind);
   };
 
   const goBack = () => {
@@ -365,7 +372,7 @@ function ApiStep({ cfg, replaceUser, taken }: { cfg: ProviderCfg; replaceUser: R
         <span className="wiz-label">Fournisseur</span>
         <div className="segmented" role="group" aria-label="Fournisseur API">
           {API_FLAVORS.map((f) => (
-            <button key={f.id} type="button" aria-pressed={cfg.flavor === f.id} onClick={() => replaceUser((c) => withFlavor(c, f.id, taken), ["flavor", "id"])}>
+            <button key={f.id} type="button" aria-pressed={cfg.flavor === f.id} onClick={() => replaceUser((c) => withFlavor(c, f.id, taken), ["flavor", "id", "model_fast", "model_smart"])}>
               {f.label}
             </button>
           ))}

@@ -353,6 +353,12 @@ export interface Backend {
   previewPreset(id: string): Promise<PresetDiff>;
   /** Ajoute un preset au profil : idempotent, n'écrase rien. */
   applyPreset(id: string): Promise<PresetDiff>;
+  /** Sélecteur natif OS de fichiers (multi-sélection). */
+  pickFiles?(): Promise<string[]>;
+  /** Sélecteur natif OS d'un dossier. */
+  pickFolder?(): Promise<string | null>;
+  /** Sélecteur natif OS d'un dossier retournant ses fichiers réguliers. */
+  pickFolderFiles?(): Promise<string[]>;
   onEvent(cb: (e: Event) => void): Promise<() => void>;
 }
 
@@ -426,6 +432,9 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     listPresets: () => invoke("list_presets"),
     previewPreset: (id) => invoke("preview_preset", { id }),
     applyPreset: (id) => invoke("apply_preset", { id }),
+    pickFiles: () => invoke("pick_files"),
+    pickFolder: () => invoke("pick_folder"),
+    pickFolderFiles: () => invoke("pick_folder_files"),
     onEvent: listen,
   };
 }

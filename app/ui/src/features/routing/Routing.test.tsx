@@ -248,7 +248,7 @@ describe("Routing review.model preservation, preset refresh & error fallback (SY
 
       expect(host.querySelector(".loading-block")).toBeNull();
       expect(host.textContent).toContain("+ Règle");
-      expect(host.querySelector("table")).not.toBeNull();
+      expect(host.querySelector(".rules-list")).not.toBeNull();
     } finally {
       act(() => root.unmount());
       host.remove();

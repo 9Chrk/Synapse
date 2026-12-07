@@ -210,24 +210,34 @@ export function Queue({ go }: ScreenProps) {
                         </button>
                       )}
                       {["queued", "running", "paused", "waiting_budget"].includes(j.state) && (
-                        <button className="btn btn-sm" onClick={() => act(b!.cancel(j.id), "Annulé")}>
+                        <button
+                          className="btn btn-sm"
+                          onClick={() => act(b!.cancel(j.id), "Traitement annulé")}
+                          title="Interrompt ce traitement sans supprimer aucun fichier du coffre"
+                        >
                           Annuler
                         </button>
                       )}
                       {j.state === "failed" && !isPurged(j) &&
                         (confirmId === j.id ? (
-                          <span className="row" role="alertdialog" aria-label="Confirmer la purge">
-                            <span className="muted">Purger ce job ? Ses écritures dans le coffre seront annulées et son archive brute supprimée.</span>
+                          <span className="row" role="alertdialog" aria-label="Confirmer la suppression définitive" style={{ gap: 8, flexWrap: "wrap" }}>
+                            <span className="muted">
+                              Supprimer définitivement ? Retire ce job, annule ses écritures éventuelles dans le coffre et efface sa copie d'archive (irréversible).
+                            </span>
                             <button className="btn btn-sm btn-danger" onClick={() => doPurge(j.id)}>
-                              Confirmer
+                              Confirmer la purge
                             </button>
                             <button className="btn btn-sm" onClick={() => setConfirmId(null)}>
-                              Annuler
+                              Garder
                             </button>
                           </span>
                         ) : (
-                          <button className="btn btn-sm btn-danger" onClick={() => setConfirmId(j.id)}>
-                            Purger
+                          <button
+                            className="btn btn-sm btn-danger"
+                            onClick={() => setConfirmId(j.id)}
+                            title="Retire ce job en échec et efface sa copie d'archive brute (irréversible)"
+                          >
+                            Purger l'archive
                           </button>
                         ))}
                     </td>

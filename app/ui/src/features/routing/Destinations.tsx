@@ -5,6 +5,13 @@ import type { ProfileJson, RoutingRule, VaultCfg } from "../../ipc/api";
 const PAGE_SIZE = 25;
 const EMPTY_FOLDERS: string[] = [];
 
+const ACTION_BADGE: Record<RoutingRule["action"], string> = {
+  route: "Ranger",
+  inbox: "Inbox",
+  skip: "Ignorer",
+  archive_only: "Archiver",
+};
+
 function vaultFolders(v: VaultCfg | undefined): string[] {
   if (!v) return [];
   const list = Object.keys(v.folders ?? {});
@@ -15,11 +22,48 @@ function vaultFolders(v: VaultCfg | undefined): string[] {
   return list;
 }
 
-interface RuleRowProps {
+/** Traduit un motif (souvent une regex) en résumé lisible pour éviter d'afficher du regex brut partout. */
+export function humanizePattern(pattern: string, on: RoutingRule["on"]): string {
+  const raw = pattern.trim();
+  const target = on === "content" ? "Contenu" : "Nom";
+  if (!raw) return `${target} : (à définir)`;
+  const cleaned = raw
+    .replace(/^\(\?[a-z]+\)/i, "")
+    .replace(/^\\b|\b$/g, "")
+    .replace(/^\(|\)$/g, "")
+    .replace(/\\b/g, "")
+    .replace(/\\\./g, ".")
+    .replace(/\\-/g, "-")
+    .replace(/\\_/g, "_");
+  const simpleParts = cleaned
+    .split("|")
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const looksSimple = simpleParts.length > 0 && simpleParts.every((p) => !/[\\^$*+?()[\]{}]/.test(p));
+  if (looksSimple) {
+    const shown = simpleParts.slice(0, 3).join(", ");
+    const suffix = simpleParts.length > 3 ? ` (+${simpleParts.length - 3})` : "";
+    return `${target} contient « ${shown}${suffix} »`;
+  }
+  return `${target} correspond au motif avancé`;
+}
+
+function destinationSummary(rule: RoutingRule): string {
+  if (rule.action === "skip") return "Ignorer le fichier";
+  if (rule.action === "archive_only") return "Archiver uniquement";
+  const v = rule.vault || "coffre auto";
+  if (rule.action === "inbox") return `${v} · Inbox`;
+  return rule.folder ? `${v} / ${rule.folder}` : `${v} · (dossier à choisir)`;
+}
+
+interface RuleItemProps {
   index: number;
+  total: number;
   rule: RoutingRule;
+  expanded: boolean;
   vaultIds: string[];
   folders: string[];
+  onToggle: (index: number) => void;
   onUpdate: (index: number, patch: Partial<RoutingRule>) => void;
   onVaultChange: (index: number, vault: string | undefined) => void;
   onActionChange: (index: number, action: RoutingRule["action"]) => void;
@@ -27,91 +71,127 @@ interface RuleRowProps {
   onRemove: (index: number) => void;
 }
 
-const RuleRow = memo(function RuleRow({
+const RuleItem = memo(function RuleItem({
   index,
+  total,
   rule,
+  expanded,
   vaultIds,
   folders,
+  onToggle,
   onUpdate,
   onVaultChange,
   onActionChange,
   onMove,
   onRemove,
-}: RuleRowProps) {
+}: RuleItemProps) {
   const regexErr = useMemo(() => {
     if (!rule.pattern) return null;
     try {
       new RegExp(rule.pattern);
       return null;
     } catch (err) {
-      return err instanceof Error ? err.message : "Regex invalide";
+      return err instanceof Error ? err.message : "Motif invalide";
     }
   }, [rule.pattern]);
 
   return (
-    <tr>
-      <td>
-        <input
-          value={rule.pattern}
-          onChange={(e) => onUpdate(index, { pattern: e.target.value })}
-          aria-label="Regex"
-          aria-invalid={!!regexErr}
-          title={regexErr ?? rule.pattern}
-        />
-        {regexErr && (
-          <div className="job-err" role="alert">
-            {regexErr}
-          </div>
-        )}
-      </td>
-      <td>
-        <select value={rule.on} onChange={(e) => onUpdate(index, { on: e.target.value as RoutingRule["on"] })} aria-label="Cible">
-          <option value="name">nom</option>
-          <option value="content">contenu</option>
-        </select>
-      </td>
-      <td>
-        <select value={rule.action} onChange={(e) => onActionChange(index, e.target.value as RoutingRule["action"])} aria-label="Action">
-          <option value="route">ranger</option>
-          <option value="inbox">inbox</option>
-          <option value="skip">ignorer</option>
-          <option value="archive_only">archiver seulement</option>
-        </select>
-      </td>
-      <td>
-        <select value={rule.vault ?? ""} onChange={(e) => onVaultChange(index, e.target.value || undefined)} aria-label="Coffre">
-          <option value="">(auto)</option>
-          {vaultIds.map((id) => (
-            <option key={id}>{id}</option>
-          ))}
-        </select>
-      </td>
-      <td>
-        <select value={rule.folder ?? ""} onChange={(e) => onUpdate(index, { folder: e.target.value || undefined })} disabled={rule.action !== "route"} aria-label="Dossier">
-          <option value="">{rule.action === "route" ? "(choisir un dossier)" : "(non applicable)"}</option>
-          {folders.map((f) => (
-            <option key={f} value={f}>
-              {f}
-            </option>
-          ))}
-        </select>
-      </td>
-      <td className="row">
-        <button className="btn btn-sm" onClick={() => onMove(index, -1)} aria-label="Monter">
-          ↑
+    <li className={`rule-card${expanded ? " open" : ""}${regexErr ? " invalid" : ""}`}>
+      <div className="rule-summary">
+        <button
+          type="button"
+          className="rule-toggle"
+          aria-expanded={expanded}
+          onClick={() => onToggle(index)}
+        >
+          <span className="rule-chev" aria-hidden="true">
+            {expanded ? "▾" : "▸"}
+          </span>
+          <span className="rule-when">{humanizePattern(rule.pattern, rule.on)}</span>
+          <span className="rule-arrow" aria-hidden="true">
+            →
+          </span>
+          <span className={`tag${rule.action === "skip" ? " tag-warn" : ""}`}>{ACTION_BADGE[rule.action]}</span>
+          <span className="rule-dest">{destinationSummary(rule)}</span>
+          {regexErr && <span className="tag tag-danger">motif invalide</span>}
         </button>
-        <button className="btn btn-sm" onClick={() => onMove(index, 1)} aria-label="Descendre">
-          ↓
-        </button>
-        <button className="btn btn-sm btn-danger" aria-label="Supprimer la règle" onClick={() => onRemove(index)}>
-          ✕
-        </button>
-      </td>
-    </tr>
+        <div className="row rule-quick-acts">
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onToggle(index)}>
+            {expanded ? "Fermer" : "Modifier"}
+          </button>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onMove(index, -1)} disabled={index === 0} aria-label="Monter">
+            ↑
+          </button>
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onMove(index, 1)} disabled={index >= total - 1} aria-label="Descendre">
+            ↓
+          </button>
+          <button type="button" className="btn btn-sm btn-danger" aria-label="Supprimer la règle" onClick={() => onRemove(index)}>
+            ✕
+          </button>
+        </div>
+      </div>
+
+      {expanded && (
+        <div className="rule-editor">
+          <label className="rule-field rule-field-wide">
+            <span>Mot-clé ou motif (regex avancée acceptée)</span>
+            <input
+              value={rule.pattern}
+              onChange={(e) => onUpdate(index, { pattern: e.target.value })}
+              aria-label="Regex"
+              aria-invalid={!!regexErr}
+              placeholder="ex. facture|reçu ou cours-algo"
+              spellCheck={false}
+            />
+            {regexErr && (
+              <div className="job-err" role="alert">
+                {regexErr}
+              </div>
+            )}
+          </label>
+          <label className="rule-field">
+            <span>Chercher dans</span>
+            <select value={rule.on} onChange={(e) => onUpdate(index, { on: e.target.value as RoutingRule["on"] })} aria-label="Cible">
+              <option value="name">nom du fichier</option>
+              <option value="content">contenu du fichier</option>
+            </select>
+          </label>
+          <label className="rule-field">
+            <span>Action</span>
+            <select value={rule.action} onChange={(e) => onActionChange(index, e.target.value as RoutingRule["action"])} aria-label="Action">
+              <option value="route">ranger dans un dossier</option>
+              <option value="inbox">envoyer en inbox</option>
+              <option value="skip">ignorer</option>
+              <option value="archive_only">archiver seulement</option>
+            </select>
+          </label>
+          <label className="rule-field">
+            <span>Coffre</span>
+            <select value={rule.vault ?? ""} onChange={(e) => onVaultChange(index, e.target.value || undefined)} aria-label="Coffre">
+              <option value="">(auto)</option>
+              {vaultIds.map((id) => (
+                <option key={id}>{id}</option>
+              ))}
+            </select>
+          </label>
+          <label className="rule-field">
+            <span>Dossier</span>
+            <select value={rule.folder ?? ""} onChange={(e) => onUpdate(index, { folder: e.target.value || undefined })} disabled={rule.action !== "route"} aria-label="Dossier">
+              <option value="">{rule.action === "route" ? "(choisir un dossier)" : "(non applicable)"}</option>
+              {folders.map((f) => (
+                <option key={f} value={f}>
+                  {f}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      )}
+    </li>
   );
 });
 
-/** Règles de destination déterministes (la première qui correspond gagne). Édition locale ; l'écran parent enregistre. */
+/** Règles de destination déterministes (la première qui correspond gagne). Présentation lisible ; édition à la demande. */
 export function Destinations({ p, setP, go }: { p: ProfileJson; setP: (p: ProfileJson) => void; go: (page: string) => void }) {
   const rules = p.routing.rules;
   const pRef = useRef(p);
@@ -119,10 +199,10 @@ export function Destinations({ p, setP, go }: { p: ProfileJson; setP: (p: Profil
   const setPRef = useRef(setP);
   setPRef.current = setP;
 
-  // Quand il y a beaucoup de règles, on peint d'abord l'écran puis on monte le premier lot à l'image suivante.
   const [hydrated, setHydrated] = useState(() => rules.length <= PAGE_SIZE);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const [filter, setFilter] = useState("");
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
 
   useEffect(() => {
     if (hydrated) return;
@@ -138,6 +218,10 @@ export function Destinations({ p, setP, go }: { p: ProfileJson; setP: (p: Profil
   }, [p.vaults]);
   const foldersRef = useRef(foldersByVault);
   foldersRef.current = foldersByVault;
+
+  const toggle = useCallback((i: number) => {
+    setOpenIndex((cur) => (cur === i ? null : i));
+  }, []);
 
   const upd = useCallback((i: number, patch: Partial<RoutingRule>) => {
     const cur = pRef.current;
@@ -165,23 +249,27 @@ export function Destinations({ p, setP, go }: { p: ProfileJson; setP: (p: Profil
   const move = useCallback((i: number, d: number) => {
     const cur = pRef.current;
     const r = [...cur.routing.rules];
+    const target = Math.max(0, Math.min(r.length - 1, i + d));
     const [x] = r.splice(i, 1);
-    r.splice(Math.max(0, Math.min(r.length, i + d)), 0, x);
+    r.splice(target, 0, x);
+    setOpenIndex((curOpen) => (curOpen === i ? target : curOpen));
     setPRef.current({ ...cur, routing: { rules: r } });
   }, []);
 
   const remove = useCallback((i: number) => {
     const cur = pRef.current;
+    setOpenIndex((curOpen) => (curOpen === i ? null : curOpen !== null && curOpen > i ? curOpen - 1 : curOpen));
     setPRef.current({ ...cur, routing: { rules: cur.routing.rules.filter((_, k) => k !== i) } });
   }, []);
 
   const addRule = () => {
     const firstVault = p.vaults[0];
     const firstFolder = firstVault ? foldersByVault.get(firstVault.id)?.[0] : undefined;
-    const nextLen = rules.length + 1;
+    const nextIdx = rules.length;
     setFilter("");
     setHydrated(true);
-    setVisibleCount((n) => Math.max(n, nextLen));
+    setVisibleCount((n) => Math.max(n, nextIdx + 1));
+    setOpenIndex(nextIdx);
     setP({
       ...p,
       routing: {
@@ -209,9 +297,11 @@ export function Destinations({ p, setP, go }: { p: ProfileJson; setP: (p: Profil
   return (
     <>
       <div className="row tab-actions rules-toolbar">
-        <span className="hint">Testées dans l'ordre sur le nom ou le contenu du fichier. Sans règle, le modèle choisit le dossier.</span>
+        <span className="hint">
+          Range automatiquement un fichier dans le bon coffre avant d'appeler l'IA. Clique sur une règle pour la modifier.
+        </span>
         <span className="spacer" />
-        {rules.length > 10 && (
+        {rules.length > 6 && (
           <input
             type="search"
             className="rules-filter"
@@ -230,52 +320,45 @@ export function Destinations({ p, setP, go }: { p: ProfileJson; setP: (p: Profil
       </div>
       {!hydrated ? (
         <LoadingBlock label={`Préparation des ${rules.length} règles…`} rows={3} />
+      ) : rules.length === 0 ? (
+        <Empty kind="destinations" go={go} />
+      ) : indexed.length === 0 ? (
+        <p className="hint rules-empty">Aucune règle ne correspond à « {filter} ».</p>
       ) : (
         <>
-          <table className="table rules-table">
-            <thead>
-              <tr>
-                <th>Regex</th>
-                <th>Sur</th>
-                <th>Action</th>
-                <th>Coffre</th>
-                <th>Dossier</th>
-                <th />
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map(({ rule, index }) => (
-                <RuleRow
-                  key={index}
-                  index={index}
-                  rule={rule}
-                  vaultIds={vaultIds}
-                  folders={(rule.vault ? foldersByVault.get(rule.vault) : undefined) ?? EMPTY_FOLDERS}
-                  onUpdate={upd}
-                  onVaultChange={onVaultChange}
-                  onActionChange={onActionChange}
-                  onMove={move}
-                  onRemove={remove}
-                />
-              ))}
-            </tbody>
-          </table>
-          {rules.length === 0 && <Empty kind="destinations" go={go} />}
-          {rules.length > 0 && indexed.length === 0 && (
-            <p className="hint rules-empty">Aucune règle ne correspond à « {filter} ».</p>
-          )}
+          <ul className="rules-list" aria-label="Règles de destination">
+            {shown.map(({ rule, index }) => (
+              <RuleItem
+                key={index}
+                index={index}
+                total={rules.length}
+                rule={rule}
+                expanded={openIndex === index}
+                vaultIds={vaultIds}
+                folders={(rule.vault ? foldersByVault.get(rule.vault) : undefined) ?? EMPTY_FOLDERS}
+                onToggle={toggle}
+                onUpdate={upd}
+                onVaultChange={onVaultChange}
+                onActionChange={onActionChange}
+                onMove={move}
+                onRemove={remove}
+              />
+            ))}
+          </ul>
           {remaining > 0 && (
             <div className="row rules-more">
               <span className="hint">
-                {shown.length} sur {indexed.length} règles affichées
+                {shown.length} règles affichées sur {indexed.length}
               </span>
               <span className="spacer" />
-              <button type="button" className="btn btn-sm" onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}>
+              <button className="btn btn-sm" onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}>
                 Afficher {Math.min(PAGE_SIZE, remaining)} de plus
               </button>
-              <button type="button" className="btn btn-sm btn-ghost" onClick={() => setVisibleCount(indexed.length)}>
-                Tout afficher ({indexed.length})
-              </button>
+              {remaining > PAGE_SIZE && (
+                <button className="btn btn-sm btn-ghost" onClick={() => setVisibleCount(indexed.length)}>
+                  Tout afficher ({indexed.length})
+                </button>
+              )}
             </div>
           )}
         </>

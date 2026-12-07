@@ -163,7 +163,7 @@ describe("NotificationsProvider", () => {
     expect(latest.notices).toHaveLength(1);
   });
 
-  it("renotifie un job qui ré-échoue après relance", async () => {
+  it("enregistre un job qui ré-échoue dans le tiroir Notifications sans pop-up toast", async () => {
     const j = makeJob("j-retry", "failed", "PDF illisible");
     const { emit, retried } = await mount({ initial: [j] });
 
@@ -178,8 +178,8 @@ describe("NotificationsProvider", () => {
     await emit({ type: "job_updated", job: { ...j, state: "failed", last_error: "PDF illisible" } });
 
     expect(latest.notices).toHaveLength(1);
-    expect(latest.toasts).toHaveLength(1);
-    expect(latest.toasts[0].title).toBe("PDF illisible");
+    expect(latest.notices[0].title).toBe("PDF illisible");
+    expect(latest.toasts).toHaveLength(0);
   });
 
   it("restaure uniquement les jobs dont la relance a échoué", async () => {

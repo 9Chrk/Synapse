@@ -14,6 +14,7 @@ use sy_engine::{Engine, PurgeReport, Status};
 use sy_onboarding::{Answer, Questionnaire};
 use sy_types::*;
 use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_dialog::DialogExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
@@ -268,6 +269,75 @@ async fn submit_paths(s: State<'_, ManagedState>, paths: Vec<String>, vault: Opt
     let eng = ready_engine(&s)?.engine;
     let paths: Vec<PathBuf> = paths.into_iter().map(PathBuf::from).collect();
     tauri::async_runtime::spawn_blocking(move || eng.submit_drop_paths(&paths, vault.as_deref(), 1_000)).await.map_err(e)
+}
+
+/// Collecte en lecture seule les fichiers réguliers non cachés d'un dossier (profondeur et volume bornés).
+fn collect_folder_files(dir: &Path, depth: usize, out: &mut Vec<String>) {
+    const MAX_DEPTH: usize = 5;
+    const MAX_FILES: usize = 500;
+    if depth > MAX_DEPTH || out.len() >= MAX_FILES {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else { return };
+    for entry in entries.flatten() {
+        if out.len() >= MAX_FILES {
+            break;
+        }
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with('.') {
+            continue;
+        }
+        let Ok(ft) = entry.file_type() else { continue };
+        if ft.is_symlink() {
+            continue;
+        }
+        let p = entry.path();
+        if ft.is_file() {
+            out.push(p.to_string_lossy().into_owned());
+        } else if ft.is_dir() {
+            collect_folder_files(&p, depth + 1, out);
+        }
+    }
+}
+
+/// Ouvre le sélecteur de fichiers natif de l'OS (multi-sélection).
+#[tauri::command]
+async fn pick_files(app: AppHandle) -> R<Vec<String>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog().file().set_title("Choisir des fichiers à déposer").pick_files(move |files| {
+        let paths = files
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|fp| fp.into_path().ok())
+            .map(|p| p.to_string_lossy().into_owned())
+            .collect::<Vec<_>>();
+        let _ = tx.send(paths);
+    });
+    tauri::async_runtime::spawn_blocking(move || rx.recv().unwrap_or_default()).await.map_err(e)
+}
+
+/// Ouvre le sélecteur de dossier natif de l'OS.
+#[tauri::command]
+async fn pick_folder(app: AppHandle) -> R<Option<String>> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog().file().set_title("Choisir un dossier").pick_folder(move |folder| {
+        let path = folder.and_then(|fp| fp.into_path().ok()).map(|p| p.to_string_lossy().into_owned());
+        let _ = tx.send(path);
+    });
+    tauri::async_runtime::spawn_blocking(move || rx.recv().unwrap_or(None)).await.map_err(e)
+}
+
+/// Ouvre le sélecteur de dossier natif et renvoie les fichiers réguliers qu'il contient.
+#[tauri::command]
+async fn pick_folder_files(app: AppHandle) -> R<Vec<String>> {
+    let Some(folder) = pick_folder(app).await? else { return Ok(Vec::new()) };
+    tauri::async_runtime::spawn_blocking(move || {
+        let mut out = Vec::new();
+        collect_folder_files(Path::new(&folder), 0, &mut out);
+        out
+    })
+    .await
+    .map_err(e)
 }
 
 #[tauri::command]
@@ -812,6 +882,7 @@ fn attach_runtime(app: &AppHandle, engine: Arc<Engine>) -> R<AppState> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(
@@ -895,6 +966,9 @@ pub fn run() {
             list_jobs,
             list_jobs_by_states,
             submit_paths,
+            pick_files,
+            pick_folder,
+            pick_folder_files,
             submit_text,
             preview,
             plan_of,

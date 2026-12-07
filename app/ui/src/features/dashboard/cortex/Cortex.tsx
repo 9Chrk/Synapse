@@ -103,7 +103,7 @@ export function Cortex({
     engine.current?.setActive(active);
   }, [active]);
   const [mode, setMode] = useState<CortexMode>("cortex");
-  const [crosshair, setCrosshair] = useState(true);
+  const crosshair = true;
   const [rotate, setRotate] = useState(() => !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
   const [failed, setFailed] = useState(false);
   const settings = useRef({ mode, crosshair, rotate });
@@ -467,45 +467,6 @@ export function Cortex({
             </button>
           ))}
         </div>
-        <span className="cx-divider" />
-        <button type="button" className="cx-btn" title="Propager une onde depuis la note focale" onClick={() => engine.current?.impulse()}>
-          <svg viewBox="0 0 18 18" fill="none" stroke="currentColor" strokeWidth="1.45" strokeLinecap="round" aria-hidden="true">
-            <circle cx="9" cy="9" r="2.1" fill="currentColor" stroke="none" />
-            <circle cx="9" cy="9" r="5.2" strokeOpacity="0.7" />
-            <circle cx="9" cy="9" r="7.8" strokeOpacity="0.32" />
-          </svg>
-          Impulsion
-        </button>
-        <button
-          type="button"
-          className={`cx-btn icon ${crosshair ? "on" : ""}`}
-          aria-pressed={crosshair}
-          title="Afficher / masquer le réticule"
-          onClick={() => {
-            engine.current?.setCrosshair(!crosshair);
-            setCrosshair(!crosshair);
-          }}
-        >
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
-            <circle cx="10" cy="10" r="4.2" />
-            <path d="M10 2.5V5.2M10 14.8V17.5M2.5 10H5.2M14.8 10H17.5" />
-          </svg>
-        </button>
-        <button
-          type="button"
-          className={`cx-btn icon ${rotate ? "on" : ""}`}
-          aria-pressed={rotate}
-          title="Rotation automatique (Espace)"
-          onClick={() => {
-            engine.current?.setAutoRotate(!rotate);
-            setRotate(!rotate);
-          }}
-        >
-          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" aria-hidden="true">
-            <path d="M15.5 7.5A6 6 0 1 0 16 12" />
-            <path d="M16 3.5V7.5H12" />
-          </svg>
-        </button>
       </div>
     </div>
   );

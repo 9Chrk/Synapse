@@ -82,6 +82,11 @@ describe("Destinations rules editing (SY-102)", () => {
         root.render(<Harness />);
       });
 
+      const editBtn = host.querySelector<HTMLButtonElement>(".rule-toggle")!;
+      await act(async () => {
+        editBtn.click();
+      });
+
       const folderSelect = host.querySelector('select[aria-label="Dossier"]') as HTMLSelectElement;
       const options = Array.from(folderSelect.options).map((o) => o.textContent);
       expect(options[0]).toBe("(choisir un dossier)");
@@ -130,6 +135,11 @@ describe("Destinations rules editing (SY-102)", () => {
     try {
       await act(async () => {
         root.render(<Harness />);
+      });
+
+      const editBtn = host.querySelector<HTMLButtonElement>(".rule-toggle")!;
+      await act(async () => {
+        editBtn.click();
       });
 
       const vaultSelect = host.querySelector('select[aria-label="Coffre"]') as HTMLSelectElement;
@@ -246,8 +256,8 @@ describe("Destinations rules editing (SY-102)", () => {
         await new Promise((r) => setTimeout(r, 30));
       });
 
-      expect(host.querySelectorAll("tbody tr")).toHaveLength(25);
-      expect(host.textContent).toContain("25 sur 60 règles affichées");
+      expect(host.querySelectorAll(".rule-card")).toHaveLength(25);
+      expect(host.textContent).toContain("25 règles affichées sur 60");
 
       // Filtrer retrouve la règle #42 et édite bien son vrai index dans le tableau complet.
       const filterInput = host.querySelector<HTMLInputElement>('input[aria-label="Filtrer les règles"]')!;
@@ -257,7 +267,10 @@ describe("Destinations rules editing (SY-102)", () => {
         filterInput.dispatchEvent(new Event("input", { bubbles: true }));
       });
 
-      expect(host.querySelectorAll("tbody tr")).toHaveLength(1);
+      expect(host.querySelectorAll(".rule-card")).toHaveLength(1);
+      await act(async () => {
+        host.querySelector<HTMLButtonElement>(".rule-toggle")!.click();
+      });
       const patternInput = host.querySelector<HTMLInputElement>('input[aria-label="Regex"]')!;
       expect(patternInput.value).toBe("algebre-lineaire");
 

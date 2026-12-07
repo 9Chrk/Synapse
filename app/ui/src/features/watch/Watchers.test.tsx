@@ -86,7 +86,7 @@ describe("Watchers IDs, glob drafts & error handling (SY-103)", () => {
       expect(legends).toHaveLength(2);
       expect(new Set(legends).size).toBe(2);
       expect(legends).toContain("w2");
-      expect(legends).toContain("w1");
+      expect(legends).toContain("source");
     } finally {
       act(() => root.unmount());
       host.remove();
@@ -207,6 +207,58 @@ describe("Watchers IDs, glob drafts & error handling (SY-103)", () => {
       const alert = host.querySelector('[role="alert"]');
       expect(alert?.textContent).toContain("corrupt profile");
       expect(toast).toHaveBeenCalledWith(expect.stringContaining("corrupt profile"), "error");
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
+
+  it("permet de renommer une source existante (ex. inbox → mes-cours) sans perdre le focus ni casser la sauvegarde", async () => {
+    const saveProfileJson = vi.fn(async () => {});
+    const prof = {
+      ...makeProfile(),
+      watchers: [
+        { id: "inbox", path: "~/Inbox", vault: "perso", pipeline: "default", include: ["*"], exclude: [], paused: false },
+      ],
+    };
+    state.store = {
+      toast: vi.fn(),
+      refresh: vi.fn(),
+      status: { paused: [] },
+      b: {
+        profileJson: async () => prof,
+        saveProfileJson,
+        setPause: vi.fn(async () => {}),
+      },
+    };
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+
+    try {
+      await act(async () => {
+        root.render(<Watchers go={vi.fn()} ascii={false} setAscii={vi.fn()} />);
+      });
+
+      const nameInput = host.querySelector<HTMLInputElement>('input[aria-label="Nom de la source"]')!;
+      expect(nameInput.value).toBe("inbox");
+
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+        setter.call(nameInput, "mes-cours");
+        nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+
+      expect(host.querySelector("fieldset legend")?.textContent?.trim()).toBe("mes-cours");
+      const saveBtn = Array.from(host.querySelectorAll("button")).find((b) => /^enregistrer$/i.test(b.textContent?.trim() ?? ""))!;
+      await act(async () => {
+        saveBtn.click();
+      });
+
+      expect(saveProfileJson).toHaveBeenCalledTimes(1);
+      const saved = (saveProfileJson.mock.calls[0] as unknown as [ProfileJson])[0];
+      expect(saved.watchers[0].id).toBe("mes-cours");
     } finally {
       act(() => root.unmount());
       host.remove();

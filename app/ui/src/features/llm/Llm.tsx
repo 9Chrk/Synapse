@@ -1,19 +1,21 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { fmtCost, fmtTokens, type ProfileJson, type Usage } from "../../ipc/api";
+import { fmtCost, fmtTokens, type LlmDetection, type ProfileJson, type ProviderCfg, type Usage } from "../../ipc/api";
 import type { ProviderStatus } from "../../ipc/generated/ProviderStatus";
 import { useSy } from "../../store";
 import { Panel } from "../../components/ui";
 import { Help } from "../../components/Help";
-import { KIND_LABEL, sortByPriority, summarize, toHeights, tokenBuckets } from "./model";
+import { ADAPTERS, KIND_LABEL, agentCfg, cleanCfg, draftFor, sortByPriority, summarize, toHeights, tokenBuckets } from "./model";
 import { KeyInput } from "./KeyInput";
 import { AddWizard } from "./AddWizard";
 import "./llm.css";
 
-/** Écran « Modèles » : compteurs du jour, fournisseurs par ordre de priorité, assistant d'ajout en 3 étapes. */
+/** Écran « Modèles » : compteurs du jour, détection automatique en 1 clic, fournisseurs par ordre de priorité, assistant d'ajout. */
 export function Llm() {
-  const { b, status } = useSy();
+  const { b, status, toast, refresh } = useSy();
   const [usage, setUsage] = useState<Usage[]>([]);
   const [profile, setProfile] = useState<ProfileJson | null>(null);
+  const [det, setDet] = useState<LlmDetection | null>(null);
+  const [quickBusy, setQuickBusy] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [now, setNow] = useState(() => Date.now());
 
@@ -24,8 +26,62 @@ export function Llm() {
     setNow(Date.now());
   }, [b, status]);
 
+  useEffect(() => {
+    if (!b || typeof b.detectLlms !== "function") return;
+    let alive = true;
+    b.detectLlms()
+      .then((d) => {
+        if (alive) setDet(d);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [b]);
+
   const providers = sortByPriority(status?.providers ?? []);
   const sum = summarize(providers);
+
+  const taken = profile?.providers.map((p) => p.id) ?? [];
+  const hasOllama = Boolean(profile?.providers.some((p) => p.kind === "local" && p.flavor === "ollama"));
+  const configuredAdapters = new Set(profile?.providers.filter((p) => p.kind === "agent").map((p) => p.adapter ?? p.command ?? ""));
+  const quickSuggestions: { key: string; title: string; detail: string; kindLabel: string; build: () => ProviderCfg }[] = [];
+  if (profile && det) {
+    if (det.ollama.reachable && !hasOllama) {
+      quickSuggestions.push({
+        key: "ollama",
+        title: "Ollama (local)",
+        detail: det.ollama.models[0] ? `Modèle détecté : ${det.ollama.models[0]}` : det.ollama.base_url,
+        kindLabel: "Local",
+        build: () => draftFor("local", det, taken),
+      });
+    }
+    for (const a of det.agents) {
+      if (configuredAdapters.has(a.adapter) || configuredAdapters.has(a.path)) continue;
+      quickSuggestions.push({
+        key: `agent:${a.path}`,
+        title: ADAPTERS.find((x) => x.id === a.adapter)?.label ?? a.name,
+        detail: a.path,
+        kindLabel: "Agent CLI",
+        build: () => agentCfg(a.name, a.adapter, a.path, taken),
+      });
+    }
+  }
+
+  const quickAdd = async (key: string, cfg: ProviderCfg) => {
+    if (!b || !profile || quickBusy) return;
+    setQuickBusy(key);
+    try {
+      const clean = cleanCfg(cfg);
+      await b.saveProfileJson({ ...profile, providers: [...profile.providers, clean] });
+      toast(`Fournisseur ${clean.id} ajouté`, "ok");
+      await refresh();
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setQuickBusy(null);
+    }
+  };
 
   return (
     <div className="stack stagger">
@@ -59,6 +115,42 @@ export function Llm() {
       </div>
 
       {adding && profile && <AddWizard profile={profile} onClose={() => setAdding(false)} />}
+
+      {!adding && quickSuggestions.length > 0 && (
+        <Panel title="Détectés sur ta machine" actions={<span className="hint">prêt à l'emploi en 1 clic</span>}>
+          <div className="row" style={{ flexWrap: "wrap", gap: 10 }}>
+            {quickSuggestions.map((s) => (
+              <div
+                key={s.key}
+                className="row"
+                style={{
+                  gap: 10,
+                  padding: "8px 12px",
+                  border: "1px solid var(--border)",
+                  borderRadius: "var(--radius)",
+                  background: "var(--bg-hi)",
+                }}
+              >
+                <div>
+                  <div className="row" style={{ gap: 6 }}>
+                    <b>{s.title}</b>
+                    <span className="tag">{s.kindLabel}</span>
+                  </div>
+                  <span className="hint">{s.detail}</span>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-primary"
+                  disabled={quickBusy !== null}
+                  onClick={() => void quickAdd(s.key, s.build())}
+                >
+                  {quickBusy === s.key ? "Ajout…" : "+ Ajouter"}
+                </button>
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
 
       <Panel
         plain

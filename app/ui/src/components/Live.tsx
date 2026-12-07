@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useSy, type FeedItem } from "../store";
 import { Icon, type IconName } from "./Icon";
 import { useNotifications } from "../features/notifications/NotificationsProvider";
-import { MAX_TOASTS, toastDetail, toastTitle } from "../features/notifications/burst";
+import { MAX_TOASTS } from "../features/notifications/burst";
 
 const ICON: Record<FeedItem["level"], IconName> = { ok: "ok", error: "error", warn: "warn", info: "info" };
 const hhmm = (at: number) => new Date(at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
@@ -51,20 +51,21 @@ export function Ticker() {
   );
 }
 
-/** Notifications éphémères : message d'action annulable, toasts d'échec groupés, puis le journal hors échecs (3 au plus). */
+/** Notifications éphémères : uniquement retours courts d'actions réussies (les erreurs et blocages vivent dans le tiroir Notifications). */
 export function Toasts() {
   const { feed } = useSy();
-  const { toasts, flash, dismissToast, dismissFlash, openCenter, holdToasts } = useNotifications();
+  const { flash, dismissFlash, holdToasts } = useNotifications();
   const [, setTick] = useState(0);
   const now = Date.now();
-  const live = feed.filter((f) => f.level !== "info" && now - f.at < (f.action ? 7000 : 4500));
+  const live = feed.filter((f) => f.level === "ok" && now - f.at < (f.action ? 7000 : 4000));
   useEffect(() => {
     if (live.length === 0) return;
-    const nextExpiry = Math.min(...live.map((f) => f.at + (f.action ? 7000 : 4500) - Date.now()));
+    const nextExpiry = Math.min(...live.map((f) => f.at + (f.action ? 7000 : 4000) - Date.now()));
     const id = window.setTimeout(() => setTick((n) => n + 1), Math.max(50, nextExpiry + 20));
     return () => window.clearTimeout(id);
   }, [live.length, feed]);
-  const room = Math.max(0, MAX_TOASTS - toasts.length - (flash ? 1 : 0));
+  const showFlash = flash && flash.level !== "error";
+  const room = Math.max(0, MAX_TOASTS - (showFlash ? 1 : 0));
   return (
     <div
       className="toasts"
@@ -75,9 +76,9 @@ export function Toasts() {
       onFocus={() => holdToasts(true)}
       onBlur={() => holdToasts(false)}
     >
-      {flash && (
+      {showFlash && (
         <div className={`toast toast-${flash.level}`}>
-          <Icon name={flash.level === "error" ? "error" : "ok"} size={16} className="glyph" />
+          <Icon name="ok" size={16} className="glyph" />
           <span className="toast-body">{flash.text}</span>
           {flash.undo && (
             <button className="toast-act" onClick={flash.undo}>
@@ -89,21 +90,6 @@ export function Toasts() {
           </button>
         </div>
       )}
-      {toasts.map((t) => (
-        <div key={t.id} className="toast toast-fail">
-          <Icon name="error" size={16} className="glyph" />
-          <span className="toast-body">
-            <span>{toastTitle(t)}</span>
-            {toastDetail(t) && <span className="toast-detail">{toastDetail(t)}</span>}
-          </span>
-          <button className="toast-act" onClick={() => openCenter(t.key || undefined)}>
-            Voir
-          </button>
-          <button className="toast-close" aria-label="Fermer" onClick={() => dismissToast(t.id)}>
-            ×
-          </button>
-        </div>
-      ))}
       {live.slice(0, room).map((f) => (
         <div key={f.at + f.text} className={`toast toast-${f.level}`}>
           <Icon name={ICON[f.level]} size={16} className="glyph" />

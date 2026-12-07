@@ -133,4 +133,54 @@ describe("Llm (SY-37 & SY-48)", () => {
       host.remove();
     }
   });
+
+  it("propose l'ajout en 1 clic des modèles locaux et agents CLI détectés automatiquement", async () => {
+    const saveProfileJson = vi.fn(async () => {});
+    const toast = vi.fn();
+    const refresh = vi.fn(async () => {});
+
+    state.store = {
+      status: { providers: [] },
+      toast,
+      refresh,
+      b: {
+        recentUsage: async () => [],
+        profileJson: async () => ({ ...baseProfile, providers: [] }),
+        detectLlms: async () => ({
+          ollama: { reachable: true, base_url: "http://127.0.0.1:11434", models: ["qwen3:8b"], error: null },
+          agents: [{ name: "claude", adapter: "claude-code", path: "/usr/local/bin/claude" }],
+        }),
+        saveProfileJson,
+      },
+    };
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+
+    try {
+      await act(async () => {
+        root.render(<Llm />);
+      });
+
+      expect(host.textContent).toContain("Détectés sur ta machine");
+      expect(host.textContent).toContain("Ollama (local)");
+      expect(host.textContent).toContain("qwen3:8b");
+      expect(host.textContent).toContain("Claude Code");
+
+      const quickAddBtns = Array.from(host.querySelectorAll("button")).filter((b) => b.textContent?.trim() === "+ Ajouter");
+      expect(quickAddBtns).toHaveLength(2);
+
+      await act(async () => {
+        quickAddBtns[0].click();
+      });
+
+      expect(saveProfileJson).toHaveBeenCalledTimes(1);
+      const saved = (saveProfileJson.mock.calls[0] as unknown as [ProfileJson])[0];
+      expect(saved.providers[0]).toMatchObject({ kind: "local", flavor: "ollama", model_fast: "qwen3:8b" });
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
 });
