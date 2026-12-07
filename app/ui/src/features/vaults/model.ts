@@ -135,7 +135,7 @@ export const POLICY_HELP = {
   never_llm: "Classement par règles seulement, aucun modèle appelé.",
 } as const;
 
-/** Dernier segment d'un chemin (« ~/Obsidian/ULBVault » → « ULBVault »). */
+/** Dernier segment d'un chemin (« ~/Obsidian/MonCoffre » → « MonCoffre »). */
 export function basename(path: string): string {
   const parts = path.replace(/[\\/]+$/, "").split(/[\\/]/);
   return parts[parts.length - 1] || path;
