@@ -866,6 +866,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       return { vaults, nodes, edges, total_notes: w.notes.length, truncated: w.notes.length > cap, ambiguous_links: 0, unresolved_links: 0 };
     },
     questionnaire: async () => questions,
+    detectAgentBrain: async () => null,
     finishOnboarding: async (answers) => {
       if (!w.profile.vaults.length) {
         const raw = answers.vault_path;

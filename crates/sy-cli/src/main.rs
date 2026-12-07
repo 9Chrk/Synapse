@@ -33,6 +33,12 @@ enum Cmd {
         /// Réponses pré-remplies (JSON : {"id_question": "texte" | ["option", …]}).
         #[arg(long)]
         answers: Option<PathBuf>,
+        /// Pré-remplir coffres et [capture] depuis ~/.config/agent-brain/profile.conf.
+        #[arg(long)]
+        from_brain: bool,
+        /// Chemin explicite vers profile.conf d'agent-brain (implique --from-brain).
+        #[arg(long)]
+        brain_profile: Option<PathBuf>,
         /// Écraser un profil existant.
         #[arg(long)]
         force: bool,
@@ -315,9 +321,12 @@ fn ask(q: &sy_onboarding::Question) -> Result<Option<Answer>> {
     }
 }
 
-fn cmd_init(e: &Engine, answers: Option<PathBuf>, force: bool) -> Result<()> {
+fn cmd_init(e: &Engine, answers: Option<PathBuf>, from_brain: bool, brain_profile: Option<PathBuf>, force: bool) -> Result<()> {
     if e.paths.profile().exists() && !force {
         bail!("un profil existe déjà ({}) : --force pour le remplacer", e.paths.profile().display());
+    }
+    if from_brain {
+        return cmd_init_from_brain(e, answers.as_deref(), brain_profile.as_deref());
     }
     let presets = presets_dir();
     let q = Questionnaire::parse(&std::fs::read_to_string(presets.join("questionnaire.yaml"))?)?;
@@ -360,6 +369,149 @@ fn cmd_init(e: &Engine, answers: Option<PathBuf>, force: bool) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn cmd_init_from_brain(e: &Engine, answers: Option<&Path>, brain_profile: Option<&Path>) -> Result<()> {
+    let preview = sy_onboarding::inspect_agent_brain(brain_profile)?.with_context(|| {
+        let looked = sy_onboarding::resolve_brain_profile_path(brain_profile)
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "~/.config/agent-brain/profile.conf".into());
+        format!("aucun profil agent-brain détecté ({looked})")
+    })?;
+    if preview.vaults.is_empty() {
+        bail!("profil agent-brain trouvé ({}), mais MEMORY={} : aucun coffre à importer", preview.profile_path, preview.memory_mode);
+    }
+
+    let presets = presets_dir();
+    let mut p = if let Some(ans_path) = answers {
+        let q = Questionnaire::parse(&std::fs::read_to_string(presets.join("questionnaire.yaml"))?)?;
+        let a: Answers = serde_json::from_str(&std::fs::read_to_string(ans_path)?)?;
+        let mut built = q.build_profile(&a, &presets, None)?;
+        sy_onboarding::apply_brain_preview(&mut built, &preview)?;
+        built
+    } else {
+        let mut built = sy_onboarding::profile_from_brain(&preview)?;
+        configure_brain_default_llm(e, &mut built)?;
+        built
+    };
+
+    sy_onboarding::detect_folders(&mut p);
+    e.set_profile(p.clone())?;
+    for v in &p.vaults {
+        e.bootstrap_vault(&v.id)?;
+    }
+
+    println!("✓ profil Synapse créé depuis {} (MEMORY={})", preview.profile_path, preview.memory_mode);
+    for v in &p.vaults {
+        let role_note = if p.capture.vault.as_deref() == Some(&v.id) {
+            "capture agents"
+        } else if p.capture.prefs_vault.as_deref() == Some(&v.id) {
+            "préférences perso"
+        } else {
+            "coffre"
+        };
+        println!("  • {} ({role_note}) → {} [policy={:?}, git_backup={}]", v.id, v.path, v.policy, v.git_backup);
+    }
+    println!(
+        "  • [capture] enabled={}, vault={}, prefs_vault={}",
+        p.capture.enabled,
+        p.capture.vault.as_deref().unwrap_or("—"),
+        p.capture.prefs_vault.as_deref().unwrap_or("—")
+    );
+    for pc in p.providers.iter().filter(|x| x.kind == ProviderKind::Api) {
+        println!("→ enregistre la clé de {} : sy secrets set {}", pc.id, pc.id);
+    }
+    println!("✓ profil écrit : {}", e.paths.profile().display());
+    Ok(())
+}
+
+fn configure_brain_default_llm(e: &Engine, p: &mut Profile) -> Result<()> {
+    let det = e.detect_llms();
+    if atty_stdin() {
+        println!("Fournisseur LLM par défaut :");
+        if det.ollama.reachable {
+            println!("  1. Ollama local détecté ({}) [défaut]", det.ollama.models.first().map(String::as_str).unwrap_or("llama3.2:3b"));
+        } else {
+            println!("  1. Ollama local (http://127.0.0.1:11434)");
+        }
+        let first_agent = det.agents.first().map(|a| a.name.as_str()).unwrap_or("claude");
+        println!("  2. Agent CLI ({first_agent})");
+        println!("  3. API Anthropic (clé via `sy secrets set anthropic`)");
+        println!("  4. Sans IA pour l'instant (règles déterministes)");
+        let def = if det.ollama.reachable {
+            "1"
+        } else if !det.agents.is_empty() {
+            "2"
+        } else {
+            "4"
+        };
+        match prompt_line("  → choix :", Some(def))?.trim() {
+            "1" => add_ollama_provider(p, &det.ollama),
+            "2" => add_agent_provider(p, first_agent),
+            "3" => add_anthropic_provider(p),
+            _ => p.llm.policy = sy_config::LlmPolicy::Off,
+        }
+    } else if det.ollama.reachable {
+        add_ollama_provider(p, &det.ollama);
+    } else {
+        p.llm.policy = sy_config::LlmPolicy::Off;
+    }
+    Ok(())
+}
+
+fn add_ollama_provider(p: &mut Profile, ollama: &sy_types::OllamaProbe) {
+    let model = ollama.models.first().cloned().or_else(|| Some("llama3.2:3b".into()));
+    p.llm.policy = sy_config::LlmPolicy::LocalOnly;
+    p.providers.push(sy_config::ProviderCfg {
+        id: "ollama".into(),
+        kind: ProviderKind::Local,
+        flavor: Some("ollama".into()),
+        base_url: Some(ollama.base_url.clone()),
+        model_fast: model.clone(),
+        model_smart: model,
+        command: None,
+        adapter: None,
+        budget: None,
+        timeout_s: 120,
+        enabled: true,
+        priority: 100,
+    });
+}
+
+fn add_agent_provider(p: &mut Profile, name: &str) {
+    p.llm.policy = sy_config::LlmPolicy::LocalFirst;
+    p.providers.push(sy_config::ProviderCfg {
+        id: name.into(),
+        kind: ProviderKind::Agent,
+        flavor: None,
+        base_url: None,
+        model_fast: None,
+        model_smart: None,
+        command: Some(name.into()),
+        adapter: Some(if name == "claude" { "claude-code" } else { name }.into()),
+        budget: None,
+        timeout_s: 120,
+        enabled: true,
+        priority: 100,
+    });
+}
+
+fn add_anthropic_provider(p: &mut Profile) {
+    p.llm.policy = sy_config::LlmPolicy::CloudFirst;
+    p.providers.push(sy_config::ProviderCfg {
+        id: "anthropic".into(),
+        kind: ProviderKind::Api,
+        flavor: Some("anthropic".into()),
+        base_url: None,
+        model_fast: Some("claude-haiku-4-5".into()),
+        model_smart: Some("claude-sonnet-4-6".into()),
+        command: None,
+        adapter: None,
+        budget: None,
+        timeout_s: 120,
+        enabled: true,
+        priority: 100,
+    });
 }
 
 fn print_job(j: &Job) {
@@ -428,7 +580,9 @@ fn main() -> Result<()> {
     }
     let e = engine()?;
     match cli.cmd {
-        Cmd::Init { answers, force } => cmd_init(&e, answers, force)?,
+        Cmd::Init { answers, from_brain, brain_profile, force } => {
+            cmd_init(&e, answers, from_brain || brain_profile.is_some(), brain_profile, force)?
+        }
         Cmd::Status => {
             let s = e.status()?;
             out(json, &s, || {

@@ -10,4 +10,6 @@
 
 **Presets d'usage** : `list_usage_presets` / `preview_usage_preset` / `apply_usage_preset` (`presets.rs`) — ajout sans écrasement, idempotent ; le profil est écrit par l'appelant via `sy-config` (`set_profile`). Voir `presets/AGENTS.md`.
 
-**Tests** : `cargo test -p sy-onboarding` (valide le questionnaire et **tous** les presets livrés).
+**Pont `agent-brain`** : `detect_agent_brain` / `inspect_agent_brain` / `profile_from_brain` / `apply_brain_preview` (`brain_bridge.rs`) — parseur POSIX pur Rust (sans exécution shell) de `~/.config/agent-brain/profile.conf`, câble les coffres (`agent` en `Auto` + `git_backup`, `personal` en `Review`) et `[capture]`.
+
+**Tests** : `cargo test -p sy-onboarding` (valide le questionnaire, les presets livrés et le pont `agent-brain`).
