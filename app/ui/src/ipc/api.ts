@@ -240,7 +240,7 @@ export interface ProfileJson {
   llm: { policy: LlmPolicy; routing: Record<string, string>; local_fallback: boolean; monthly_budget?: number; routes?: LlmRouteJson[] };
   routing: { rules: RoutingRule[] };
   redact: { extra_patterns: string[]; entropy: boolean };
-  app: { ascii_background: boolean; updates: boolean; language: string; default_pipeline: string; preview_prompts: boolean; thermal_mode: ThermalMode };
+  app: { ascii_background: boolean; updates: boolean; language: string; default_pipeline: string; preview_prompts: boolean; thermal_mode: ThermalMode; launch_at_login?: boolean };
 }
 
 export interface QuestionOption {
@@ -359,6 +359,8 @@ export interface Backend {
   pickFolder?(): Promise<string | null>;
   /** Sélecteur natif OS d'un dossier retournant ses fichiers réguliers. */
   pickFolderFiles?(): Promise<string[]>;
+  /** Active ou désactive le lancement au démarrage de session (minimisé dans la barre de menus). */
+  setLaunchAtLogin?(enabled: boolean): Promise<boolean>;
   onEvent(cb: (e: Event) => void): Promise<() => void>;
 }
 
@@ -435,6 +437,7 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     pickFiles: () => invoke("pick_files"),
     pickFolder: () => invoke("pick_folder"),
     pickFolderFiles: () => invoke("pick_folder_files"),
+    setLaunchAtLogin: (enabled) => invoke("set_launch_at_login", { enabled }),
     onEvent: listen,
   };
 }

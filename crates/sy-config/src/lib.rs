@@ -586,6 +586,9 @@ pub struct AppCfg {
     /// Modèle d'embeddings local Ollama (opt-in : `None` par défaut, ex. `nomic-embed-text`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub embed_model: Option<String>,
+    /// Lancer Synapse automatiquement à l'ouverture de session (minimisé dans la barre de menus).
+    #[serde(default)]
+    pub launch_at_login: bool,
 }
 
 fn d_lang() -> String {
@@ -606,6 +609,7 @@ impl Default for AppCfg {
             whisper_model: None,
             allow_url_fetch: false,
             embed_model: None,
+            launch_at_login: false,
         }
     }
 }

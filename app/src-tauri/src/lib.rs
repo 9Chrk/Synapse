@@ -483,6 +483,29 @@ fn set_thermal_mode(s: State<'_, ManagedState>, mode: system::ThermalMode) -> R<
     ready_engine(&s)?.engine.set_thermal_mode(mode).map_err(e)
 }
 
+/// Indique si le lancement demande de rester minimisé dans la barre de menus (`--minimized`).
+pub fn starts_minimized<I, S>(args: I) -> bool
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    args.into_iter().any(|a| a.as_ref() == "--minimized")
+}
+
+#[tauri::command]
+fn set_launch_at_login(app: AppHandle, s: State<'_, ManagedState>, enabled: bool) -> R<bool> {
+    use tauri_plugin_autostart::ManagerExt;
+    let eng = ready_engine(&s)?.engine;
+    let al = app.autolaunch();
+    if enabled {
+        al.enable().map_err(e)?;
+    } else {
+        al.disable().map_err(e)?;
+    }
+    eng.set_launch_at_login(enabled).map_err(e)?;
+    Ok(enabled)
+}
+
 /// Explique le routage d'un texte (classification, route, action, coût estimé) : aucun appel LLM.
 #[tauri::command]
 fn explain_route(
@@ -885,6 +908,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, sc, ev| {
@@ -941,7 +965,14 @@ pub fn run() {
                     Err(recovery) => BootState::Recovery(RecoveryCtx { recovery, paths, presets, secrets }),
                 },
             };
+            let show_main = matches!(boot_state, BootState::Recovery(_)) || !starts_minimized(std::env::args());
             app.manage(ManagedState::new(boot_state));
+            if show_main {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+            }
             Ok(())
         })
         .on_window_event(|w, ev| {
@@ -1028,7 +1059,8 @@ pub fn run() {
             finish_onboarding,
             list_presets,
             preview_preset,
-            apply_preset
+            apply_preset,
+            set_launch_at_login
         ])
         .build(tauri::generate_context!())
         .expect("erreur au lancement de Synapse");
@@ -1377,5 +1409,13 @@ mod tests {
         // Une fois `Ready`, un nouvel appel est rejeté comme déjà démarré.
         let err2 = run_repair(&managed, &fixed, |_| unreachable!()).expect_err("repair after ready must fail");
         assert!(err2.contains("déjà démarrée"), "unexpected error: {err2}");
+    }
+
+    #[test]
+    fn starts_minimized_parses_cli_flag() {
+        assert!(!starts_minimized(["synapse"]));
+        assert!(!starts_minimized(["synapse", "--profile", "/tmp/p"]));
+        assert!(starts_minimized(["synapse", "--minimized"]));
+        assert!(starts_minimized(["synapse", "--verbose", "--minimized"]));
     }
 }

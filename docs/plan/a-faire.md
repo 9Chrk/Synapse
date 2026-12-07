@@ -158,8 +158,8 @@ flowchart LR
 ---
 
 ### T-004 · Lancement automatique au démarrage (`autostart` + `sy daemon install`)
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-004-autostart-daemon
 - dépend de : —
 - phase : 6
 - critère de fin : l’app desktop expose un interrupteur « Lancer au démarrage (minimisé dans la barre de menus) » fonctionnel sur macOS/Linux/Windows ; `sy daemon install` et `sy daemon uninstall` créent et retirent proprement un agent `launchd` (macOS) ou `systemd --user` (Linux) ; `just lint && just test` verts
