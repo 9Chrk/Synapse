@@ -435,7 +435,7 @@ export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
         </header>
         <ol className="hm-log">
           {feed.filter((f) => f.level !== "error").slice(0, 8).map((f, i) => (
-            <li key={f.at + f.text} className={`lv-${f.level}`} style={{ opacity: Math.max(0.35, 1 - i * 0.09) }}>
+            <li key={f.at + f.text} className={`lv-${f.level}`} style={{ opacity: Math.max(0.58, 1 - i * 0.06) }}>
               <time>{hhmm(f.at)}</time>
               <span>{f.text}</span>
             </li>

@@ -200,7 +200,7 @@ export function Watchers({ go }: ScreenProps) {
       title="Surveillés"
       help="dossier-suivi"
       actions={
-        <>
+        <div className="toolbar-right">
           <button
             className="btn btn-sm"
             onClick={() => {
@@ -227,7 +227,7 @@ export function Watchers({ go }: ScreenProps) {
           <button className="btn btn-sm btn-primary" onClick={() => save(p, "Sources enregistrées (redémarrage des watchers)")}>
             Enregistrer
           </button>
-        </>
+        </div>
       }
     >
       {p.watchers.length === 0 && <Empty kind="watch" go={go} />}
@@ -242,7 +242,7 @@ export function Watchers({ go }: ScreenProps) {
               {trimmed || "Nouvelle source"} {sourcePaused(w.id) && <span className="tag tag-paused">en pause</span>}
             </legend>
             <label>
-              Nom
+              <span>Nom</span>
               <input
                 value={w.id}
                 onChange={(e) => update(i, { id: e.target.value })}
@@ -258,8 +258,8 @@ export function Watchers({ go }: ScreenProps) {
               )}
             </label>
             <label>
-              Dossier
-              <span className="row" style={{ gap: 6 }}>
+              <span>Dossier</span>
+              <span className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
                 <input
                   value={w.path}
                   onChange={(e) => update(i, { path: e.target.value })}
@@ -267,14 +267,14 @@ export function Watchers({ go }: ScreenProps) {
                   style={{ flex: 1 }}
                 />
                 {tauri && b?.pickFolder && (
-                  <button type="button" className="btn btn-sm" onClick={() => void pickFolderFor(i, w)}>
+                  <button type="button" className="btn" onClick={() => void pickFolderFor(i, w)}>
                     Parcourir…
                   </button>
                 )}
               </span>
             </label>
             <label>
-              Coffre
+              <span>Coffre</span>
               <select value={w.vault} onChange={(e) => update(i, { vault: e.target.value })}>
                 {p.vaults.map((v) => (
                   <option key={v.id}>{v.id}</option>
@@ -282,7 +282,8 @@ export function Watchers({ go }: ScreenProps) {
               </select>
             </label>
             <label>
-              Pipeline <input value={w.pipeline} onChange={(e) => update(i, { pipeline: e.target.value })} />
+              <span>Pipeline</span>
+              <input value={w.pipeline} onChange={(e) => update(i, { pipeline: e.target.value })} />
             </label>
             <label>
               <span>
@@ -296,7 +297,7 @@ export function Watchers({ go }: ScreenProps) {
               </select>
             </label>
             <label>
-              Politique
+              <span>Politique</span>
               <select value={w.policy ?? ""} onChange={(e) => update(i, { policy: (e.target.value || undefined) as WatcherCfg["policy"] })}>
                 <option value="">(celle du coffre)</option>
                 <option value="review">tout valider</option>
@@ -305,7 +306,7 @@ export function Watchers({ go }: ScreenProps) {
               </select>
             </label>
             <label>
-              Inclure{" "}
+              <span>Inclure</span>
               <input
                 value={drafts[rk]?.include ?? w.include.join(", ")}
                 onChange={(e) => setGlobDraft(i, rk, "include", e.target.value)}
@@ -313,14 +314,14 @@ export function Watchers({ go }: ScreenProps) {
               />
             </label>
             <label>
-              Exclure{" "}
+              <span>Exclure</span>
               <input
                 value={drafts[rk]?.exclude ?? w.exclude.join(", ")}
                 onChange={(e) => setGlobDraft(i, rk, "exclude", e.target.value)}
                 onBlur={(e) => flushGlobDraft(i, rk, "exclude", e.target.value)}
               />
             </label>
-            <div className="row">
+            <div className="form-foot">
               <button
                 type="button"
                 className="btn btn-sm"
@@ -333,7 +334,8 @@ export function Watchers({ go }: ScreenProps) {
               >
                 {sourcePaused(w.id) ? "▶ Reprendre" : "⏸ Pause"}
               </button>
-              <button type="button" className="btn btn-sm btn-danger" onClick={() => removeWatcher(i, rk)}>
+              <span className="spacer" />
+              <button type="button" className="btn btn-sm btn-ghost btn-danger" onClick={() => removeWatcher(i, rk)}>
                 Retirer
               </button>
             </div>

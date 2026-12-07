@@ -37,10 +37,11 @@ export function Audit({ go }: ScreenProps) {
       </Panel>
       <Panel title="Hôtes autorisés">
         {status?.allowed_hosts.length ? (
-          <ul className="list">
+          <ul className="host-list">
             {status.allowed_hosts.map(([p, h]) => (
               <li key={p + h}>
-                <b>{p}</b> → <code>{h}</code>
+                <span className="tag">{p}</span>
+                <code>{h}</code>
               </li>
             ))}
           </ul>
@@ -97,7 +98,9 @@ export function Audit({ go }: ScreenProps) {
                   {shown.map((r, i) => (
                     <tr key={i} className={r.allowed ? "" : "row-danger"}>
                       <td>{r.at}</td>
-                      <td>{r.allowed ? "OK" : "REFUS"}</td>
+                      <td>
+                        <span className={`tag ${r.allowed ? "tag-ok" : "tag-danger"}`}>{r.allowed ? "OK" : "REFUS"}</span>
+                      </td>
                       <td>{r.provider}</td>
                       <td>{r.host}</td>
                       <td>{r.bytes_out}</td>

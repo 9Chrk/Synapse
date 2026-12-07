@@ -1,33 +1,35 @@
+/* Aperçu Markdown & tiroir latéral de lecture de note — tokens Obsidienne uniquement. */
 .md-view {
   display: flex;
   flex-direction: column;
   gap: 14px;
   color: var(--fg);
   font-size: 13.5px;
-  line-height: 1.6;
+  line-height: 1.65;
 }
 
 .md-fm {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px 12px;
+  gap: 6px 14px;
   margin: 0;
-  padding: 10px 12px;
+  padding: 10px 14px;
   border: 1px solid var(--border);
-  border-radius: var(--r);
-  background: var(--bg-2);
-  font-size: 11.5px;
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
+  font-size: 12px;
 }
 
 .md-fm-row {
   display: inline-flex;
   align-items: baseline;
-  gap: 5px;
+  gap: 6px;
 }
 
 .md-fm-row dt {
   color: var(--fg-faint);
-  font-family: var(--mono);
+  font-family: var(--font-mono);
+  font-size: 11px;
   text-transform: lowercase;
 }
 
@@ -36,32 +38,55 @@
   color: var(--fg-muted);
 }
 
-.md-body h1 { font-size: 19px; font-weight: 600; margin: 4px 0 8px; letter-spacing: -0.015em; }
-.md-body h2 { font-size: 15.5px; font-weight: 600; margin: 14px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--border); }
-.md-body h3 { font-size: 14px; font-weight: 600; margin: 12px 0 4px; }
-.md-body h4 { font-size: 13px; font-weight: 600; margin: 10px 0 4px; color: var(--fg-muted); }
+.md-body h1 {
+  font-size: 20px;
+  font-weight: 600;
+  margin: 4px 0 10px;
+  letter-spacing: -0.02em;
+}
+.md-body h2 {
+  font-size: 15.5px;
+  font-weight: 600;
+  margin: 18px 0 8px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid var(--border);
+  letter-spacing: -0.01em;
+}
+.md-body h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 14px 0 6px;
+}
+.md-body h4 {
+  font-size: 13px;
+  font-weight: 600;
+  margin: 12px 0 4px;
+  color: var(--fg-muted);
+}
 
-.md-p { margin: 0 0 10px; }
+.md-p {
+  margin: 0 0 10px;
+}
 
 .md-body code {
-  font-family: var(--mono);
+  font-family: var(--font-mono);
   font-size: 12px;
-  padding: 1px 5px;
-  border-radius: 4px;
-  background: var(--bg-2);
+  padding: 1.5px 5px;
+  border-radius: var(--radius-xs);
+  background: var(--bg-sunken);
   border: 1px solid var(--border);
 }
 
 .md-code {
-  margin: 8px 0 12px;
-  padding: 10px 12px;
-  border-radius: var(--r);
-  background: var(--bg-2);
+  margin: 8px 0 14px;
+  padding: 12px 14px;
+  border-radius: var(--radius);
+  background: var(--bg-sunken);
   border: 1px solid var(--border);
   overflow-x: auto;
-  font-family: var(--mono);
+  font-family: var(--font-mono);
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.55;
 }
 
 .md-code code {
@@ -78,7 +103,7 @@
 
 .md-list li,
 .md-olist li {
-  margin: 3px 0;
+  margin: 4px 0;
 }
 
 .md-task {
@@ -91,44 +116,46 @@
 
 .md-task input[type="checkbox"] {
   margin-top: 4px;
-  accent-color: var(--accent);
+  accent-color: var(--signal);
 }
 
 .md-wiki {
   display: inline;
-  padding: 0 3px;
+  padding: 1px 5px;
   border: none;
-  border-radius: 3px;
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  color: var(--accent);
+  border-radius: var(--radius-xs);
+  background: var(--signal-soft);
+  color: var(--signal);
   font: inherit;
   cursor: pointer;
   text-decoration: underline;
-  text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
+  text-decoration-color: var(--signal-line);
+  text-underline-offset: 2px;
+  transition: background var(--motion-fast);
 }
 
 .md-wiki:hover {
-  background: color-mix(in srgb, var(--accent) 24%, transparent);
+  background: color-mix(in srgb, var(--signal) 22%, transparent);
 }
 
 .md-tag {
   display: inline-block;
-  padding: 0 5px;
-  border-radius: 99px;
-  background: var(--bg-2);
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  background: var(--bg-sunken);
   border: 1px solid var(--border);
   color: var(--fg-muted);
-  font-family: var(--mono);
+  font-family: var(--font-mono);
   font-size: 11px;
 }
 
 .md-callout,
 .md-quote {
-  margin: 8px 0 12px;
-  padding: 10px 12px;
-  border-left: 3px solid var(--accent);
-  border-radius: 0 var(--r) var(--r) 0;
-  background: var(--bg-2);
+  margin: 10px 0 14px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--signal);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  background: var(--bg-sunken);
 }
 
 .md-callout-warn,
@@ -153,12 +180,12 @@
 .md-hr {
   border: none;
   border-top: 1px solid var(--border);
-  margin: 12px 0;
+  margin: 14px 0;
 }
 
 .md-table-wrap {
   overflow-x: auto;
-  margin: 8px 0 12px;
+  margin: 8px 0 14px;
 }
 
 .md-table {
@@ -169,14 +196,15 @@
 
 .md-table th,
 .md-table td {
-  padding: 6px 10px;
+  padding: 7px 10px;
   border: 1px solid var(--border);
   text-align: left;
 }
 
 .md-table th {
-  background: var(--bg-2);
+  background: var(--bg-sunken);
   font-weight: 600;
+  color: var(--fg);
 }
 
 /* Panneau latéral générique de lecture de note */
@@ -184,37 +212,45 @@
   position: fixed;
   inset: 0;
   z-index: 40;
-  background: rgba(0, 0, 0, 0.45);
+  background: var(--scrim);
   display: flex;
   justify-content: flex-end;
+  animation: fade var(--motion) var(--ease-out) both;
 }
 
 .note-drawer {
   width: min(680px, 92vw);
   height: 100%;
   background: var(--bg-raised);
-  border-left: 1px solid var(--border);
+  border-left: 1px solid var(--border-strong);
   display: flex;
   flex-direction: column;
-  box-shadow: -16px 0 40px rgba(0, 0, 0, 0.35);
+  box-shadow: var(--shadow-pop);
+  animation: nc-in var(--motion-slow) var(--ease-out) both;
 }
 
 .note-drawer-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
   padding: 14px 18px;
   border-bottom: 1px solid var(--border);
+  background: var(--bg-panel);
 }
 
 .note-drawer-title {
   min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
 }
 
 .note-drawer-title h2 {
   margin: 0;
   font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -223,10 +259,27 @@
 .note-drawer-title .muted {
   font-size: 11.5px;
   font-family: var(--font-mono);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-drawer-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .note-drawer-body {
   flex: 1;
   overflow-y: auto;
-  padding: 18px 22px 32px;
+  padding: 20px 24px 36px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .note-drawer-backdrop,
+  .note-drawer {
+    animation: none;
+  }
 }

@@ -288,16 +288,16 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
           <Icon name="chevron" size={12} />
         </label>
         <div className="row" style={{ gap: 6, marginLeft: "auto" }}>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => insertFacet("tag:")} title="Filtrer par tag">
+          <button type="button" className="facet-btn" onClick={() => insertFacet("tag:")} title="Filtrer par tag">
             tag:
           </button>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => insertFacet("folder:")} title="Filtrer par dossier">
+          <button type="button" className="facet-btn" onClick={() => insertFacet("folder:")} title="Filtrer par dossier">
             folder:
           </button>
           {q && (
             <button
               type="button"
-              className="btn btn-sm btn-ghost"
+              className="btn btn-sm btn-ghost btn-icon"
               onClick={() => {
                 setQ("");
                 lastSubmitted.current = null;

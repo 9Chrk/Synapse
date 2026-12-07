@@ -222,6 +222,11 @@ export function Palette({
           })}
           {items.length === 0 && <li className="item muted">Aucun résultat</li>}
         </ul>
+        <footer className="palette-foot" aria-hidden="true">
+          <span><kbd className="kbd">↑</kbd><kbd className="kbd">↓</kbd> naviguer</span>
+          <span><kbd className="kbd">↵</kbd> ouvrir</span>
+          <span><kbd className="kbd">esc</kbd> fermer</span>
+        </footer>
       </div>
     </div>
   );

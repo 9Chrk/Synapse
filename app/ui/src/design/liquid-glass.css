@@ -12,15 +12,9 @@
    4. UN seul backdrop-filter par pile (aucun double flou).
    ============================================================================ */
 
-/* ---------- macOS (Tauri) : barre de titre en surimpression (feux de signalisation ~78 px) */
-html.platform-macos .topbar {
+/* ---------- macOS (Tauri) : alignement géré par app.css (.topbar-left) ; ajustement Liquid Glass */
+html[data-material="liquid-glass"].platform-macos .topbar-left {
   padding-left: 84px;
-}
-html.platform-macos .topbar .brand {
-  width: calc(var(--side-w) - 116px);
-}
-html.platform-macos .shell.side-collapsed .topbar .brand {
-  width: auto;
 }
 
 /* ============================================================================
@@ -108,8 +102,8 @@ html[data-material="liquid-glass"] {
   --active: rgba(255, 255, 255, 0.105);
 
   --fg: #f4f5f8;
-  --fg-muted: rgba(224, 228, 238, 0.65);
-  --fg-faint: rgba(200, 206, 220, 0.45);
+  --fg-muted: rgba(224, 228, 238, 0.74);
+  --fg-faint: rgba(204, 210, 224, 0.62);
 
   --border: rgba(255, 255, 255, 0.085);
   --border-strong: rgba(255, 255, 255, 0.16);
@@ -197,15 +191,16 @@ html[data-material="liquid-glass"]:has(.page:not([hidden]) > .hm) .lg-grain {
 
 /* ---------- Coquille : barre latérale & barre d'outils flottantes en verre fumé biseauté */
 html[data-material="liquid-glass"] .shell {
-  grid-template-rows: 52px 1fr 24px;
+  grid-template-rows: 52px 1fr var(--ticker-h);
 }
 
 html[data-material="liquid-glass"] .topbar {
-  padding: 6px 14px 2px 16px;
+  padding: 6px 14px 2px 0;
 }
 
 html[data-material="liquid-glass"] .top-dock {
-  gap: 3px;
+  gap: 4px;
+  height: 36px;
   padding: 3px 5px;
   border-radius: 999px;
   border: 1px solid transparent;

@@ -126,8 +126,8 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
             Impossible de charger le profil : {loadError}
           </div>
         )}
-        <details open={Boolean(loadError)}>
-          <summary style={{ cursor: "pointer", fontWeight: 500, marginBottom: 10 }}>
+        <details className="toml-details" open={Boolean(loadError)}>
+          <summary>
             Afficher l'éditeur TOML brut
           </summary>
           <div className="row" style={{ justifyContent: "flex-end", marginBottom: 8 }}>

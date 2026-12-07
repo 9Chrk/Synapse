@@ -125,7 +125,7 @@ export function RecoveryView({ recovery, b, onRecovered }: Props) {
             disabled={loading || saving}
             value={toml}
             onChange={(e) => setToml(e.target.value)}
-            style={{ width: "100%", fontFamily: "var(--mono)", fontSize: 12.5, lineHeight: 1.5 }}
+            style={{ width: "100%", fontFamily: "var(--font-mono)", fontSize: 12.5, lineHeight: 1.5 }}
           />
           <div className="row" style={{ marginTop: 12, gap: 8 }}>
             <button type="button" className="btn btn-primary" disabled={loading || saving} onClick={() => void repair()}>

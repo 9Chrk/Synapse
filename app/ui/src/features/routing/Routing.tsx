@@ -220,6 +220,8 @@ function ModelRoutes({ p, setP, go }: { p: ProfileJson; setP: (p: ProfileJson) =
       </div>
       {!hydrated ? (
         <LoadingBlock label={`Préparation des ${routes.length} routes…`} rows={3} />
+      ) : routes.length === 0 ? (
+        <Empty kind="routes" go={go} />
       ) : (
         <>
           <table className="table rules-table">
@@ -297,7 +299,6 @@ function ModelRoutes({ p, setP, go }: { p: ProfileJson; setP: (p: ProfileJson) =
               ))}
             </tbody>
           </table>
-          {routes.length === 0 && <Empty kind="routes" go={go} />}
           {remaining > 0 && (
             <div className="row rules-more">
               <span className="hint">

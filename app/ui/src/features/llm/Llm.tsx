@@ -118,25 +118,15 @@ export function Llm() {
 
       {!adding && quickSuggestions.length > 0 && (
         <Panel title="Détectés sur ta machine" actions={<span className="hint">prêt à l'emploi en 1 clic</span>}>
-          <div className="row" style={{ flexWrap: "wrap", gap: 10 }}>
+          <div className="llm-detect-grid">
             {quickSuggestions.map((s) => (
-              <div
-                key={s.key}
-                className="row"
-                style={{
-                  gap: 10,
-                  padding: "8px 12px",
-                  border: "1px solid var(--border)",
-                  borderRadius: "var(--radius)",
-                  background: "var(--bg-hi)",
-                }}
-              >
-                <div>
+              <div key={s.key} className="llm-detect-card">
+                <div className="llm-detect-info">
                   <div className="row" style={{ gap: 6 }}>
                     <b>{s.title}</b>
                     <span className="tag">{s.kindLabel}</span>
                   </div>
-                  <span className="hint">{s.detail}</span>
+                  <span className="hint mono">{s.detail}</span>
                 </div>
                 <button
                   type="button"
@@ -155,13 +145,18 @@ export function Llm() {
       <Panel
         plain
         title="Fournisseurs"
-        help="fournisseur"
         actions={
-          !adding && (
-            <button className="btn btn-sm btn-accent" onClick={() => setAdding(true)} disabled={!profile}>
-              + Ajouter un modèle
-            </button>
-          )
+          <>
+            <div className="toolbar-left">
+              <span className="llm-section-title">Fournisseurs configurés</span>
+              <Help term="fournisseur" />
+            </div>
+            {!adding && (
+              <button className="btn btn-sm btn-primary" onClick={() => setAdding(true)} disabled={!profile}>
+                + Ajouter un modèle
+              </button>
+            )}
+          </>
         }
       >
         {providers.length === 0 ? (
@@ -336,7 +331,8 @@ function ProviderCard({ p, rank, usage, now, profile }: { p: ProviderStatus; ran
         )}
       </dl>
       {p.kind === "agent" && <p className="hint">L'app ne filtre pas le réseau de l'agent : c'est l'agent que tu as choisi qui contacte son fournisseur.</p>}
-      <footer className="row" style={{ flexWrap: "wrap", gap: 6 }}>
+      {p.kind === "api" && <KeyInput provider={p.id} />}
+      <footer className="llm-foot">
         {showPause && (
           <button className="btn btn-sm" onClick={pause} disabled={!p.enabled && !p.paused}>
             {p.paused ? "▶ Reprendre" : "⏸ Pause"}
@@ -345,7 +341,7 @@ function ProviderCard({ p, rank, usage, now, profile }: { p: ProviderStatus; ran
         <button className="btn btn-sm" onClick={test} disabled={!p.enabled || missingKey || !!keyError || p.key_needs_confirm}>
           Tester
         </button>
-        {p.kind === "api" && <KeyInput provider={p.id} />}
+        <span className="spacer" />
         {confirmRemove ? (
           <span className="row" role="alertdialog" aria-label={`Supprimer ${p.id}`} style={{ flexWrap: "wrap", gap: 6 }}>
             <span className="muted">Retirer {p.id} ?</span>

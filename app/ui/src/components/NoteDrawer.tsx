@@ -75,7 +75,7 @@ export function NoteDrawer({ note, onClose, onNavigate }: { note: NoteTarget | n
               {note.vault} · {cleanPath}
             </span>
           </div>
-          <div className="row" style={{ gap: 6, flexShrink: 0 }}>
+          <div className="note-drawer-actions">
             <button type="button" className="btn btn-sm" onClick={copyLink} title={`Copier [[${cleanPath}]]`}>
               <Icon name="link" size={14} />
               Lien
@@ -84,7 +84,7 @@ export function NoteDrawer({ note, onClose, onNavigate }: { note: NoteTarget | n
               <Icon name="open" size={14} />
               Obsidian
             </button>
-            <button type="button" className="btn btn-sm btn-ghost" onClick={onClose} aria-label="Fermer l'aperçu">
+            <button type="button" className="btn btn-sm btn-ghost btn-icon" onClick={onClose} aria-label="Fermer l'aperçu" title="Fermer (Échap)">
               ✕
             </button>
           </div>

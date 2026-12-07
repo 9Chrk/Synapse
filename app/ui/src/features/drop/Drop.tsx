@@ -526,7 +526,6 @@ export function Drop({ go }: ScreenProps) {
                       type="button"
                       className="dp-item-btn"
                       onClick={() => go(targetScreen, { jobId: j.id })}
-                      style={{ all: "unset", display: "block", width: "100%", cursor: "pointer" }}
                     >
                       <div className="dp-item-top">
                         <span className="dp-name" title={j.source.path ?? j.source.name}>

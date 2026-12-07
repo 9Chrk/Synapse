@@ -44,10 +44,16 @@
     linear-gradient(transparent 75%, color-mix(in srgb, var(--bg) 70%, transparent));
 }
 
-/* ---------- outils (teinte, réindexation) */
+/* ---------- outils (teinte, réindexation) : pilule lisible au-dessus de la gravure */
 .search-tools { position: sticky; top: 0; z-index: 2; display: flex; justify-content: flex-end; align-items: center; gap: var(--space-2); margin: -8px 0 var(--space-2); }
-.search-tools .btn { color: var(--fg-muted); }
-.search-tools .btn:hover { color: var(--fg); }
+.search-tools .btn {
+  color: var(--fg-muted);
+  background: color-mix(in srgb, var(--bg-raised) 88%, transparent);
+  border-color: var(--border-strong);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.search-tools .btn:hover { color: var(--fg); border-color: var(--border-hover); background: var(--bg-hi); }
 
 /* ---------- état vide : tout au centre */
 .search-hero { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: var(--space-3); padding-bottom: 8vh; }
@@ -77,6 +83,19 @@
 .vault-select select:focus { outline: none; box-shadow: none; }
 .vault-select:focus-within { outline: 2px solid var(--sq-ring); outline-offset: 1px; }
 .vault-select .ico { position: absolute; right: 7px; pointer-events: none; opacity: 0.8; }
+.facet-btn {
+  height: 26px;
+  min-height: 26px;
+  padding: 0 8px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--border);
+  background: var(--bg-sunken);
+  font: 500 11.5px/1 var(--font-mono);
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition: color var(--motion-fast), border-color var(--motion-fast), background var(--motion-fast);
+}
+.facet-btn:hover { color: var(--fg); border-color: var(--border-strong); background: var(--bg-hi); }
 .send { width: 30px; height: 30px; border-radius: 8px; border: 0; cursor: pointer; background: var(--fg); color: var(--bg); display: grid; place-items: center; transition: opacity var(--motion-fast); }
 .send:hover:not(:disabled) { opacity: 0.88; }
 .send:active:not(:disabled) { opacity: 0.75; }
