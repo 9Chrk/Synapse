@@ -9,27 +9,48 @@ depuis: 2026-12-07
 ```mermaid
 timeline
     title Synapse
-    v0.1.0 : Phase 0-5 — Cœur Rust, CLI sy, App Tauri, Cortex 3D, Release v0.1.0
-    2026-12-07 : Phase 6 — Autonomie complète, Auto-update 1 clic, MCP natif & Mémoire vivante (v0.2.0)
-    à venir : Phase 7 — Livraison v0.2.0 prête pour un second utilisateur
+    v0.1.0 : Socle Rust, CLI sy, App Tauri 2, Cortex 3D, Release v0.1.0
+    Vague 1 (V1) : Autonomie complète, Auto-update 1 clic, Pont agent-brain, Multi-machines
+    Vague 2 (V2) : MCP natif, Mémoire vivante, Recherche hybride, Batch review, Résilience
+    Vague 3 (V3) : Polish pixel-perfect, WCAG AA, Perf 10k notes, i18n FR/EN, Distribution
+    Livraison : Release v1.0.0 prête pour tous
 ```
 
-## Phase 6 — Finition & autonomie complète (v0.2.0)
+## Vague 1 — Autonomie & zéro friction (V1)
 
-- [ ] CLI `sy` 100 % autonome (presets embarqués dans le binaire, fonctionne hors dépôt) — `T-001`
+- [ ] CLI `sy` 100 % autonome (presets embarqués dans le binaire) — `T-001`
 - [ ] CLI `sy` embarquée dans l’app desktop + installation en 1 clic — `T-002`
-- [ ] Auto-updater en 1 clic (notif discrète + signature minisign + audit, zéro permission updater côté front) — `T-003`
-- [ ] Lancement au démarrage (`autostart` + `sy daemon install`) — `T-004`
+- [ ] Auto-updater en 1 clic (notif discrète + signature minisign + audit, zéro permission front) — `T-003`
+- [ ] Lancement au démarrage (`autostart` minimisé + `sy daemon install`) — `T-004`
 - [ ] Pont automatique `agent-brain` → Synapse (`sy init --from-brain` + onboarding pré-rempli) — `T-005`
+- [ ] Zéro référence personnelle en dur (`Accueil ULB`, chemins `agent-config/` legacy) — `T-010`
+- [ ] Synchronisation Git multi-machines automatique (pull avant push + UI Coffres & import/export profil) — `T-011`
+
+## Vague 2 — Mémoire vivante, fiabilité & productivité (V2)
+
 - [ ] Serveur MCP natif `sy mcp` (remplace `npx mcp-obsidian`, zéro Node, écriture via `WritePlan`) — `T-006`
 - [ ] Briefing mémoire `sy context --hook` enrichi et aligné sur `docs/plan/` — `T-007`
 - [ ] Consolidation mémoire & hygiène dans `sy garden` + politique capture fluide — `T-008`
 - [ ] Recherche hybride locale (FTS5 + embeddings sémantiques RRF) — `T-009`
-- [ ] Zéro référence personnelle en dur (`Accueil ULB`, chemins `agent-config/` legacy) — `T-010`
-- [ ] Synchronisation Git multi-machines automatique (pull avant push + UI Coffres & import/export profil) — `T-011`
+- [ ] Capture Web propre & sécurisée (URL → note distillée + garde-fou SSRF) — `T-012`
+- [ ] Résilience SQLite, reprise après crash & entretien auto (`sy db compact`) — `T-013`
+- [ ] Observabilité des coûts LLM, alertes budget 80 % & export CSV/JSON — `T-014`
+- [ ] Ingestion enrichie & capture multi-agents (Gemini CLI, exports Notion/ChatGPT/Claude) — `T-015`
+- [ ] Revue par lots (batch review), raccourcis clavier & édition inline des `WritePlan` — `T-016`
+- [ ] Gestionnaire de plugins WASM dans l’UI + 2 plugins utiles — `T-017`
 
-## Phase 7 — Livraison v0.2.0
+## Vague 3 — Pixel-perfect, accessibilité, performance & distribution (V3)
 
-- [ ] `just ci` vert sur macOS, Linux et Windows (incluant `zero_network` et `check-boundaries.sh`)
-- [ ] `README.md`, `INSTALL.md`, `CHANGELOG.md` et `docs/RELEASE.md` à jour
-- [ ] Release `sy-v0.2.0` publiée avec installeurs, `latest.json` signé, `sy` autonome et `SHA256SUMS`
+- [ ] Audit & polish pixel-perfect des 16 écrans (clair/sombre, responsive, zéro warning build) — `T-018`
+- [ ] Accessibilité WCAG AA complète & navigation 100 % clavier — `T-019`
+- [ ] Performance gros coffres (10 000+ notes), virtualisation & sobriété Cortex 3D — `T-020`
+- [ ] Support i18n propre (FR / EN) & polissage natif macOS / Windows / Linux — `T-021`
+- [ ] Visite guidée (`Tour`), centre d’aide (`Howto`) & script de captures README — `T-022`
+- [ ] Suite E2E complète, tests adversariaux parsers & CI 3 OS bétonnée — `T-023`
+- [ ] Distribution complète (Homebrew Cask, Winget, notes de release auto) & livraison `v1.0.0` — `T-024`
+
+## Phase 7 — Livraison finale
+
+- [ ] `just ci` vert sur macOS, Linux et Windows (incluant `zero_network`, E2E et `check-boundaries.sh`)
+- [ ] `README.md`, `INSTALL.md`, `docs/ARCHITECTURE.md`, `docs/RELEASE.md` et `CHANGELOG.md` à jour
+- [ ] Release `sy-v1.0.0` publiée avec installeurs, `latest.json` signé, `sy` autonome, Cask/Winget et `SHA256SUMS`

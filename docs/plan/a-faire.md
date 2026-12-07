@@ -24,15 +24,42 @@ Objectif de cette vague (`v0.2.0`) : rendre **Synapse** 100 % autonome, installa
 
 ```mermaid
 flowchart LR
-    T001["T-001 · Presets embarqués dans sy"] --> T002["T-002 · sy dans l'app + install 1 clic"]
-    T002 --> T003["T-003 · Auto-updater 1 clic (minisign)"]
-    T004["T-004 · Autostart + sy daemon install"]
-    T005["T-005 · Pont agent-brain → Synapse"]
-    T006["T-006 · Serveur MCP natif (sy mcp)"] --> T009["T-009 · Recherche hybride (FTS5 + vecteurs)"]
-    T007["T-007 · Briefing sy context enrichi"] --> T006
-    T008["T-008 · Consolidation mémoire (sy garden)"]
-    T010["T-010 · Nettoyage ULB & INSTALL.md"]
-    T011["T-011 · Synchro Git multi-machines & Profil UI"]
+    subgraph V1["Vague 1 · Autonomie & Zéro Friction (V1)"]
+        T001["T-001 · Presets embarqués"] --> T002["T-002 · sy bundlé + install 1 clic"]
+        T002 --> T003["T-003 · Auto-updater 1 clic"]
+        T004["T-004 · Autostart + daemon install"]
+        T005["T-005 · Pont agent-brain"]
+        T010["T-010 · Nettoyage ULB/docs"]
+        T011["T-011 · Synchro Git multi-machines"]
+    end
+    subgraph V2["Vague 2 · Mémoire Vivante & Puissance (V2)"]
+        T007["T-007 · Briefing sy context"] --> T006["T-006 · Serveur MCP natif"]
+        T006 --> T009["T-009 · Recherche hybride"]
+        T008["T-008 · Consolidation sy garden"]
+        T012["T-012 · Capture Web + SSRF"]
+        T013["T-013 · Résilience SQLite/crash"]
+        T014["T-014 · Observabilité coûts LLM"]
+        T015["T-015 · Multi-clients & exports"]
+        T016["T-016 · Batch review & diff inline"]
+        T017["T-017 · UI Plugins WASM"]
+    end
+    subgraph V3["Vague 3 · Pixel-Perfect, Perf & Distribution (V3)"]
+        T018["T-018 · Polish UI pixel-perfect"]
+        T019["T-019 · Accessibilité WCAG AA"]
+        T020["T-020 · Perf 10k notes & Cortex 3D"]
+        T021["T-021 · i18n FR/EN & multi-OS"]
+        T022["T-022 · Tour, Aide & Captures auto"]
+        T023["T-023 · Tests E2E & Fuzzing"]
+        T024["T-024 · Distribution & Release V1/V3"]
+        T018 --> T022
+        T019 --> T023
+        T020 --> T023
+        T021 --> T022
+        T022 --> T024
+        T023 --> T024
+    end
+    T003 --> T024
+    T009 --> T023
 ```
 
 ---
@@ -126,7 +153,7 @@ flowchart LR
      - Bandeau/notification discret dans `NotificationCenter` + pastille sur l’icône Réglages : *« Synapse vX.Y.Z disponible — Mettre à jour et relancer »*.
      - Barre de progression pendant le téléchargement, affichage condensé des notes de version, état d’erreur propre avec bouton « Réessayer ».
      - Dans `Settings.tsx` : interrupteur « Vérifier automatiquement les mises à jour » (`profile.app.updates`) + bouton « Vérifier maintenant ».
-5. **Documentation** : mettre à jour `README.md`, `INSTALL.md` et `docs/ARCHITECTURE.md` (remplacer la mention « aucune mise à jour automatique » par la description exacte du mécanisme opt-in signé).
+5. **Documentation & messages existants** : mettre à jour `README.md`, `INSTALL.md`, `docs/ARCHITECTURE.md`, ainsi que les deux messages indiquant aujourd’hui que `app.updates` est « réservé » dans `crates/sy-cli/src/main.rs` (ligne ~767) et `app/ui/src/features/audit/Audit.tsx` (ligne ~32).
 
 ---
 
@@ -328,3 +355,258 @@ flowchart LR
    - Dans **Coffres** (`Vaults`) : ajouter un encart de synchronisation Git par coffre (interrupteurs `Commit local auto`, `Synchroniser avec origin`, indicateur du dernier statut + bouton **« Synchroniser maintenant »** appelant une commande IPC `backup_vault`).
    - Dans **Réglages** (`Settings`) : ajouter **« Exporter mon profil (sans secrets) »** et **« Importer un profil »** via `tauri-plugin-dialog` + commandes IPC `export_profile` / `import_profile` (réutilisant la logique déjà existante de `sy profile export/import`).
 4. **Tests** : test d’intégration git avec un bare remote + 2 clones (`machine_a`, `machine_b`) : A commit+push → B sans commit local lance `backup(push=true)` → B récupère la note de A et la trouve via `Engine::search` ; test de conflit provoqué → `rebase --abort` propre, aucune corruption.
+
+---
+
+## Vague 2 — Fiabilité, Ingestion avancée & Productivité (V2)
+
+### T-012 · Capture Web propre & sécurisée (URL → note distillée + garde-fou SSRF)
+- statut : à faire
+- propriétaire : —
+- dépend de : —
+- phase : 6
+- critère de fin : coller une URL `https://…` dans **Déposer** ou `sy add-url` (quand `app.allow_url_fetch = true`) extrait proprement l’article principal en Markdown (sans bruit de navigation/scripts), respecte un garde-fou SSRF strict dans `crates/sy-llm` (blocage IP privées/loopback/link-local/metadata cloud, HTTPS seul, redirections validées, taille et timeout bornés), trace la sortie dans `sy audit`, et les tests SSRF + `zero_network.rs` sont verts
+- notes : l’écran `Drop.tsx` mentionne déjà la capture Web ; cette tâche la rend robuste et irréprochable en sécurité
+
+**Plan d’implémentation** :
+1. **Garde-fou réseau SSRF (`crates/sy-llm`)** :
+   - Vérifier que toute récupération d’URL passe exclusivement par `crates/sy-llm`, refuse tout schéma autre que `https://`, résout le DNS et rejette toute IP privée/loopback/link-local/multicast/CGNAT (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `::1`, `fc00::/7`, `fe80::/10`), plafonne la taille de réponse (ex. 5 Mio) et le timeout (15 s), et journalise dans `sy audit`.
+2. **Extraction article (`crates/sy-ingest`)** :
+   - Nettoyer le HTML (`<script>`, `<style>`, `<nav>`, `<footer>`, `<aside>`) pour extraire titre, auteur/date si présents et contenu principal lisible en Markdown propre, avec l’URL canonique dans le frontmatter (`source_url`).
+3. **CLI & UI** :
+   - Ajouter `sy add-url <https://...>` (refuse avec message clair si `app.allow_url_fetch = false`).
+   - Dans `Drop.tsx`, afficher un badge visuel quand une URL est collée et un lien direct vers Réglages si `allow_url_fetch` est désactivé.
+4. **Tests** : tests unitaires SSRF (IP privées, redirections vers loopback, non-HTTPS, payload géant) + tests d’extraction HTML → Markdown.
+
+---
+
+### T-013 · Résilience SQLite, reprise après crash & entretien automatique de la base interne
+- statut : à faire
+- propriétaire : —
+- dépend de : —
+- phase : 6
+- critère de fin : au démarrage, les jobs restés `Running` après un crash sont remis en `Queued` proprement ; une sauvegarde `.bak-vN` est créée avant toute migration de schéma ; `sy db compact` (et purge automatique bornée des artefacts bruts terminés > N jours) maintient la base légère ; `sy doctor` vérifie `PRAGMA integrity_check` ; `just lint && just test` verts
+- notes : garantit zéro corruption ni croissance infinie de `sy.sqlite` sur plusieurs années d’usage
+
+**Plan d’implémentation** :
+1. **Reprise après crash (`crates/sy-queue` + `crates/sy-engine`)** :
+   - À l’ouverture de `Engine` (quand aucun autre worker actif ne tient le verrou), détecter les jobs restés en `Running` (process tué/coupure courant) et les repasser proprement en `Queued` avec une entrée dans le journal.
+2. **Sauvegarde avant migration (`crates/sy-queue`)** :
+   - Avant d’exécuter une migration de schéma SQLite (changement de version), copier `sy.sqlite` vers `sy.sqlite.bak-v<old>` (en conservant les 3 dernières sauvegardes max).
+3. **Entretien & diagnostic (`crates/sy-queue`, `crates/sy-cli`)** :
+   - Ajouter `sy db compact` (`VACUUM` + purge configurable des artefacts bruts `raw` des jobs `Applied`/`Skipped` plus vieux que `app.artifact_retention_days`, défaut 90 jours, sans jamais supprimer l’historique d’undo ou d’audit).
+   - Ajouter `PRAGMA quick_check` / `integrity_check` dans `sy doctor` (avec taille de la base et nombre de jobs par état).
+4. **Tests** : test de crash simulé (job laissé en `Running` → repris en `Queued` à la réouverture), test de backup pré-migration et test de compaction.
+
+---
+
+### T-014 · Observabilité avancée des coûts LLM, alertes budget & export Audit/Usage
+- statut : à faire
+- propriétaire : —
+- dépend de : —
+- phase : 6
+- critère de fin : l’écran **Modèles** affiche la répartition des tokens et coûts par jour/fournisseur/pipeline avec prévision fin de mois ; une alerte discrète (non bloquante) apparaît à 80 % d’un budget configuré ; bouton d’export CSV/JSON pour l’usage et le journal d’audit (`sy audit --export` / UI) ; `just lint && just test && just gen-bindings` verts
+- notes : renforce la confiance de l’utilisateur sur sa facture API
+
+**Plan d’implémentation** :
+1. **Agrégations (`crates/sy-queue` + `crates/sy-engine`)** :
+   - Requêtes SQLite agrégeant `usage` sur les 30 derniers jours : par jour, par fournisseur, par pipeline (`ingest`, `capture`, `garden`, `embed`) + projection linéaire sur le mois en cours.
+   - Ajouter un type `UsageBreakdown` dans `sy-types` (`ts_rs::TS`) exposé par commande IPC et `sy status --json`.
+2. **Alertes budget douces (`crates/sy-engine/src/budget.rs`)** :
+   - Émettre un événement `BudgetWarning { scope, ratio }` une seule fois par période dès que la dépense franchit 80 % du plafond (affiché dans `NotificationCenter`).
+3. **Export propre** :
+   - Ajouter export CSV et JSON (garanti **sans secret**) de l’usage et de `sy audit` via CLI (`sy audit --format csv`) et via bouton dans **Audit** / **Modèles** (`tauri-plugin-dialog`).
+4. **UI (`app/ui/src/features/llm/` & `audit/`)** :
+   - Mini-histogramme SVG pur (zéro librairie lourde, 100 % tokens CSS) des 14/30 derniers jours + ventilation par pipeline + mise à jour facile de `pricing.toml` via surcharge `<config>/presets/pricing.toml`.
+
+---
+
+### T-015 · Ingestion enrichie & capture multi-agents (Gemini CLI, exports Notion/ChatGPT/Claude)
+- statut : à faire
+- propriétaire : —
+- dépend de : —
+- phase : 6
+- critère de fin : `sy capture` supporte un format générique documenté + Gemini CLI en plus de Claude Code et Codex ; l’ingestion d’exports ZIP (Notion Markdown+CSV, exports ChatGPT/Claude multi-conversations) découpe proprement chaque conversation/page avec déduplication SHA-256 par élément ; tests d’intégration sur fixtures réelles verts
+- notes : ouvre Synapse à d’autres outils d’IA sans enfermer l’utilisateur dans un seul client
+
+**Plan d’implémentation** :
+1. **Capture multi-agents (`crates/sy-ingest/src/capture.rs` + `crates/sy-cli/src/capture.rs`)** :
+   - Ajouter la détection et le parsing des transcripts Gemini CLI et d’un format JSONL générique documenté (`{"role":"user"|"assistant","content":"..."}`), avec tests sur fixtures dédiées.
+2. **Imports ZIP multi-éléments (`crates/sy-ingest`)** :
+   - Améliorer la gestion des exports Notion (ZIP contenant `.md` + `.csv` + médias liés : nettoyage des suffixes UUID hexadécimaux Notion dans les noms de fichiers/liens) et des exports ChatGPT/Claude volumineux (déduplication par identifiant/hash de conversation pour ne jamais ré-ingérer les 200 anciennes conversations à chaque nouvel export).
+3. **Documentation** : mettre à jour `docs/extending/add-converter.md` et la liste des formats supportés dans `README.md`.
+
+---
+
+### T-016 · Revue par lots (batch review), raccourcis clavier & édition inline des `WritePlan`
+- statut : à faire
+- propriétaire : —
+- dépend de : —
+- phase : 6
+- critère de fin : l’écran **À réviser** permet de filtrer par coffre/origine, de sélectionner plusieurs plans pour les approuver/rejeter/envoyer en Inbox en une action, d’éditer inline le titre/dossier/tags/corps Markdown avec diff mis à jour en temps réel, et de tout piloter au clavier (`j`/`k`/`a`/`r`/`i`/`e`/`u`) ; `sy review approve --all --vault <id>` disponible en CLI ; tests Vitest et Rust verts
+- notes : rend la revue quotidienne agréable même après une grosse session d’import
+
+**Plan d’implémentation** :
+1. **CLI & Engine (`crates/sy-engine`, `crates/sy-cli`)** :
+   - Ajouter `sy review approve --all [--vault <id>] [--pipeline <name>]` et `sy review reject --all ...` (avec `--dry-run` optionnel).
+   - Ajouter une commande IPC `batch_review(job_ids: Vec<JobId>, action: ReviewAction)` renvoyant un rapport détaillé (réussites / conflits / erreurs, aucun échec silencieux).
+2. **UI (`app/ui/src/features/review/`)** :
+   - Cases à cocher + barre d’actions groupées contextuelle (Approuver la sélection, Envoyer en Inbox, Rejeter).
+   - Mode édition inline du plan (titre, dossier cible parmi les dossiers autorisés du coffre, tags YAML, contenu Markdown) avec validation côté Rust avant application (`sy-vault`).
+   - Raccourcis clavier (inactifs quand un champ texte a le focus) affichés discrètement et listés dans la Palette.
+3. **Tests** : tests Vitest sur la sélection multiple, les raccourcis clavier et le mode édition + tests Rust sur `batch_review`.
+
+---
+
+### T-017 · Gestionnaire de plugins WASM dans l’UI & plugins utiles prêts à l’emploi
+- statut : à faire
+- propriétaire : —
+- dépend de : —
+- phase : 6
+- critère de fin : l’UI expose une section Plugins permettant de lister, activer/désactiver par pipeline et tester un plugin WASM sur un texte d’exemple en bac à sable (`wasmi`) ; deux plugins concrets et utiles (`normaliser-frontmatter` et `nettoyer-transcript`) sont livrés dans `plugins/` avec leurs tests ; `just lint && just test` verts
+- notes : valorise le moteur sandboxé `sy-plugins` déjà existant sans ouvrir aucune faille
+
+**Plan d’implémentation** :
+1. **Commandes IPC (`crates/sy-plugins`, `crates/sy-engine`, `app/src-tauri`)** :
+   - `list_plugins()` (nom, chemin, statut activé/désactivé, pipelines associés), `toggle_plugin(name, pipeline, enabled)`, `test_plugin(name, sample_text)` (exécuté en sandbox `wasmi` avec limite stricte de fuel/mémoire).
+2. **Deux plugins utiles (`plugins/`)** :
+   - `plugins/normaliser-frontmatter/` : normalise les tags (minuscules, sans accents/espaces), trie et déduplique.
+   - `plugins/nettoyer-transcript/` : supprime les hésitations/timestamps bruts des transcriptions Whisper avant distillation.
+3. **UI (`app/ui/src/features/settings/` ou panneau dédié)** :
+   - Carte propre listant les plugins, interrupteurs par pipeline, et zone de test rapide « Entrée → Sortie » avec temps d’exécution en ms.
+
+---
+
+## Vague 3 — Finition Pixel-Perfect, Accessibilité, Performance & Distribution (V3)
+
+### T-018 · Audit & polish Pixel-Perfect UI (16 écrans, thèmes, responsive, zéro warning build)
+- statut : à faire
+- propriétaire : —
+- dépend de : T-002, T-003, T-004, T-011, T-014, T-016
+- phase : 6
+- critère de fin : zéro warning au `npm --prefix app/ui run build` (warning `INEFFECTIVE_DYNAMIC_IMPORT` de `Palette.tsx` corrigé) ; les 16 écrans sont cohérents et sans défaut visuel de `720×520` à `2560×1440` en mode clair, sombre et `prefers-reduced-motion: reduce` ; zéro couleur/espacement magique hors `tokens.css` ; tests Vitest verts
+- notes : passe complète de finition visuelle « pixel-perfect » sur toute l’application
+
+**Plan d’implémentation** :
+1. **Correction build Vite** : résoudre `[INEFFECTIVE_DYNAMIC_IMPORT]` sur `src/features/history/model.ts` importé dynamiquement par `Palette.tsx` et statiquement ailleurs (soit import statique propre, soit découpage du module).
+2. **Audit systématique des 16 écrans (`app/ui/src/features/`)** :
+   - Vérifier à `720×520`, `1180×780`, `1440×900` et `2560×1440` en modes clair et sombre : aucun débordement horizontal, aucune superposition avec la barre de titre overlay macOS, aucune troncature cassée sur les titres/chemins longs (`text-overflow: ellipsis` + `title` complet), espacements alignés sur les variables de `tokens.css`.
+   - Harmoniser tous les états vides (`Empty`), états de chargement (skeletons cohérents, pas de flash brutal), badges d’état et boutons primaires/secondaires/destructifs.
+   - Vérifier que `prefers-reduced-motion: reduce` désactive/calme proprement le Cortex 3D, le fond ASCII et les animations de transition (`Tour` spotlight, `NoteDrawer`).
+3. **Tests** : ajouter un test de garde-fou CSS dans Vitest vérifiant l’absence de couleurs hex/rgb en dur hors `tokens.css` / `cortex` / `ascii`.
+
+---
+
+### T-019 · Accessibilité WCAG AA complète & navigation 100 % clavier
+- statut : à faire
+- propriétaire : —
+- dépend de : T-018
+- phase : 6
+- critère de fin : toute l’application est pilotable au clavier sans piège ni perte de focus ; toutes les modales/tiroirs (`Palette`, `NoteDrawer`, `Onboarding`, `Tour`) ont un focus trap et restaurent le focus à la fermeture ; les contrastes respectent WCAG AA (≥ 4.5:1) en clair et sombre ; tous les boutons-icônes et régions dynamiques ont leurs attributs ARIA corrects ; tests d’accessibilité automatisés verts
+- notes : transforme une belle UI en une application de qualité professionnelle
+
+**Plan d’implémentation** :
+1. **Focus & clavier** :
+   - Hook réutilisable `useFocusTrap` appliqué sur `Palette`, `NoteDrawer`, modales d’ajout (`AddWizard`, ajout coffre/règle) et `Tour`, avec fermeture par `Escape` et restauration du focus sur l’élément déclencheur.
+   - Style `:focus-visible` net et cohérent dans `app.css` sur tous les contrôles interactifs (jamais `outline: none` sans remplacement visible).
+   - Aide-mémoire des raccourcis clavier accessible par `?` ou depuis la Palette (`⌘K` / `Ctrl+K`).
+2. **ARIA & lecteurs d’écran** :
+   - Vérifier `aria-label` sur chaque bouton-icône, `aria-live="polite"` sur `NotificationCenter` et les compteurs de progression, hiérarchie de titres `h1` → `h2` → `h3` sans saut, et labels `<label htmlFor>` associés à tous les inputs.
+3. **Contrastes** :
+   - Auditer et ajuster les tokens `--fg-muted` / `--fg-faint` / badges sur fonds clairs, sombres et `liquid-glass.css` pour garantir ≥ 4.5:1 (texte normal) et ≥ 3:1 (grands textes / contrôles).
+4. **Tests** : tests Vitest couvrant le focus trap, la fermeture `Escape`, les `aria-label` et un test de contraste programmatique sur la table des tokens de `tokens.css`.
+
+---
+
+### T-020 · Performance sur gros coffres (10 000+ notes), Cortex 3D adaptatif & sobriété énergétique
+- statut : à faire
+- propriétaire : —
+- dépend de : —
+- phase : 6
+- critère de fin : l’indexation, la recherche et la navigation UI restent fluides sur un coffre synthétique de 10 000 notes ; les listes longues (**Historique**, **File**, **Recherche**, **Audit**) sont virtualisées/paginées ; le Cortex 3D applique un LOD automatique, se met en pause quand la fenêtre est masquée ou en mode batterie critique, et libère proprement ses ressources WebGL ; temps de démarrage `sy` < 30 ms vérifié
+- notes : garantit que Synapse reste aussi rapide après 3 ans d’utilisation qu’au premier jour
+
+**Plan d’implémentation** :
+1. **Base de données & index (`crates/sy-queue`, `crates/sy-engine`)** :
+   - Vérifier les index SQLite sur `jobs(state, updated_at)`, `audit(at)`, `usage(at, provider)` et `fts` ; ajouter une pagination par curseur/offset propre sur l’historique, la file et l’audit.
+   - Écrire un test/benchmark reproductible générant 10 000 notes Markdown factices et mesurant le temps d’indexation incrémentale et de recherche (< 100 ms).
+2. **Virtualisation UI (`app/ui`)** :
+   - Virtualiser ou paginer avec « Charger plus » fluide les listes longues dans `History.tsx`, `Queue.tsx`, `Audit.tsx` et `Search.tsx` afin de garder < 100 nœuds DOM rendus simultanément.
+3. **Cortex 3D & sobriété (`app/ui/src/features/dashboard/cortex/`)** :
+   - Plafonner/regrouper intelligemment les nœuds affichés au-delà d’un seuil (ex. 1 500 nœuds max avec agrégation par dossier/cluster) pour maintenir 60 fps sans chauffer le GPU.
+   - Mettre la boucle `requestAnimationFrame` en pause dès `document.hidden === true`, fenêtre minimisée, ou régime thermique `quiet`/batterie faible remonté par `sy-system`.
+   - Vérifier l’appel complet à `.dispose()` sur toutes les géométries, matériaux, textures et renderer Three.js au démontage.
+
+---
+
+### T-021 · Internationalisation propre (FR / EN) & polissage multi-OS (macOS / Windows / Linux)
+- statut : à faire
+- propriétaire : —
+- dépend de : T-018
+- phase : 6
+- critère de fin : basculer `profile.app.language` entre `fr` et `en` traduit proprement toute l’interface (zéro clé manquante vérifiée par test) ; les raccourcis (`⌘` vs `Ctrl`), placeholders de chemins et comportements de fenêtre/tray sont adaptés à macOS, Windows et Linux ; tests Vitest verts
+- notes : ouvre Synapse aux amis/collaborateurs anglophones et assure une finition native sur les 3 OS
+
+**Plan d’implémentation** :
+1. **i18n léger et typé (`app/ui/src/i18n/`)** :
+   - Créer un dictionnaire typé `fr.ts` / `en.ts` + hook `useT()` (zéro dépendance lourde, vérification TypeScript stricte que toutes les clés existent dans les deux langues !).
+   - Synchroniser avec `profile.app.language` (et sélecteur dans Réglages / Onboarding).
+2. **Adaptation multi-OS (`app/ui/src/platform.ts` + `app/src-tauri`)** :
+   - Helper `modKey()` (`⌘` sur macOS, `Ctrl` sur Windows/Linux) utilisé partout (Palette, Tour, Réglages, Revue).
+   - Placeholders de chemins adaptés à l’OS dans `Drop.tsx` et `Vaults.tsx` (ex. `C:\Users\...\cours.pdf` sur Windows, `~/Documents/cours.pdf` sur macOS/Linux).
+   - Vérifier les effets de fenêtre (`transparent` / `titleBarStyle` / `windowEffects`) pour garantir un rendu propre sans bordure cassée sur Windows 11 et Linux WebKitGTK, et icône tray template correcte sur chaque OS.
+3. **Tests** : test Vitest vérifiant la parité stricte des clés `fr`/`en` et l’affichage des raccourcis selon la plateforme mockée.
+
+---
+
+### T-022 · Visite guidée (`Tour`), centre d’aide (`Howto`) & génération automatisée des captures README
+- statut : à faire
+- propriétaire : —
+- dépend de : T-018, T-021
+- phase : 7
+- critère de fin : `Tour`, `glossary.ts`, `empty.ts` et `Howto` couvrent 100 % des nouvelles fonctionnalités (auto-updater, CLI `sy` intégrée, `sy mcp`, recherche hybride, synchro Git, consolidation, batch review) ; un script reproductible génère les captures `docs/captures/*.jpg` depuis le mode démo (`dev:mock`) ; tous les tests verts
+- notes : garantit une prise en main autonome et un README visuellement impeccable
+
+**Plan d’implémentation** :
+1. **Mise à jour de l’aide intégrée (`app/ui/src/help/` & `features/tour/` & `features/howto/`)** :
+   - Mettre à jour `glossary.ts` (ajouter MCP natif, recherche hybride, consolidation, minisign/mises à jour, synchro Git), `empty.ts`, `steps.ts` et `Howto`.
+   - Vérifier que chaque `data-tour` référencé dans `steps.ts` existe bien dans le DOM (test Vitest dédié).
+2. **Script de captures automatisées (`scripts/capture-screenshots.mjs` ou équivalent)** :
+   - Démarrer `npm --prefix app/ui run dev:mock`, ouvrir les écrans clés avec Playwright en taille fixe (`1280×800`, thème cohérent) et régénérer `docs/captures/*.jpg` de façon reproductible sans données personnelles.
+
+---
+
+### T-023 · Suite E2E complète, tests adversariaux / fuzzing parsers & CI bétonnée
+- statut : à faire
+- propriétaire : —
+- dépend de : T-006, T-008, T-009, T-011, T-012, T-019, T-020
+- phase : 7
+- critère de fin : un test d’intégration bout-en-bout exerce tout le cycle (`sy init --from-brain` → ingestion + capture → revue/auto-apply → recherche hybride → `sy mcp` → `sy garden --consolidate` → `sy undo` → `sy backup` multi-machines) ; corpus adversarial de tests sur `sy-ingest`, `sy-vault`, `sy-config` et `sy mcp` sans aucun panic ; `just ci` vert sur Ubuntu, macOS et Windows
+- notes : dernier filet de sécurité avant la release V1.0.0
+
+**Plan d’implémentation** :
+1. **Scénario E2E unifié (`crates/sy-cli/tests/e2e_full_lifecycle.rs`)** :
+   - Part d’un faux profil `agent-brain` + deux coffres temporaires (`AgentVault`, `PersonalVault`) + un bare remote git + LLM/embedder simulé.
+   - Enchaîne tout le cycle de vie utilisateur et vérifie chaque invariant (empreintes, undo, masquage de secrets, zéro sortie réseau non déclarée).
+2. **Tests adversariaux (zéro panic)** :
+   - PDF tronqués/corrompus, archives ZIP zip-bomb / path-traversal (`../../evil.md`), JSON-RPC tronqué/gigantesque sur `sy mcp`, TOML malformé, noms de fichiers réservés Windows (`CON`, `NUL`, caractères nuls), symlinks sortant du coffre.
+3. **CI (`.github/workflows/synapse-ci.yml`)** :
+   - S’assurer que tous les nouveaux tests (E2E, SSRF, MCP, accessibilité, bindings TS, `check-boundaries.sh`, `cargo deny`) tournent et passent sur les 3 OS sans flakiness.
+
+---
+
+### T-024 · Distribution complète (Homebrew Cask, Winget, notes de release auto) & livraison V1.0.0
+- statut : à faire
+- propriétaire : —
+- dépend de : T-003, T-022, T-023
+- phase : 7
+- critère de fin : `docs/RELEASE.md` documente la procédure complète (clés minisign, signature/notarisation Apple & Windows, publication tag) ; `.github/workflows/synapse-release.yml` extrait automatiquement les notes de version depuis `CHANGELOG.md` et publie les manifestes Homebrew Cask / Winget (ou artefacts prêts à pousser) ; `README.md`, `INSTALL.md`, `docs/ARCHITECTURE.md` et `CHANGELOG.md` sont 100 % alignés pour `v1.0.0`
+- notes : dernière étape pour une distribution grand public sans friction sur macOS, Windows et Linux
+
+**Plan d’implémentation** :
+1. **Release workflow (`.github/workflows/synapse-release.yml`)** :
+   - Extraire automatiquement la section correspondante de `CHANGELOG.md` comme corps de la GitHub Release.
+   - Produire en artefact un fichier `synapse.rb` (Homebrew Cask pointant vers le `.dmg` universal + SHA-256 calculé) et un manifeste Winget YAML pour faciliter la mise à jour d’un tap Homebrew / dépôt Winget.
+   - Vérifier que `latest.json`, les `.sig`, les installeurs, les archives CLI `sy` autonomes, les SBOM CycloneDX et `SHA256SUMS` sont tous complets et cohérents.
+2. **Documentation finale** :
+   - Mettre à jour `README.md`, `INSTALL.md`, `docs/ARCHITECTURE.md`, `docs/RELEASE.md`, `CHANGELOG.md` et cocher tous les critères de `docs/plan/phases.md`.
