@@ -371,40 +371,72 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
         help="plan"
         actions={
           current && (
-            <>
-              <div className="chips" role="tablist" aria-label="Mode d'affichage du plan">
-                {(
-                  [
-                    ["preview", "Aperçu"],
-                    ["diff", "Diff"],
-                    ["edit", hasEdits ? "Éditer •" : "Éditer"],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    role="tab"
-                    aria-selected={tab === id}
-                    disabled={!plan}
-                    className={`chip ${tab === id ? "on" : ""}`}
-                    onClick={() => setTab(id)}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <button className="btn btn-primary" disabled={!preview} onClick={() => preview && act(() => b!.approve(current, editedPlan(), preview.revision), "Plan appliqué", current)}>
-                {hasEdits ? "Accepter (modifié)" : "Accepter"}
-              </button>
-              <button className="btn" disabled={!preview} onClick={() => preview && act(() => b!.sendToInbox(current, preview.revision), "Envoyé en Inbox", current)}>
-                Envoyer en Inbox
-              </button>
-              <button className="btn btn-danger" onClick={() => act(() => b!.reject(current), "Rejeté")}>
-                Rejeter
-              </button>
-            </>
+            <div className="chips" role="tablist" aria-label="Mode d'affichage du plan">
+              {(
+                [
+                  ["preview", "Aperçu"],
+                  ["diff", "Diff"],
+                  ["edit", hasEdits ? "Éditer •" : "Éditer"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  role="tab"
+                  aria-selected={tab === id}
+                  disabled={!plan}
+                  className={`chip ${tab === id ? "on" : ""}`}
+                  onClick={() => setTab(id)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           )
         }
       >
+        {current && (
+          <div
+            className="row"
+            role="toolbar"
+            aria-label="Décision sur le plan"
+            style={{
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: 12,
+              padding: "10px 14px",
+              marginBottom: 14,
+              border: "1px solid var(--border)",
+              borderRadius: "var(--r)",
+              background: "var(--bg-1)",
+            }}
+          >
+            <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
+              <button
+                className="btn btn-primary"
+                disabled={!preview}
+                onClick={() => preview && act(() => b!.approve(current, editedPlan(), preview.revision), "Plan appliqué", current)}
+              >
+                {hasEdits ? "Accepter (modifié)" : "Accepter"}
+              </button>
+              <button
+                className="btn"
+                disabled={!preview}
+                onClick={() => preview && act(() => b!.sendToInbox(current, preview.revision), "Envoyé en Inbox", current)}
+                title="Crée une note brute dans le dossier Inbox du coffre sans appliquer le classement proposé"
+              >
+                Envoyer en Inbox
+              </button>
+            </div>
+            <button
+              className="btn btn-danger"
+              onClick={() => act(() => b!.reject(current), "Rejeté")}
+              title="Ignore ce plan sans rien écrire dans le coffre"
+            >
+              Rejeter
+            </button>
+          </div>
+        )}
         {current && !selectedLoad && <LoadingBlock label="Chargement du plan…" rows={2} />}
         {loadError && (
           <div className="callout warn" role="alert">

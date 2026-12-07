@@ -8,11 +8,11 @@ export type Kind = ProviderCfg["kind"];
 export const KIND_LABEL: Record<Kind, string> = { api: "API", local: "Local", agent: "Agent CLI" };
 
 export const API_FLAVORS = [
-  { id: "anthropic", label: "Anthropic" },
-  { id: "openai", label: "OpenAI" },
-  { id: "mistral", label: "Mistral" },
-  { id: "groq", label: "Groq" },
-  { id: "openrouter", label: "OpenRouter" },
+  { id: "anthropic", label: "Anthropic", fast: "claude-haiku-4-5", smart: "claude-sonnet-4-6" },
+  { id: "openai", label: "OpenAI", fast: "gpt-4.1-mini", smart: "gpt-4.1" },
+  { id: "mistral", label: "Mistral", fast: "mistral-small-latest", smart: "mistral-large-latest" },
+  { id: "groq", label: "Groq", fast: "llama-3.3-70b-versatile", smart: "llama-3.3-70b-versatile" },
+  { id: "openrouter", label: "OpenRouter", fast: "anthropic/claude-haiku-4.5", smart: "anthropic/claude-sonnet-4.6" },
 ] as const;
 
 export const LOCAL_FLAVORS = [
@@ -124,9 +124,16 @@ export function agentCfg(name: string, adapter: string, path: string | undefined
   };
 }
 
-/** Change la saveur d'un brouillon API et propose un identifiant cohérent. */
+/** Change la saveur d'un brouillon API et pré-remplit identifiant + modèles recommandés. */
 export function withFlavor(cfg: ProviderCfg, flavor: string, taken: readonly string[]): ProviderCfg {
-  return { ...cfg, flavor, id: uniqueId(flavor, taken) };
+  const preset = API_FLAVORS.find((f) => f.id === flavor);
+  return {
+    ...cfg,
+    flavor,
+    id: uniqueId(flavor, taken),
+    model_fast: preset?.fast ?? cfg.model_fast,
+    model_smart: preset?.smart ?? cfg.model_smart,
+  };
 }
 
 /** Erreur lisible si la configuration ne peut pas être enregistrée, sinon null. */

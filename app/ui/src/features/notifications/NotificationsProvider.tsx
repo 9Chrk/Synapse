@@ -6,7 +6,7 @@ import { useSy, type FeedItem } from "../../store";
 import type { Event } from "../../ipc/api";
 import { subscribeWithRetry } from "../../ipc/eventChannel";
 import {
-  coalesce, dropToast, isNewFailure, pruneToasts, type Toast,
+  dropToast, pruneToasts, type Toast,
 } from "./burst";
 import {
   applyDismiss, dismissMessage, ipcErrorMessage, mapLimit, needsReload, retryMessage, undoDismiss,
@@ -156,16 +156,13 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     return subscribeWithRetry(b.onEvent, (e: Event) => {
       if (e.type !== "job_updated") return;
       const next = e.job as MaybeAcked;
-      const prev = lastJobs.current.get(next.id);
       lastJobs.current.set(next.id, next);
       const cur = noticesRef.current;
       if (isOpenFailure(next)) {
         const n = toNotice(next);
         const i = cur.findIndex((x) => x.id === n.id);
         commit(i < 0 ? [n, ...cur].sort((a, c) => c.at - a.at) : cur.map((x, k) => (k === i ? n : x)));
-        if (isNewFailure(prev, next) && !centerRef.current) {
-          setToasts((t) => coalesce(t, [n], Date.now()));
-        }
+        // Les échecs et blocages vont uniquement dans le tiroir Notifications (jamais en pop-up bloquant sur l'interface).
       } else if (cur.some((x) => x.id === next.id)) {
         commit(cur.filter((x) => x.id !== next.id));
       }

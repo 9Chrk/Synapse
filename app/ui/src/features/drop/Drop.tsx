@@ -156,10 +156,38 @@ export function Drop({ go }: ScreenProps) {
     requestAnimationFrame(() => (t === "paths" ? pathField.current : t === "text" ? textField.current : zone.current)?.focus());
   };
 
-  /** Zone (clic, Entrée, Espace) : sélecteur de fichiers en démo navigateur, saisie de chemins dans l'app. */
-  const pickFiles = () => {
+  /** Ouvre le sélecteur de fichiers natif de l'OS (Tauri) ou le sélecteur HTML en mode navigateur. */
+  const pickFiles = async () => {
+    if (tauri && b?.pickFiles) {
+      try {
+        const picked = await b.pickFiles();
+        if (picked.length > 0) {
+          dropFx();
+          await submit(picked);
+        }
+      } catch (e) {
+        toast(`Sélection impossible : ${String(e)}`, "error");
+      }
+      return;
+    }
     if (tauri) focusTab("paths");
     else picker.current?.click();
+  };
+
+  /** Ouvre le sélecteur de dossier natif de l'OS et dépose les fichiers réguliers qu'il contient. */
+  const pickFolder = async () => {
+    if (!b?.pickFolderFiles) return;
+    try {
+      const picked = await b.pickFolderFiles();
+      if (picked.length > 0) {
+        dropFx();
+        await submit(picked);
+      } else {
+        toast("Aucun fichier trouvé dans ce dossier.", "info");
+      }
+    } catch (e) {
+      toast(`Sélection du dossier impossible : ${String(e)}`, "error");
+    }
   };
 
   const sendPaths = async () => {
@@ -208,15 +236,16 @@ export function Drop({ go }: ScreenProps) {
 
   const action =
     tab === "files" ? (
-      tauri ? (
-        <button type="button" className="btn btn-sm" onClick={() => focusTab("paths")}>
-          Saisir des chemins
+      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+        <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => void pickFiles()}>
+          Parcourir des fichiers…
         </button>
-      ) : (
-        <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={pickFiles}>
-          Choisir des fichiers…
-        </button>
-      )
+        {tauri && b?.pickFolderFiles && (
+          <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void pickFolder()}>
+            Importer un dossier…
+          </button>
+        )}
+      </div>
     ) : tab === "paths" ? (
       <button type="button" className="btn btn-sm btn-primary" disabled={busy || pathList.length === 0} onClick={() => void sendPaths()}>
         {pathList.length === 0 ? "Ajouter" : `Ajouter ${pathList.length} fichier${pathList.length > 1 ? "s" : ""}`}
@@ -351,17 +380,17 @@ export function Drop({ go }: ScreenProps) {
                 className={`dp-zone${over ? " over" : ""}`}
                 role="button"
                 tabIndex={0}
-                aria-label={tauri ? "Zone de dépôt : glisse des fichiers ici, ou appuie sur Entrée pour saisir des chemins" : "Zone de dépôt : glisse des fichiers ici, ou appuie sur Entrée pour en choisir"}
-                onClick={pickFiles}
+                aria-label="Zone de dépôt : glisse des fichiers ici, ou appuie sur Entrée pour parcourir ton ordinateur"
+                onClick={() => void pickFiles()}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
                     e.preventDefault();
-                    pickFiles();
+                    void pickFiles();
                   }
                 }}
               >
                 <Logo size={44} />
-                <span className="dp-title">{over ? "Lâche, je m'en occupe" : "Glisse tes fichiers ici"}</span>
+                <span className="dp-title">{over ? "Lâche, je m'en occupe" : "Glisse tes fichiers ici ou clique pour parcourir"}</span>
                 <span className="dp-sub">{over ? `Destination : ${target}` : "PDF, Word, PPTX, XLSX, EPUB, Jupyter, BibTeX, EML, Markdown, images, audio…"}</span>
                 {!over && <span className="dp-sub">Ils partent dès que tu les lâches.</span>}
                 {!over && (

@@ -141,22 +141,13 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
     [b, sel, scopeKey],
   );
 
-  // Recherche en direct (débouncée à 280 ms) dès 2 caractères, et relance immédiate si le filtre de coffre change.
+  // La recherche ne s'exécute qu'à la validation explicite (Entrée ou clic sur envoyer).
+  // Seul un changement de coffre sur une recherche déjà lancée la relance.
   useEffect(() => {
-    const text = q.trim();
-    if (!b || !text) return;
     const prev = lastSubmitted.current;
-    if (prev && prev.text === text && prev.scopeKey === scopeKey) return;
-    if (prev && prev.text === text && prev.scopeKey !== scopeKey) {
-      void run(text, { live: true });
-      return;
-    }
-    if (text.length < 2) return;
-    const t = setTimeout(() => {
-      void run(text, { live: true });
-    }, 280);
-    return () => clearTimeout(t);
-  }, [b, q, scopeKey, run]);
+    if (!b || !prev || prev.scopeKey === scopeKey) return;
+    void run(prev.text, { live: true });
+  }, [b, scopeKey, run]);
 
   const open = useCallback(
     async (h: SearchHit) => {
@@ -205,9 +196,16 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
   const insertFacet = (snippet: string) => {
     setQ((cur) => {
       const base = cur.trim();
-      return base ? `${base} ${snippet}` : snippet;
+      const next = base ? `${base} ${snippet}` : snippet;
+      requestAnimationFrame(() => {
+        const el = input.current;
+        if (el) {
+          el.focus();
+          el.setSelectionRange(next.length, next.length);
+        }
+      });
+      return next;
     });
-    input.current?.focus();
   };
 
   const lastHits = () => Array.from(thread.current?.querySelectorAll<HTMLButtonElement>(".turn:last-of-type .hit-open") ?? []);

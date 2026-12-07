@@ -7,7 +7,7 @@ import type { Tint } from "../search/EngravingBackground";
 import { readPref, writePref } from "../../components/collapse";
 import { TOUR_UI } from "../tour/steps";
 
-/** Réglages : apparence, configuration guidée, profil TOML brut (avancé). L'annulation vit dans Historique. */
+/** Réglages : 1) Apparence & Interface, 2) Configuration & Prise en main, 3) Avancé (profil TOML replié par défaut). */
 export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass, go }: ScreenProps) {
   const { b, toast, refresh, startTour } = useSy();
   const [toml, setToml] = useState("");
@@ -43,7 +43,7 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
 
   return (
     <div className="stack">
-      <Panel title="Apparence">
+      <Panel title="Apparence et interface">
         <div className="settings-rows">
           <div className="setting">
             <div>
@@ -82,57 +82,70 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
           </div>
         </div>
       </Panel>
-      <Panel title="Visite guidée" tour="tour-restart">
-        <div className="setting">
-          <div>
-            <b>Revoir la visite de l'interface</b>
-            <p className="hint">Quelques étapes pour retrouver où est chaque chose. Tu peux la quitter à tout moment avec Échap.</p>
+
+      <Panel title="Configuration et prise en main" tour="tour-restart">
+        <div className="settings-rows">
+          <div className="setting">
+            <div>
+              <b>Assistant de configuration</b>
+              <p className="hint">
+                Refais le questionnaire pour régénérer tes coffres, règles et modèles selon ton usage. Ton profil actuel reste intact jusqu'à validation.
+              </p>
+            </div>
+            <button className="btn btn-primary" onClick={() => go("onboarding")}>
+              Lancer ✦
+            </button>
           </div>
-          <div className="row">
+          <div className="setting">
+            <div>
+              <b>Guide d'utilisation</b>
+              <p className="hint">Comprendre en un coup d'œil comment Synapse ingère, aiguille et écrit dans tes coffres.</p>
+            </div>
             <button className="btn" onClick={() => go("howto")}>
               Comment ça marche
             </button>
+          </div>
+          <div className="setting">
+            <div>
+              <b>Visite interactive de l'interface</b>
+              <p className="hint">Tour guidé étape par étape pour retrouver où se trouve chaque écran (quittable avec Échap).</p>
+            </div>
             <button className="btn" onClick={startTour}>
               {TOUR_UI.restart}
             </button>
           </div>
         </div>
       </Panel>
-      <Panel title="Configuration guidée">
-        <div className="setting">
-          <div>
-            <b>Refaire le questionnaire</b>
-            <p className="hint">Quelques questions pour régénérer dossiers, règles et modèles selon ton usage. Ton profil actuel est conservé jusqu'à validation.</p>
-          </div>
-          <button className="btn" onClick={() => go("onboarding")}>
-            Lancer ✦
-          </button>
-        </div>
-      </Panel>
-      <Panel
-        title="Profil (TOML, avancé)"
-        actions={
-          <button
-            className="btn btn-sm btn-primary"
-            disabled={!canSave}
-            onClick={() =>
-              b!
-                .saveProfile(toml)
-                .then(() => (toast("Profil enregistré et validé", "ok"), refresh()))
-                .catch((e) => toast(String(e), "error"))
-            }
-          >
-            Valider et enregistrer
-          </button>
-        }
-      >
-        <p className="hint">Sans aucun secret : les clés API sont dans le trousseau. Le profil est validé avant d'être enregistré.</p>
+
+      <Panel title="Avancé — Profil TOML">
+        <p className="hint" style={{ marginBottom: 10 }}>
+          Édition directe de <code>profile.toml</code> (aucun secret stocké ici : les clés API restent dans le trousseau de l'OS).
+        </p>
         {loadError && (
-          <div className="callout warn" role="alert">
+          <div className="callout warn" role="alert" style={{ marginBottom: 10 }}>
             Impossible de charger le profil : {loadError}
           </div>
         )}
-        <textarea className="code" rows={24} spellCheck={false} value={toml} onChange={(e) => setToml(e.target.value)} aria-label="Profil TOML" />
+        <details open={Boolean(loadError)}>
+          <summary style={{ cursor: "pointer", fontWeight: 500, marginBottom: 10 }}>
+            Afficher l'éditeur TOML brut
+          </summary>
+          <div className="row" style={{ justifyContent: "flex-end", marginBottom: 8 }}>
+            <button
+              className="btn btn-sm btn-primary"
+              disabled={!canSave}
+              onClick={() =>
+                b!
+                  .saveProfile(toml)
+                  .then(() => (toast("Profil enregistré et validé", "ok"), refresh()))
+                  .catch((e) => toast(String(e), "error"))
+              }
+            >
+              Valider et enregistrer
+            </button>
+          </div>
+          <textarea className="code" rows={20} spellCheck={false} value={toml} onChange={(e) => setToml(e.target.value)} aria-label="Profil TOML" />
+        </details>
       </Panel>
     </div>
   );

@@ -155,4 +155,50 @@ describe("Search (SY-59)", () => {
       host.remove();
     }
   });
+
+  it("ne lance pas la recherche pendant la saisie ni au clic sur tag: / folder: avant Entrée", async () => {
+    const searchNotes = vi.fn(async () => [hit("Personal", "Note taguée")]);
+    state.store = {
+      status: { vaults: [["Personal", "/v/perso"]], allowed_hosts: [] },
+      toast: vi.fn(),
+      b: { searchNotes, openNote: vi.fn(), reindexNotes: vi.fn() },
+    };
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+
+    try {
+      await act(async () => {
+        root.render(<Search go={vi.fn()} ascii={false} setAscii={vi.fn()} />);
+      });
+
+      const tagBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent?.trim() === "tag:")!;
+      await act(async () => {
+        tagBtn.click();
+      });
+      await act(async () => {
+        await new Promise((r) => setTimeout(r, 350));
+      });
+      expect(searchNotes).not.toHaveBeenCalled();
+
+      const textarea = host.querySelector<HTMLTextAreaElement>("#search-q")!;
+      expect(textarea.value).toBe("tag:");
+
+      await act(async () => {
+        setText(textarea, "tag:maths");
+        await new Promise((r) => setTimeout(r, 350));
+      });
+      expect(searchNotes).not.toHaveBeenCalled();
+
+      await act(async () => {
+        textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      });
+      expect(searchNotes).toHaveBeenCalledTimes(1);
+      expect(searchNotes).toHaveBeenCalledWith("tag:maths", undefined, 40);
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
 });

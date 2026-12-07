@@ -21,9 +21,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, args: "--target universal-apple-darwin" }
-          - { os: windows-latest, args: "" }
-          - { os: ubuntu-22.04, args: "" }
+          - { os: macos-latest, args: "--target universal-apple-darwin", cli_asset: "sy-macos-universal.tar.gz" }
+          - { os: windows-latest, args: "", cli_asset: "sy-windows-x86_64.zip" }
+          - { os: ubuntu-22.04, args: "", cli_asset: "sy-linux-x86_64.tar.gz" }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -52,6 +52,31 @@ jobs:
           releaseName: "Synapse ${{ github.ref_name }}"
           releaseDraft: true
           args: ${{ matrix.args }}
+      - name: Construire la CLI sy (macOS universal)
+        if: matrix.os == 'macos-latest'
+        run: |
+          cargo build --release --locked -p sy-cli --target aarch64-apple-darwin
+          cargo build --release --locked -p sy-cli --target x86_64-apple-darwin
+          mkdir -p cli-dist
+          lipo -create target/aarch64-apple-darwin/release/sy target/x86_64-apple-darwin/release/sy -output cli-dist/sy
+          tar -czf "cli-dist/${{ matrix.cli_asset }}" -C cli-dist sy
+      - name: Construire la CLI sy (Linux)
+        if: matrix.os == 'ubuntu-22.04'
+        run: |
+          cargo build --release --locked -p sy-cli
+          mkdir -p cli-dist
+          cp target/release/sy cli-dist/sy
+          tar -czf "cli-dist/${{ matrix.cli_asset }}" -C cli-dist sy
+      - name: Construire la CLI sy (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          cargo build --release --locked -p sy-cli
+          New-Item -ItemType Directory -Force -Path cli-dist | Out-Null
+          Compress-Archive -Path target\release\sy.exe -DestinationPath "cli-dist\${{ matrix.cli_asset }}" -Force
+      - name: Publier l'archive CLI sy dans la release
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: gh release upload "${{ github.ref_name }}" "cli-dist/${{ matrix.cli_asset }}" --clobber
   checksums-sbom:
     needs: build
     runs-on: ubuntu-latest
@@ -70,4 +95,3 @@ jobs:
           cp sbom/*.cdx.json dl/ 2>/dev/null || true
           (cd dl && sha256sum * > SHA256SUMS)
           gh release upload "${{ github.ref_name }}" dl/SHA256SUMS sbom/*.cdx.json --clobber
-
