@@ -14,6 +14,8 @@
 
 **Thermique (E1)** : `app.thermal_mode` (`ThermalMode` de `sy-types`, défaut `balanced`, `#[serde(default)]` : un ancien profil se charge sans le champ).
 
+**Synchro Git distante** : `app.auto_sync_remote` (`bool`, défaut `false`, `#[serde(default)]` : synchro au démarrage + toutes les 20 min pour les coffres `git_push = true`).
+
 **Tests** : `cargo test -p sy-config`
 
 **Routage par contenu (D2)** : `llm_route.rs` — `[llm.classifier]`, `[[llm.routes]]` (`LlmRoute`, `RouteWhen`, `OneOrMany`, `RouteReview`), `write_action` sur watchers/règles ; validé par `validate_llm_routes`.

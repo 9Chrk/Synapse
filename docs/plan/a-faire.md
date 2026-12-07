@@ -337,8 +337,8 @@ flowchart LR
 ---
 
 ### T-011 · Synchronisation Git multi-machines automatique & import/export profil dans l’UI
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-011-git-sync-profile-ui
 - dépend de : —
 - phase : 6
 - critère de fin : `sy backup` et la boucle périodique de l’app/`sy daemon` peuvent tirer (`git pull --rebase --autostash` sûr) les commits distants même sans commit local ; les conflits sont détectés proprement (abort + notification claire sans perte de données) ; l’écran Coffres expose la config `git_backup`/`git_push` + bouton « Synchroniser maintenant » ; l’écran Réglages expose « Exporter / Importer un profil (sans secrets) » ; `just lint && just test` verts

@@ -684,11 +684,57 @@ async fn clip_url(s: State<'_, ManagedState>, url: String, vault: Option<String>
     Ok(j)
 }
 
-/// Sauvegarde Git locale des coffres (`git_backup = true`, ou un coffre précis).
+/// Sauvegarde Git des coffres (`git_backup = true`, ou un coffre précis), avec synchro distante optionnelle.
 #[tauri::command]
-async fn backup_vaults(s: State<'_, ManagedState>, vault: Option<String>) -> R<Vec<sy_engine::backup::VaultBackup>> {
+async fn backup_vaults(s: State<'_, ManagedState>, vault: Option<String>, push: Option<bool>) -> R<Vec<sy_engine::backup::VaultBackup>> {
     let eng = ready_engine(&s)?.engine;
-    tauri::async_runtime::spawn_blocking(move || eng.backup(vault.as_deref(), false)).await.map_err(e)?.map_err(e)
+    let do_push = push.unwrap_or(false);
+    tauri::async_runtime::spawn_blocking(move || eng.backup(vault.as_deref(), do_push)).await.map_err(e)?.map_err(e)
+}
+
+/// Exporte le profil courant (validé sans secret) vers un fichier `.toml` choisi par l'utilisateur.
+#[tauri::command]
+async fn export_profile(app: AppHandle, s: State<'_, ManagedState>) -> R<Option<String>> {
+    let eng = ready_engine(&s)?.engine;
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog()
+        .file()
+        .set_title("Exporter le profil Synapse (sans secrets)")
+        .set_file_name("synapse-profile.toml")
+        .add_filter("Profil Synapse (TOML)", &["toml"])
+        .save_file(move |file| {
+            let path = file.and_then(|fp| fp.into_path().ok());
+            let _ = tx.send(path);
+        });
+    let Some(path) = tauri::async_runtime::spawn_blocking(move || rx.recv().unwrap_or(None)).await.map_err(e)? else {
+        return Ok(None);
+    };
+    let out_path = path.clone();
+    tauri::async_runtime::spawn_blocking(move || eng.profile().save(&path)).await.map_err(e)?.map_err(e)?;
+    Ok(Some(out_path.to_string_lossy().into_owned()))
+}
+
+/// Importe un profil `.toml` choisi par l'utilisateur (validé avant application).
+#[tauri::command]
+async fn import_profile(app: AppHandle, s: State<'_, ManagedState>) -> R<Option<String>> {
+    let app_state = ready_engine(&s)?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog().file().set_title("Importer un profil Synapse (TOML)").add_filter("Profil Synapse (TOML)", &["toml"]).pick_file(
+        move |file| {
+            let path = file.and_then(|fp| fp.into_path().ok());
+            let _ = tx.send(path);
+        },
+    );
+    let Some(path) = tauri::async_runtime::spawn_blocking(move || rx.recv().unwrap_or(None)).await.map_err(e)? else {
+        return Ok(None);
+    };
+    let p_clone = path.clone();
+    let imported = tauri::async_runtime::spawn_blocking(move || Profile::load(&p_clone)).await.map_err(e)?.map_err(e)?;
+    let app_cfg = imported.app.clone();
+    app_state.engine.set_profile(imported).map_err(e)?;
+    sync_global_shortcuts(&app, &app_cfg);
+    restart_daemon(&app_state)?;
+    Ok(Some(path.to_string_lossy().into_owned()))
 }
 
 #[tauri::command]
@@ -1021,6 +1067,8 @@ pub fn run() {
             read_note,
             clip_url,
             backup_vaults,
+            export_profile,
+            import_profile,
             reindex_notes,
             cortex_graph,
             route_test,

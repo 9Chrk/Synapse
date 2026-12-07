@@ -18,7 +18,7 @@
 
 - **Recherche** (`search.rs`) : `reindex(vault?)` incrémental (sha256, notes supprimées retirées, lecture seule du coffre), `search(query, vault?, limit)` avec indexation paresseuse si vide ; index mis à jour après `Apply` (best effort).
 
-**Sauvegarde** : `Engine::backup(vault, push)` (`backup.rs`) : coffres `git_backup`, push seulement si `git_push` et si le périmètre ne contient aucune source marquée `secret`. L'envoi est tracé dans l'audit réseau. Le démon planifie uniquement les sauvegardes locales.
+**Sauvegarde** : `Engine::backup(vault, push)` (`backup.rs`) : coffres `git_backup`, si `push && git_push` et hors `Sensitivity::Secret` appelle `git::sync_remote` même sans commit local (`pulled`, `conflict` avec log d'erreur / audit et `reindex` après libération du verrou si `pulled > 0`). Si `app.auto_sync_remote = true`, `w_backup` synchronise au démarrage puis toutes les 20 min (tests : `tests/git_sync.rs`).
 
 **Reprise** : le moteur prend un verrou partagé pendant le traitement et un verrou exclusif avant de récupérer les jobs. `Apply` et `Garden` écrivent leur intention dans SQLite avant de modifier le coffre. La reprise restaure uniquement les versions qui correspondent aux empreintes de cette intention. Une modification extérieure est signalée comme conflit.
 

@@ -14,6 +14,7 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tint, setTint] = useState<Tint>(() => readPref<Tint>("sy.search.tint", "theme"));
+  const [autoSyncRemote, setAutoSyncRemote] = useState(false);
   const pickTint = (t: Tint) => {
     setTint(t);
     writePref("sy.search.tint", t);
@@ -34,12 +35,53 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
         setLoadError(String(e));
         toast(String(e), "error");
       });
+    b.profileJson?.()
+      .then((prof) => {
+        if (!cancelled) setAutoSyncRemote(Boolean(prof.app.auto_sync_remote));
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [b, toast]);
 
   const canSave = loaded && !loadError && toml.trim().length > 0;
+
+  const toggleAutoSyncRemote = async () => {
+    if (!b?.profileJson || !b?.saveProfileJson) return;
+    const next = !autoSyncRemote;
+    try {
+      const prof = await b.profileJson();
+      await b.saveProfileJson({ ...prof, app: { ...prof.app, auto_sync_remote: next } });
+      setAutoSyncRemote(next);
+      toast(next ? "Synchro Git distante automatique activée" : "Synchro Git distante automatique coupée", "ok");
+      refresh();
+    } catch (e) {
+      toast(String(e), "error");
+    }
+  };
+
+  const handleExportProfile = async () => {
+    try {
+      const saved = await b?.exportProfile?.();
+      if (saved) toast(`Profil exporté : ${saved}`, "ok");
+    } catch (e) {
+      toast(String(e), "error");
+    }
+  };
+
+  const handleImportProfile = async () => {
+    try {
+      const loadedPath = await b?.importProfile?.();
+      if (!loadedPath) return;
+      const nextToml = await b?.getProfile();
+      if (typeof nextToml === "string") setToml(nextToml);
+      toast(`Profil importé : ${loadedPath}`, "ok");
+      refresh();
+    } catch (e) {
+      toast(String(e), "error");
+    }
+  };
 
   return (
     <div className="stack">
@@ -85,6 +127,35 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
 
       <Panel title="Configuration et prise en main" tour="tour-restart">
         <div className="settings-rows">
+          <div className="setting">
+            <div>
+              <b>Synchronisation Git distante automatique</b>
+              <p className="hint">
+                Au démarrage puis toutes les 20 minutes, tire et pousse les coffres autorisés (« Synchroniser avec origin », hors contenu secret).
+              </p>
+            </div>
+            <button
+              className="switch"
+              role="switch"
+              aria-checked={autoSyncRemote}
+              aria-label="Synchronisation Git distante automatique"
+              onClick={toggleAutoSyncRemote}
+            />
+          </div>
+          <div className="setting">
+            <div>
+              <b>Partager ou restaurer la configuration</b>
+              <p className="hint">Exporte ou importe un profil complet au format TOML, sans aucune clé API (les secrets restent dans le trousseau OS).</p>
+            </div>
+            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <button className="btn" onClick={handleExportProfile}>
+                Exporter mon profil (sans secrets)
+              </button>
+              <button className="btn" onClick={handleImportProfile}>
+                Importer un profil
+              </button>
+            </div>
+          </div>
           <div className="setting">
             <div>
               <b>Assistant de configuration</b>
