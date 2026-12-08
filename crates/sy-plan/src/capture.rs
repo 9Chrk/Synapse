@@ -125,7 +125,7 @@ fn refs_md(f: &CapturedFact, source: &str) -> String {
     }
 }
 
-/// Fiche projet existante (`lic-booking` ↔ `LIC Booking.md`), sinon `None`.
+/// Fiche projet existante (`mon-projet` ↔ `Mon Projet.md`), sinon `None`.
 fn find_project_note(vault: &Vault, dir: &str, project: &str) -> Option<String> {
     let norm = |s: &str| -> String {
         let l: String = s.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();

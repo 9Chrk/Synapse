@@ -10,6 +10,7 @@ pub mod backup;
 pub mod budget;
 pub mod capture;
 pub mod classify;
+pub mod context;
 pub mod courses;
 pub mod graph;
 pub mod history;
@@ -758,7 +759,8 @@ impl Engine {
     pub fn apply_usage_preset(&self, preset_id: &str) -> SyResult<PresetDiff> {
         let mut last_diff: Option<PresetDiff> = None;
         self.update_profile_retrying(|p| {
-            let (next, diff) = sy_onboarding::apply_usage_preset(&self.presets_dir, p, preset_id)?;
+            let (next, diff) =
+                sy_onboarding::apply_usage_preset_with_user(Some(&self.paths.user_presets()), &self.presets_dir, p, preset_id)?;
             *p = next;
             last_diff = Some(diff);
             Ok(())
@@ -1273,6 +1275,15 @@ impl Engine {
             })
             .collect();
         LlmDetection { ollama, agents }
+    }
+
+    /// Persiste l'option « lancer au démarrage (minimisé dans la barre de menus) » dans `app.launch_at_login`.
+    pub fn set_launch_at_login(&self, enabled: bool) -> SyResult<()> {
+        self.update_profile_retrying(|p| {
+            p.app.launch_at_login = enabled;
+            Ok(())
+        })?;
+        Ok(())
     }
 
     pub fn status(&self) -> SyResult<Status> {
@@ -1906,6 +1917,19 @@ impl Engine {
         &self.pricing
     }
 
+    /// Purge les artefacts transitoires anciens (`raw`/`doc`/`redacted`) et compacte SQLite (`VACUUM`).
+    pub fn compact_db(&self, retention_days: Option<u32>) -> SyResult<sy_queue::CompactReport> {
+        let _owner = sy_vault::lock_shared(&self.lock_dir.join("jobs.lock"))?;
+        let days = retention_days.unwrap_or(self.profile().app.artifact_retention_days);
+        let cutoff = if days == 0 { sy_types::iso_hours_ago(-1) } else { sy_types::iso_hours_ago(i64::from(days) * 24) };
+        let rep = self.queue.compact(&cutoff)?;
+        self.hub.log(
+            "info",
+            format!("compaction SQLite : {} artefact(s) purgé(s), {} B -> {} B", rep.pruned_artifacts, rep.bytes_before, rep.bytes_after),
+        );
+        Ok(rep)
+    }
+
     pub fn registry(&self) -> &Registry {
         &self.registry
     }
@@ -2177,11 +2201,9 @@ fn sy_vault_bootstrap(root: &Path) -> SyResult<()> {
 }
 
 fn load_pricing(paths: &AppPaths, presets: &Path) -> Pricing {
-    for p in [paths.user_presets().join("pricing.toml"), presets.join("pricing.toml")] {
-        if let Ok(t) = std::fs::read_to_string(&p) {
-            if let Ok(pr) = Pricing::parse(&t) {
-                return pr;
-            }
+    if let Some((t, _)) = sy_config::presets::read_preset(Some(&paths.user_presets()), Some(presets), "pricing.toml") {
+        if let Ok(pr) = Pricing::parse(&t) {
+            return pr;
         }
     }
     Pricing::default()
@@ -2487,5 +2509,26 @@ mod wave3b1_tests {
         e.queue.set_state(&j.id, JobState::Running, None).unwrap();
         assert!(e.recover_abandoned_jobs_inner(true).unwrap());
         assert_eq!(e.queue.get(&j.id).unwrap().unwrap().state, JobState::Failed);
+    }
+
+    #[test]
+    fn t013_compact_db_and_reopen_running_to_queued() {
+        let (dir, vault, _inbox, e) = make_engine(Arc::new(sy_secrets::MemoryStore::default()));
+        let paths = e.paths.clone();
+        let (j_run, _) = e.submit_bytes("crash-open.md", None, b"open crash".to_vec(), SourceKind::Drop, None).unwrap();
+        let (j_old, _) = e.submit_bytes("old-done.md", None, b"x".repeat(4096), SourceKind::Drop, None).unwrap();
+        e.queue.set_state(&j_run.id, JobState::Running, None).unwrap();
+        e.queue.set_state(&j_old.id, JobState::Applied, None).unwrap();
+        drop(e);
+
+        // Réouverture après crash : `Running` repasse en `Queued`.
+        let reopened = Engine::open(paths, dir.path().join("presets"), Arc::new(sy_secrets::MemoryStore::default())).unwrap();
+        assert_eq!(reopened.queue.get(&j_run.id).unwrap().unwrap().state, JobState::Queued);
+        assert!(reopened.queue.get_artifact(&j_old.id, "raw").unwrap().is_some());
+
+        let rep = reopened.compact_db(Some(0)).unwrap();
+        assert_eq!(rep.pruned_artifacts, 1);
+        assert!(reopened.queue.get_artifact(&j_old.id, "raw").unwrap().is_none());
+        let _ = vault;
     }
 }

@@ -55,24 +55,22 @@ fn d_out() -> u32 {
     4_000
 }
 
-/// Charge `pipelines/<name>.toml` (presets utilisateur d'abord).
+/// Charge `pipelines/<name>.toml` (presets utilisateur > disque > embarqués).
 pub fn load(user: &Path, bundled: &Path, name: &str) -> SyResult<PipelineCfg> {
     if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         return Err(SyError::Config(format!("nom de pipeline invalide : {name}")));
     }
-    for dir in [user, bundled] {
-        let p = dir.join("pipelines").join(format!("{name}.toml"));
-        if let Ok(t) = std::fs::read_to_string(&p) {
-            let cfg: PipelineCfg = toml::from_str(&t).map_err(|e| SyError::Config(format!("{} : {e}", p.display())))?;
-            for must in [Stage::Detect, Stage::Convert, Stage::Archive, Stage::Redact, Stage::Plan, Stage::Review, Stage::Apply] {
-                if !cfg.stages.contains(&must) {
-                    return Err(SyError::Config(format!("pipeline {name} : l'étape {must} est obligatoire (sécurité / traçabilité)")));
-                }
-            }
-            return Ok(cfg);
+    let rel = format!("pipelines/{name}.toml");
+    let Some((t, origin)) = sy_config::presets::read_preset(Some(user), Some(bundled), &rel) else {
+        return Err(SyError::Config(format!("pipeline introuvable : {name}")));
+    };
+    let cfg: PipelineCfg = toml::from_str(&t).map_err(|e| SyError::Config(format!("{origin}:{rel} : {e}")))?;
+    for must in [Stage::Detect, Stage::Convert, Stage::Archive, Stage::Redact, Stage::Plan, Stage::Review, Stage::Apply] {
+        if !cfg.stages.contains(&must) {
+            return Err(SyError::Config(format!("pipeline {name} : l'étape {must} est obligatoire (sécurité / traçabilité)")));
         }
     }
-    Err(SyError::Config(format!("pipeline introuvable : {name}")))
+    Ok(cfg)
 }
 
 /// Estimation de tokens d'un job selon son pipeline : 0 sans étape LLM ; sinon distill

@@ -10,12 +10,10 @@ pub fn template(e: &Engine, name: &str) -> SyResult<String> {
     if name.split('/').count() > 2 || !name.split('/').all(seg_ok) {
         return Err(SyError::Config(format!("nom de prompt invalide : {name}")));
     }
-    for dir in [e.paths.user_presets(), e.presets_dir.clone()] {
-        if let Ok(t) = std::fs::read_to_string(dir.join("prompts").join(format!("{name}.md"))) {
-            return Ok(t);
-        }
-    }
-    Err(SyError::Config(format!("prompt introuvable : {name}")))
+    let rel = format!("prompts/{name}.md");
+    sy_config::presets::read_preset(Some(&e.paths.user_presets()), Some(&e.presets_dir), &rel)
+        .map(|(t, _)| t)
+        .ok_or_else(|| SyError::Config(format!("prompt introuvable : {name}")))
 }
 
 pub(crate) fn lang_label(language: &str) -> &str {
@@ -54,4 +52,33 @@ pub fn render(e: &Engine, name: &str, folders: &[String], inbox: &str, language:
     let folders_str = folders.join(", ");
     let cat = if catalog.is_empty() { "(aucune)".to_string() } else { catalog.join(", ") };
     Ok(substitute_once(&template(e, name)?, &[("folders", &folders_str), ("inbox", inbox), ("language", lang), ("catalog", &cat)]))
+}
+
+#[cfg(test)]
+#[allow(clippy::disallowed_methods)]
+mod tests {
+    use super::*;
+    use std::sync::Arc;
+    use sy_config::AppPaths;
+
+    #[test]
+    fn prompt_and_pipeline_fall_back_to_embedded_and_honor_user_override() {
+        let d = tempfile::tempdir().unwrap();
+        let paths = AppPaths::under(&d.path().join("sy-home"));
+        paths.ensure().unwrap();
+        let vault = d.path().join("V");
+        std::fs::create_dir_all(&vault).unwrap();
+        std::fs::write(paths.profile(), format!("version = 2\n[[vaults]]\nid = 'main'\npath = '{}'\n", vault.display())).unwrap();
+        let missing = d.path().join("missing-presets");
+        let e = Engine::open(paths.clone(), missing, Arc::new(sy_secrets::MemoryStore::default())).unwrap();
+
+        let embedded = template(&e, "distill").unwrap();
+        assert!(!embedded.trim().is_empty());
+        assert!(e.pipeline("ingest-default").is_ok());
+
+        let up = paths.user_presets().join("prompts");
+        std::fs::create_dir_all(&up).unwrap();
+        std::fs::write(up.join("distill.md"), "PROMPT PERSO").unwrap();
+        assert_eq!(template(&e, "distill").unwrap(), "PROMPT PERSO");
+    }
 }
