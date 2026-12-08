@@ -36,6 +36,9 @@ import type { CortexGraphData } from "./generated/CortexGraphData";
 import type { CortexVaultInfo } from "./generated/CortexVaultInfo";
 import type { CortexNoteNode } from "./generated/CortexNoteNode";
 import type { CortexNoteEdge } from "./generated/CortexNoteEdge";
+import type { BrainImportPreview } from "./generated/BrainImportPreview";
+import type { BrainVaultPreview } from "./generated/BrainVaultPreview";
+import type { BrainVaultRole } from "./generated/BrainVaultRole";
 import type { IpcError } from "./generated/IpcError";
 import type { PricingFile } from "./generated/PricingFile";
 import type { UsageBreakdown } from "./generated/UsageBreakdown";
@@ -80,6 +83,9 @@ export type {
   CortexVaultInfo,
   CortexNoteNode,
   CortexNoteEdge,
+  BrainImportPreview,
+  BrainVaultPreview,
+  BrainVaultRole,
   IpcError,
 };
 
@@ -248,7 +254,17 @@ export interface ProfileJson {
   llm: { policy: LlmPolicy; routing: Record<string, string>; local_fallback: boolean; monthly_budget?: number; routes?: LlmRouteJson[] };
   routing: { rules: RoutingRule[] };
   redact: { extra_patterns: string[]; entropy: boolean };
-  app: { ascii_background: boolean; updates: boolean; language: string; default_pipeline: string; preview_prompts: boolean; thermal_mode: ThermalMode };
+  app: {
+    ascii_background: boolean;
+    updates: boolean;
+    language: string;
+    default_pipeline: string;
+    preview_prompts: boolean;
+    thermal_mode: ThermalMode;
+    allow_url_fetch?: boolean;
+    auto_sync_remote?: boolean;
+    launch_at_login?: boolean;
+  };
 }
 
 export interface QuestionOption {
@@ -352,14 +368,21 @@ export interface Backend {
   readNote(vault: string, path: string): Promise<string>;
   /** Capture Web opt-in (HTTPS uniquement, nécessite app.allow_url_fetch = true). */
   clipUrl(url: string, vault?: string): Promise<Job>;
-  /** Sauvegarde Git locale des coffres. */
-  backupVaults(vault?: string): Promise<VaultBackup[]>;
+  /** Active ou désactive la capture Web opt-in (`app.allow_url_fetch`). */
+  setAllowUrlFetch?(enabled: boolean): Promise<boolean>;
+  /** Sauvegarde Git locale ou distante des coffres. */
+  backupVaults(vault?: string, push?: boolean): Promise<VaultBackup[]>;
+  /** Exporte le profil courant (sans secret) via sélecteur OS. */
+  exportProfile?(): Promise<string | null>;
+  /** Importe un profil TOML via sélecteur OS. */
+  importProfile?(): Promise<string | null>;
   /** Réindexe un coffre (ou tous) ; renvoie le nombre de notes mises à jour. */
   reindexNotes(vault?: string): Promise<number>;
   /** Graphe réel des coffres pour le Cortex (Option A). */
   cortexGraph(maxNodes?: number): Promise<CortexGraphData>;
   questionnaire(): Promise<Question[]>;
-  finishOnboarding(answers: Record<string, Answer>): Promise<string | null>;
+  detectAgentBrain?(): Promise<BrainImportPreview | null>;
+  finishOnboarding(answers: Record<string, Answer>, fromBrain?: boolean): Promise<string | null>;
   /** Règles préfaites par usage (étudiant, dev, journal…) et leur état dans le profil courant. */
   listPresets(): Promise<PresetInfo[]>;
   /** Ce que l'ajout d'un preset changerait (aucune écriture). */
@@ -372,6 +395,8 @@ export interface Backend {
   pickFolder?(): Promise<string | null>;
   /** Sélecteur natif OS d'un dossier retournant ses fichiers réguliers. */
   pickFolderFiles?(): Promise<string[]>;
+  /** Active ou désactive le lancement au démarrage de session (minimisé dans la barre de menus). */
+  setLaunchAtLogin?(enabled: boolean): Promise<boolean>;
   onEvent(cb: (e: Event) => void): Promise<() => void>;
 }
 
@@ -442,17 +467,22 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     openNote: (vault, path) => invoke("open_note", { vault, path }),
     readNote: (vault, path) => invoke("read_note", { vault, path }),
     clipUrl: (url, vault) => invoke("clip_url", { url, vault: vault ?? null }),
-    backupVaults: (vault) => invoke("backup_vaults", { vault: vault ?? null }),
+    setAllowUrlFetch: (enabled) => invoke("set_allow_url_fetch", { enabled }),
+    backupVaults: (vault, push) => invoke("backup_vaults", { vault: vault ?? null, push: push ?? false }),
+    exportProfile: () => invoke("export_profile"),
+    importProfile: () => invoke("import_profile"),
     reindexNotes: (vault) => invoke("reindex_notes", { vault: vault ?? null }),
     cortexGraph: (maxNodes) => invoke("cortex_graph", { maxNodes: maxNodes ?? 260 }),
     questionnaire: () => invoke("questionnaire"),
-    finishOnboarding: (answers) => invoke("finish_onboarding", { answers }),
+    detectAgentBrain: () => invoke("detect_agent_brain"),
+    finishOnboarding: (answers, fromBrain) => invoke("finish_onboarding", { answers, fromBrain: fromBrain ?? false }),
     listPresets: () => invoke("list_presets"),
     previewPreset: (id) => invoke("preview_preset", { id }),
     applyPreset: (id) => invoke("apply_preset", { id }),
     pickFiles: () => invoke("pick_files"),
     pickFolder: () => invoke("pick_folder"),
     pickFolderFiles: () => invoke("pick_folder_files"),
+    setLaunchAtLogin: (enabled) => invoke("set_launch_at_login", { enabled }),
     onEvent: listen,
   };
 }

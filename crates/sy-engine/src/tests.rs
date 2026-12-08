@@ -2758,3 +2758,146 @@ output_per_mtok = 8.0
     let cost = env.e.pricing().cost_opt("custom-model", 1_000_000, 500_000, 0).unwrap();
     assert!((cost - 6.0).abs() < 1e-9);
 }
+
+#[test]
+fn t008_garden_consolidate_and_undo_restores_byte_for_byte() {
+    let env = env("review", "  [vaults.folders.\"00-Index\"]\n  [vaults.folders.\"01-Projets\"]\n");
+    std::fs::create_dir_all(env.vault.join("00-Index")).unwrap();
+    std::fs::create_dir_all(env.vault.join("01-Projets")).unwrap();
+    let proj_path = env.vault.join("01-Projets/synapse.md");
+    let mem_path = env.vault.join("00-Index/MEMORY.md");
+
+    let orig_proj = "\
+---
+title: Synapse
+type: projet
+tags: [project]
+created: 2025-01-01
+updated: 2025-01-01
+---
+# Synapse
+
+## Faits
+- Activer le mode WAL SQLite sur toutes les connexions
+- activer le mode wal sqlite sur toutes les connexions !
+- Vérifier les frontières CI avant chaque PR
+
+## Récap 2024-05-01
+Ancien récapitulatif de mai 2024.
+";
+    let orig_mem = "\
+---
+title: Mémoire
+type: index
+---
+En-tête manuel intouchable.
+<!-- sy:memory:start -->
+Ancien index
+<!-- sy:memory:end -->
+Pied de page manuel intouchable.
+";
+    std::fs::write(&proj_path, orig_proj).unwrap();
+    std::fs::write(&mem_path, orig_mem).unwrap();
+
+    // Dry-run : aucune modification sur disque.
+    let dry = env.e.garden_consolidate("main", true).unwrap();
+    assert!(dry.dry_run && dry.job_id.is_none());
+    assert_eq!(dry.duplicates_pruned, 1);
+    assert_eq!(dry.recaps_archived, 1);
+    assert!(dry.memory_index_updated);
+    assert_eq!(std::fs::read_to_string(&proj_path).unwrap(), orig_proj);
+    assert_eq!(std::fs::read_to_string(&mem_path).unwrap(), orig_mem);
+
+    // Application réelle.
+    let rep = env.e.garden_consolidate("main", false).unwrap();
+    let jid = rep.job_id.clone().expect("job_id attendu");
+    assert!(!rep.dry_run);
+    assert!(env.vault.join("01-Projets/Archives/synapse-2024.md").exists());
+    let mem_after = std::fs::read_to_string(&mem_path).unwrap();
+    assert!(mem_after.contains("En-tête manuel intouchable.") && mem_after.contains("Pied de page manuel intouchable."));
+    assert!(mem_after.contains("[[01-Projets/synapse|Synapse]]"));
+
+    // Undo restaure l'état initial à l'octet près et retire la note d'archive créée.
+    env.e.undo_job(&jid).unwrap();
+    assert_eq!(std::fs::read_to_string(&proj_path).unwrap(), orig_proj);
+    assert_eq!(std::fs::read_to_string(&mem_path).unwrap(), orig_mem);
+    assert!(!env.vault.join("01-Projets/Archives/synapse-2024.md").exists());
+}
+
+#[test]
+fn t012_html_with_source_url_injects_frontmatter_in_created_note() {
+    let env = env("auto", "");
+    let mut reply = distill_reply("01-Cours");
+    reply["title"] = serde_json::json!("Synapse Web Clipper");
+    reply["body"] = serde_json::json!("Contenu essentiel de la page Web.");
+    env.e.set_provider_override("cloud", Mock::new("cloud", ProviderKind::Api, reply));
+    let html = r#"<!-- source_url: https://example.com/articles/synapse-web -->
+<html>
+  <head>
+    <title>Synapse Web Clipper</title>
+    <meta name="author" content="Jean Dupont">
+    <meta property="article:published_time" content="2026-12-01">
+    <script>evilScript()</script>
+  </head>
+  <body>
+    <nav>Navigation bruyante</nav>
+    <article><p>Contenu essentiel de la page Web.</p></article>
+    <footer>Pied de page bruyant</footer>
+  </body>
+</html>"#;
+    let (j, _) = env.e.submit_bytes("synapse-web.html", None, html.as_bytes().to_vec(), SourceKind::Drop, None).unwrap();
+    env.e.run_until_idle(20).unwrap();
+    let final_job = job(&env, &j.id);
+    assert_eq!(final_job.state, JobState::Applied, "{:?}", final_job.last_error);
+
+    let notes: Vec<String> = all_files(&env.vault)
+        .into_iter()
+        .filter(|rel| rel.ends_with(".md") && !rel.starts_with("05-Archives/"))
+        .map(|rel| std::fs::read_to_string(env.vault.join(rel)).unwrap())
+        .collect();
+    let created = notes.iter().find(|n| n.contains("Contenu essentiel de la page Web.")).expect("note Markdown créée");
+    assert!(created.contains("source_url:") && created.contains("https://example.com/articles/synapse-web"), "note :\n{created}");
+    assert!(created.contains("author:") && created.contains("Jean Dupont"), "note :\n{created}");
+    assert!(created.contains("published:") && created.contains("2026-12-01"), "note :\n{created}");
+    assert!(!created.contains("Navigation bruyante") && !created.contains("Pied de page bruyant") && !created.contains("evilScript"));
+}
+
+#[test]
+fn export_reimport_deduplicates_unchanged_items_by_sha256() {
+    let env = env("auto", "");
+    env.e.set_provider_override("cloud", Mock::new("cloud", ProviderKind::Api, distill_reply("01-Cours")));
+
+    let conv1 = serde_json::json!({
+        "id": "conv-1",
+        "title": "Conversation Un",
+        "chat_messages": [{"sender": "human", "text": "Question alpha"}]
+    });
+    let conv2 = serde_json::json!({
+        "id": "conv-2",
+        "title": "Conversation Deux",
+        "chat_messages": [{"sender": "human", "text": "Question beta"}]
+    });
+    let conv3 = serde_json::json!({
+        "id": "conv-3",
+        "title": "Conversation Trois",
+        "chat_messages": [{"sender": "human", "text": "Question gamma"}]
+    });
+
+    // Import 1 : 2 conversations -> 2 jobs Applied.
+    let export1 = serde_json::to_string(&vec![&conv1, &conv2]).unwrap();
+    drop_file(&env, "conversations.json", &export1);
+    env.e.run_until_idle(20).unwrap();
+    assert_eq!(env.e.queue.list(Some(JobState::Applied), 20).unwrap().len(), 2);
+
+    // Import 2 : mêmes 2 conversations + conv-3 -> seul conv-3 est appliqué (total 3 Applied).
+    let export2 = serde_json::to_string(&vec![&conv1, &conv2, &conv3]).unwrap();
+    drop_file(&env, "conversations.json", &export2);
+    env.e.run_until_idle(20).unwrap();
+    assert_eq!(env.e.queue.list(Some(JobState::Applied), 20).unwrap().len(), 3);
+
+    // Import 3 : sous-ensemble déjà importé (SHA d'archive différent) -> job sauté (0 nouveau job appliqué).
+    let unchanged = drop_file(&env, "conversations.json", &serde_json::to_string(&vec![&conv2, &conv3]).unwrap());
+    env.e.run_until_idle(20).unwrap();
+    assert_eq!(job(&env, &unchanged.id).state, JobState::Skipped);
+    assert_eq!(env.e.queue.list(Some(JobState::Applied), 20).unwrap().len(), 3);
+}

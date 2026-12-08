@@ -12,6 +12,6 @@
 - Annulation refusée si le fichier a été modifié depuis.
 - `purge_raw_archive` : **seule exception de suppression** ; uniquement le dossier d'archive, jail, jamais un symlink, sha256 vérifié (sinon `Conflict`).
 - `AppendBullet` d'un lien `[[cible|…]]` : doublon jugé sur la cible exacte (pas de similarité floue : `cours-1` vs `cours-2`).
-- `render.rs` est pur et partagé avec l'aperçu de revue : ce qui est montré = ce qui est écrit.
+- `render.rs` est pur et partagé avec l'aperçu de revue : ce qui est montré = ce qui est écrit (`replace_marked_block`, `prune_bullets`, `archive_section` exigent des marqueurs valides / des puces exactes / une archive cible préalablement créée, et restent 100 % annulables).
 
 **Tests** : `cargo test -p sy-vault`

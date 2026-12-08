@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 
 pub mod actions;
+pub mod brain;
 pub mod capture;
 pub mod classify;
 pub mod detect;
@@ -17,6 +18,7 @@ pub mod provider;
 pub use detect::{DetectedAgent, LlmDetection, OllamaProbe};
 pub mod system;
 pub mod vault_scan;
+pub use brain::{BrainImportPreview, BrainVaultPreview, BrainVaultRole};
 pub use capture::{CaptureOutput, CapturedFact, FactKind, FactStatus, SessionRecap};
 pub use distill::{DistillLink, DistillOutput};
 pub use preset::{PresetDiff, PresetInfo, PresetRuleBrief};
@@ -287,6 +289,24 @@ pub enum WriteOp {
         path: String,
         reason: String,
     },
+    /// Remplace uniquement le contenu strictement compris entre deux marqueurs HTML commentés.
+    ReplaceMarkedBlock {
+        path: String,
+        start_marker: String,
+        end_marker: String,
+        body: String,
+    },
+    /// Retire uniquement des puces exactes (`- ` ou `* `) identifiées comme quasi-doublons.
+    PruneBullets {
+        path: String,
+        bullets: Vec<String>,
+    },
+    /// Archive une section datée déjà copiée dans `archive_path` et ajoute `[[archive_path]]` sous `## Archives`.
+    ArchiveSection {
+        path: String,
+        heading: String,
+        archive_path: String,
+    },
 }
 
 impl WriteOp {
@@ -296,7 +316,10 @@ impl WriteOp {
             WriteOp::CreateNote { path, .. }
             | WriteOp::AppendSection { path, .. }
             | WriteOp::AppendBullet { path, .. }
-            | WriteOp::MoveToInbox { path, .. } => path,
+            | WriteOp::MoveToInbox { path, .. }
+            | WriteOp::ReplaceMarkedBlock { path, .. }
+            | WriteOp::PruneBullets { path, .. }
+            | WriteOp::ArchiveSection { path, .. } => path,
             WriteOp::AddLink { from, .. } => from,
         }
     }
@@ -307,6 +330,9 @@ impl WriteOp {
             WriteOp::AppendBullet { .. } => "append_bullet",
             WriteOp::AddLink { .. } => "add_link",
             WriteOp::MoveToInbox { .. } => "move_to_inbox",
+            WriteOp::ReplaceMarkedBlock { .. } => "replace_marked_block",
+            WriteOp::PruneBullets { .. } => "prune_bullets",
+            WriteOp::ArchiveSection { .. } => "archive_section",
         }
     }
 }

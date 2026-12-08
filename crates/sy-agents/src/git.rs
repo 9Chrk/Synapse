@@ -62,7 +62,7 @@ fn git_checked(root: &Path, step: &str, args: &[&str]) -> SyResult<RunOutput> {
 fn git_net(root: &Path, args: &[&str]) -> SyResult<RunOutput> {
     let bin = git_bin()?;
     let sub = args.iter().find(|a| !a.starts_with('-') && !a.contains('=')).copied().unwrap_or("");
-    if !matches!(sub, "remote" | "pull" | "push" | "rebase" | "rev-parse" | "ls-remote") {
+    if !matches!(sub, "remote" | "fetch" | "pull" | "push" | "rebase" | "rev-parse" | "ls-remote") {
         return Err(SyError::Egress(format!("sous-commande git « {sub} » non autorisée")));
     }
     if args.iter().any(|a| *a == "-f" || a.starts_with("--force") || a.starts_with('+')) {
@@ -210,19 +210,41 @@ fn only_timestamps_changed(diff: &str) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SyncReport {
     pub branch: String,
-    /// `pull --rebase` a réussi (ou la branche n'existe pas encore côté `origin`).
+    /// `true` lorsque la branche distante existe et a été vérifiée / synchronisée sans conflit.
     pub pulled: bool,
+    /// Nombre exact de commits distants tirés depuis `origin`.
+    pub pulled_commits: usize,
     pub pushed: bool,
+    /// `true` en cas de conflit de rebase (annulé immédiatement via `git rebase --abort`).
+    pub conflict: bool,
+    pub conflict_detail: Option<String>,
     /// Pas de remote `origin` : rien fait.
     pub skipped_no_origin: bool,
 }
 
+fn rev_list_count(root: &Path, range: &str) -> usize {
+    git(root, &["rev-list", "--count", range])
+        .ok()
+        .filter(|o| o.status == Some(0))
+        .and_then(|o| o.stdout.trim().parse::<usize>().ok())
+        .unwrap_or(0)
+}
+
 /// **Seul accès réseau hors `sy-llm`**, opt-in (`git_push = true`, ADR 0007) :
-/// `pull --rebase --autostash origin <branche>` puis `push origin <branche>`, vers le dépôt
-/// git de l'utilisateur. Jamais `--force` ; en cas d'échec du pull, le rebase est abandonné
-/// (`rebase --abort`) et le push n'a pas lieu. Sans `origin`, ne fait rien.
+/// `fetch` puis `pull --rebase --autostash origin <branche>` si `origin` est en avance, puis
+/// `push origin <branche>` si la branche locale a des commits d'avance. Jamais `--force` ; en
+/// cas de conflit lors du pull, le rebase est abandonné (`rebase --abort`), le push n'a pas
+/// lieu et `conflict = true` est retourné sans corrompre le dépôt. Sans `origin`, ne fait rien.
 pub fn sync_remote(root: &Path) -> SyResult<SyncReport> {
-    let none = |branch: String| SyncReport { branch, pulled: false, pushed: false, skipped_no_origin: true };
+    let none = |branch: String| SyncReport {
+        branch,
+        pulled: false,
+        pulled_commits: 0,
+        pushed: false,
+        conflict: false,
+        conflict_detail: None,
+        skipped_no_origin: true,
+    };
     if !root.join(".git").exists() {
         return Ok(none(String::new()));
     }
@@ -238,32 +260,82 @@ pub fn sync_remote(root: &Path) -> SyResult<SyncReport> {
     // Branche encore absente côté origin (premier push) : rien à rapatrier. Détection par
     // `ls-remote --exit-code` (code 2 = aucune référence), indépendante de la langue de git.
     let probe = git_net(root, &["ls-remote", "--exit-code", "--heads", "origin", &branch])?;
-    let mut did_pull = match probe.status {
+    let remote_exists = match probe.status {
         Some(0) => true,
         Some(2) => false,
         other => {
             return Err(SyError::Other(format!("git ls-remote (statut {:?}) : {}", other, short_err(&probe.stderr))));
         }
     };
-    if did_pull {
-        let mut pull: Vec<&str> = IDENT.to_vec();
-        pull.extend(["pull", "-q", "--rebase", "--autostash", "origin", &branch]);
-        let pulled = git_net(root, &pull)?;
-        if pulled.status != Some(0) {
-            // Repli : même détection sur le message (locale forcée à C).
-            if pulled.stderr.contains("couldn't find remote ref") {
-                did_pull = false;
-            } else {
-                let _ = git_net(root, &["rebase", "--abort"]);
-                return Err(SyError::Other(format!("git pull --rebase (conflit ?) — push annulé : {}", short_err(&pulled.stderr))));
-            }
+
+    let mut did_pull = false;
+    let mut pulled_commits = 0usize;
+    let mut needs_push = false;
+
+    if remote_exists {
+        let fetched = git_net(root, &["fetch", "-q", "origin", &branch])?;
+        if fetched.status != Some(0) {
+            return Err(SyError::Other(format!("git fetch (statut {:?}) : {}", fetched.status, short_err(&fetched.stderr))));
         }
+        let behind = rev_list_count(root, "HEAD..FETCH_HEAD");
+        if behind > 0 {
+            let mut pull: Vec<&str> = IDENT.to_vec();
+            pull.extend(["pull", "-q", "--rebase", "--autostash", "origin", &branch]);
+            let pulled = git_net(root, &pull)?;
+            if pulled.status != Some(0) {
+                if pulled.stderr.contains("couldn't find remote ref") {
+                    did_pull = false;
+                } else {
+                    let combined = format!("{}{}", pulled.stdout, pulled.stderr);
+                    let rebase_dir = root.join(".git").join("rebase-merge").exists() || root.join(".git").join("rebase-apply").exists();
+                    let is_conflict = rebase_dir
+                        || combined.contains("CONFLICT")
+                        || combined.contains("could not apply")
+                        || combined.contains("Merge conflict");
+                    let _ = git_net(root, &["rebase", "--abort"]);
+                    if is_conflict {
+                        return Ok(SyncReport {
+                            branch,
+                            pulled: false,
+                            pulled_commits: 0,
+                            pushed: false,
+                            conflict: true,
+                            conflict_detail: Some(short_err(&combined)),
+                            skipped_no_origin: false,
+                        });
+                    }
+                    return Err(SyError::Other(format!("git pull --rebase — push annulé : {}", short_err(&pulled.stderr))));
+                }
+            } else {
+                did_pull = true;
+                pulled_commits = behind;
+            }
+        } else {
+            did_pull = true;
+        }
+        needs_push = rev_list_count(root, "FETCH_HEAD..HEAD") > 0;
+    } else if git(root, &["rev-parse", "--verify", "HEAD"]).is_ok_and(|o| o.status == Some(0)) {
+        needs_push = true;
     }
-    let pushed = git_net(root, &["push", "-q", "origin", &branch])?;
-    if pushed.status != Some(0) {
-        return Err(SyError::Other(format!("git push (statut {:?}) : {}", pushed.status, short_err(&pushed.stderr))));
+
+    let mut did_push = false;
+    if needs_push {
+        let pushed = git_net(root, &["push", "-q", "origin", &branch])?;
+        if pushed.status != Some(0) {
+            return Err(SyError::Other(format!("git push (statut {:?}) : {}", pushed.status, short_err(&pushed.stderr))));
+        }
+        did_push = true;
     }
-    Ok(SyncReport { branch, pulled: did_pull, pushed: true, skipped_no_origin: false })
+
+    Ok(SyncReport {
+        branch,
+        pulled: did_pull,
+        pulled_commits,
+        pushed: did_push,
+        conflict: false,
+        conflict_detail: None,
+        skipped_no_origin: false,
+    })
 }
 
 /// Masque les identifiants d'une URL (`https://user:token@hôte` → `https://***@hôte`).

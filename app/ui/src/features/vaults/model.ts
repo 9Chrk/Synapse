@@ -135,7 +135,7 @@ export const POLICY_HELP = {
   never_llm: "Classement par règles seulement, aucun modèle appelé.",
 } as const;
 
-/** Dernier segment d'un chemin (« ~/Obsidian/ULBVault » → « ULBVault »). */
+/** Dernier segment d'un chemin (« ~/Obsidian/MonCoffre » → « MonCoffre »). */
 export function basename(path: string): string {
   const parts = path.replace(/[\\/]+$/, "").split(/[\\/]/);
   return parts[parts.length - 1] || path;
@@ -170,25 +170,35 @@ export function feedCount(p: ProfileJson, id: string): number {
   return r.watchers.length + r.rules.length + rolesOf(r).length;
 }
 
-/** Résumé et tonalité de toast pour `backupVaults()` (SY-13). */
+/** Résumé et tonalité de toast pour `backupVaults()` (SY-13 / T-011). */
 export function backupFeedback(reports: VaultBackup[]): { text: string; level: "ok" | "info" | "warn" | "error" } {
   if (reports.length === 0) {
     return { text: "Aucun coffre sauvegardé", level: "info" };
   }
   const parts = reports.map((r) => {
+    if (r.conflict) return `${r.vault} : conflit Git (rebase annulé — aucune donnée perdue)${r.error ? ` — ${r.error}` : ""}`;
     if (r.error) return `${r.vault} : échec — ${r.error}`;
     if (r.skipped_no_repo) return `${r.vault} : ignoré (aucun dépôt Git)`;
-    if (r.committed) {
-      const pushNote = r.pushed === true ? " (poussé)" : r.pushed === false ? " (sans remote origin)" : "";
-      return `${r.vault} : ${r.files} fichier(s) sauvegardé(s)${pushNote}`;
+    const pullNote = r.pulled > 0 ? `${r.pulled} commit(s) tiré(s)` : "";
+    const pushNote = r.pushed === true ? "poussé" : r.pushed === false ? "sans remote origin" : "";
+    if (r.committed || r.pulled > 0 || r.pushed !== null) {
+      const details = [
+        r.committed ? `${r.files} fichier(s) sauvegardé(s)` : "",
+        pullNote,
+        pushNote,
+      ].filter(Boolean);
+      if (r.committed && !r.pulled && r.pushed !== null) {
+        return `${r.vault} : ${r.files} fichier(s) sauvegardé(s) (${pushNote})`;
+      }
+      return `${r.vault} : ${details.join(" · ")}`;
     }
     return `${r.vault} : déjà à jour (aucun changement)`;
   });
-  const level: "ok" | "info" | "warn" | "error" = reports.some((r) => !!r.error)
+  const level: "ok" | "info" | "warn" | "error" = reports.some((r) => Boolean(r.error) || r.conflict)
     ? "error"
     : reports.some((r) => r.skipped_no_repo)
       ? "warn"
-      : reports.some((r) => r.committed)
+      : reports.some((r) => r.committed || r.pulled > 0 || r.pushed === true)
         ? "ok"
         : "info";
   return { text: parts.join(" · "), level };

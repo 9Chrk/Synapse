@@ -4,4 +4,4 @@
  * Opération d'écriture. **Jamais** de suppression ni de réécriture d'une note
  * existante (hors note créée par le même plan).
  */
-export type WriteOp = { "op": "create_note", path: string, frontmatter: Array<[string, string]>, body: string, } | { "op": "append_section", path: string, heading: string, body: string, } | { "op": "append_bullet", path: string, section: string, bullet: string, } | { "op": "add_link", from: string, to: string, label: string, } | { "op": "move_to_inbox", path: string, reason: string, };
+export type WriteOp = { "op": "create_note", path: string, frontmatter: Array<[string, string]>, body: string, } | { "op": "append_section", path: string, heading: string, body: string, } | { "op": "append_bullet", path: string, section: string, bullet: string, } | { "op": "add_link", from: string, to: string, label: string, } | { "op": "move_to_inbox", path: string, reason: string, } | { "op": "replace_marked_block", path: string, start_marker: string, end_marker: string, body: string, } | { "op": "prune_bullets", path: string, bullets: Array<string>, } | { "op": "archive_section", path: string, heading: string, archive_path: string, };

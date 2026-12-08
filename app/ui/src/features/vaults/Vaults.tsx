@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
-import type { LintReport, LlmPolicy, ProfileJson, VaultCandidate, VaultCfg, VaultDetection, VaultHealth } from "../../ipc/api";
+import type { LintReport, LlmPolicy, ProfileJson, VaultBackup, VaultCandidate, VaultCfg, VaultDetection, VaultHealth } from "../../ipc/api";
 import type { ScreenProps } from "../../nav";
 import { useSy } from "../../store";
 import { Icon, type IconName } from "../../components/Icon";
@@ -213,14 +213,24 @@ export function Vaults({ go }: ScreenProps) {
                   .then((n) => toast(`${n} fichier(s) mis à jour (annulable)`, "ok"))
                   .catch((e) => toast(String(e), "error"))
               }
-              onBackup={() =>
-                b
-                  .backupVaults(v.id)
+              onBackup={(push = false) =>
+                (dirty && push && typeof b.saveProfileJson === "function"
+                  ? b.saveProfileJson(p).then(() => {
+                      setCachedProfile?.(p);
+                      setSaved(JSON.stringify(p));
+                    })
+                  : Promise.resolve()
+                )
+                  .then(() => b.backupVaults(v.id, push))
                   .then((reports) => {
                     const fb = backupFeedback(reports);
                     toast(fb.text, fb.level);
+                    return reports[0] ?? null;
                   })
-                  .catch((e) => toast(String(e), "error"))
+                  .catch((e) => {
+                    toast(String(e), "error");
+                    return null;
+                  })
               }
             />
           )}
@@ -401,14 +411,25 @@ interface DetailProps {
   onRemove: () => void;
   onLint: () => Promise<LintReport | null>;
   onGarden: () => void;
-  onBackup: () => void;
+  onBackup: (push?: boolean) => Promise<VaultBackup | null>;
 }
 
 function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLint, onGarden, onBackup }: DetailProps) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const [lint, setLint] = useState<LintReport | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncReport, setSyncReport] = useState<VaultBackup | null>(null);
   const refs = refsOf(p, v.id);
   const set: SetV = (patch) => edit((cur) => patchVault(cur, v.id, patch));
+  const runSync = async (push: boolean) => {
+    setSyncing(true);
+    try {
+      const r = await onBackup(push);
+      if (r) setSyncReport(r);
+    } finally {
+      setSyncing(false);
+    }
+  };
   const renameErr =
     renaming !== null
       ? idError(
@@ -484,7 +505,7 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
           <button className="btn btn-sm btn-ghost" onClick={onGarden} title="Relie les notes entre elles et colore le graphe (annulable)">
             <Icon name="leaf" size={14} /> Jardiner
           </button>
-          <button className="btn btn-sm btn-ghost" onClick={onBackup} title="Crée un instantané Git local de ce coffre">
+          <button className="btn btn-sm btn-ghost" onClick={() => void runSync(false)} title="Crée un instantané Git local de ce coffre">
             <Icon name="history" size={14} /> Sauvegarder
           </button>
         </div>
@@ -544,9 +565,52 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
         <Folders v={v} set={set} />
       </Block>
 
+      <Block n="04" title="Synchronisation Git" hint="Sauvegardes locales et synchronisation distante multi-machines via Git.">
+        <div className="vx-maint">
+          <label>
+            <Toggle
+              on={Boolean(v.git_backup)}
+              label="Commit local auto"
+              onChange={(x) => set(x ? { git_backup: true } : { git_backup: false, git_push: false })}
+            />
+            <span>
+              <b>Commit local auto</b> crée un commit Git local toutes les 10 minutes si des notes ont changé
+            </span>
+          </label>
+          <label>
+            <Toggle
+              on={Boolean(v.git_push)}
+              label="Synchroniser avec origin"
+              onChange={(x) => set(x ? { git_backup: true, git_push: true } : { git_push: false })}
+            />
+            <span>
+              <b>Synchroniser avec origin</b>{" "}
+              {v.sensitivity === "secret"
+                ? "bloqué sur un coffre secret (aucune donnée secrète ne sort sur le réseau)"
+                : "tire les changements distants (pull --rebase) et pousse vers origin"}
+            </span>
+          </label>
+        </div>
+        <div className="row" style={{ marginTop: 10, gap: 10, flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            disabled={syncing || !v.git_backup}
+            onClick={() => void runSync(Boolean(v.git_push))}
+          >
+            <Icon name="history" size={14} /> {syncing ? "Synchronisation…" : "Synchroniser maintenant"}
+          </button>
+          {syncReport && (
+            <span className={syncReport.conflict || syncReport.error ? "callout warn" : "hint"} role="status">
+              {backupFeedback([syncReport]).text}
+            </span>
+          )}
+        </div>
+      </Block>
+
       <details className="vx-more">
         <summary>
-          <span className="vx-n">04</span>
+          <span className="vx-n">05</span>
           <b>Avancé</b>
           <span className="vx-more-sub">modèles par tâche, types de notes, entretien</span>
           <Icon name="chevron" size={14} className="chev" />

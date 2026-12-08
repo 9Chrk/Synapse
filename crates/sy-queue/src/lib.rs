@@ -129,6 +129,23 @@ pub struct StorageStats {
     pub artifacts_by_state: Vec<(String, u64)>,
 }
 
+/// Résultat d'une compaction de la base SQLite (`Queue::compact`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CompactReport {
+    pub pruned_artifacts: usize,
+    pub bytes_before: u64,
+    pub bytes_after: u64,
+    pub pages_before: u64,
+    pub pages_after: u64,
+}
+
+/// Résultat de vérification d'intégrité SQLite (`Queue::integrity_check`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct DbIntegrity {
+    pub ok: bool,
+    pub messages: Vec<String>,
+}
+
 /// Empreinte SHA-256 hexadécimale minuscule.
 pub fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
@@ -223,19 +240,82 @@ fn e(err: rusqlite::Error) -> SyError {
     SyError::Other(format!("sqlite: {err}"))
 }
 
+const MAX_MIGRATION_BACKUPS: usize = 3;
+
+/// Sauvegarde atomique `<db>.bak-v<old>` avant une migration de schéma, en conservant
+/// au plus `MAX_MIGRATION_BACKUPS` sauvegardes récentes. Sûr face aux ouvertures concurrentes.
+fn backup_before_migration(conn: &Connection, path: &Path, old_version: i64) -> SyResult<()> {
+    let Some(parent) = path.parent() else { return Ok(()) };
+    let Some(fname) = path.file_name().and_then(|n| n.to_str()) else { return Ok(()) };
+    let dst = parent.join(format!("{fname}.bak-v{old_version}"));
+    if dst.exists() {
+        return Ok(());
+    }
+    let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+    let seq = ID_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp = parent.join(format!("{fname}.bak-tmp-{}-{seq}", std::process::id()));
+    std::fs::copy(path, &tmp).map_err(|err| SyError::Other(format!("backup pré-migration : {err}")))?;
+    let link_res = std::fs::hard_link(&tmp, &dst);
+    match link_res {
+        Ok(()) => {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        Err(_) => {
+            if !dst.exists() {
+                std::fs::rename(&tmp, &dst).map_err(|e2| {
+                    let _ = std::fs::remove_file(&tmp);
+                    SyError::Other(format!("backup pré-migration : {e2}"))
+                })?;
+            } else {
+                let _ = std::fs::remove_file(&tmp);
+            }
+        }
+    }
+    prune_migration_backups(path, MAX_MIGRATION_BACKUPS)?;
+    Ok(())
+}
+
+fn prune_migration_backups(path: &Path, keep: usize) -> SyResult<()> {
+    let Some(parent) = path.parent() else { return Ok(()) };
+    let Some(fname) = path.file_name().and_then(|n| n.to_str()) else { return Ok(()) };
+    let prefix = format!("{fname}.bak-v");
+    let Ok(rd) = std::fs::read_dir(parent) else { return Ok(()) };
+    let mut backups: Vec<(std::time::SystemTime, u64, std::path::PathBuf)> = vec![];
+    for entry in rd.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if let Some(rest) = name.strip_prefix(&prefix) {
+            if let Ok(ver) = rest.parse::<u64>() {
+                let mtime = entry.metadata().and_then(|m| m.modified()).unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+                backups.push((mtime, ver, entry.path()));
+            }
+        }
+    }
+    if backups.len() <= keep {
+        return Ok(());
+    }
+    backups.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    for (_, _, old_path) in backups.into_iter().skip(keep) {
+        let _ = std::fs::remove_file(old_path);
+    }
+    Ok(())
+}
+
 impl Queue {
     pub fn open(path: &Path) -> SyResult<Self> {
         if let Some(d) = path.parent() {
             std::fs::create_dir_all(d).map_err(|x| SyError::Other(x.to_string()))?;
         }
-        Self::init(Connection::open(path).map_err(e)?)
+        Self::init(Connection::open(path).map_err(e)?, Some(path))
     }
 
     pub fn open_in_memory() -> SyResult<Self> {
-        Self::init(Connection::open_in_memory().map_err(e)?)
+        Self::init(Connection::open_in_memory().map_err(e)?, None)
     }
 
-    fn init(mut conn: Connection) -> SyResult<Self> {
+    fn init(mut conn: Connection, db_path: Option<&Path>) -> SyResult<Self> {
         conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(e)?;
 
         // Vérifier la version AVANT tout PRAGMA d'écriture ou DDL afin de ne jamais
@@ -256,6 +336,11 @@ impl Queue {
         conn.execute_batch(CONNECTION_PRAGMAS).map_err(e)?;
 
         if !has_meta || current < SCHEMA_VERSION || uv < SCHEMA_VERSION || meta_v != Some(SCHEMA_VERSION) {
+            if let Some(path) = db_path {
+                if page_count > 0 && current < SCHEMA_VERSION {
+                    backup_before_migration(&conn, path, current)?;
+                }
+            }
             migrate(&mut conn)?;
         }
         Ok(Self { conn: Mutex::new(conn), high_prio_streak: AtomicU32::new(0) })
@@ -948,6 +1033,49 @@ impl Queue {
     /// Libère quelques pages libres de la base interne sans bloquer longuement.
     pub fn incremental_vacuum(&self, pages: usize) -> SyResult<()> {
         self.c().execute_batch(&format!("PRAGMA incremental_vacuum({pages});")).map_err(e)
+    }
+
+    /// Supprime les gros artefacts transitoires (`raw`, `doc`, `redacted`) des jobs terminaux
+    /// (`applied` / `skipped`) antérieurs à `older_than_iso`. Préserve `undo`, `audit`, `plan` et `applied`.
+    pub fn prune_old_raw_artifacts(&self, older_than_iso: &str) -> SyResult<usize> {
+        self.c()
+            .execute(
+                "DELETE FROM artifacts
+                 WHERE key IN ('raw', 'doc', 'redacted')
+                   AND job_id IN (
+                     SELECT id FROM jobs
+                     WHERE state IN ('applied', 'skipped') AND updated_at < ?1
+                   )",
+                [older_than_iso],
+            )
+            .map_err(e)
+    }
+
+    /// Purge les artefacts anciens puis exécute un checkpoint WAL suivi d'un `VACUUM` complet.
+    pub fn compact(&self, older_than_iso: &str) -> SyResult<CompactReport> {
+        let before = self.storage_stats()?;
+        let pruned_artifacts = self.prune_old_raw_artifacts(older_than_iso)?;
+        {
+            let c = self.c();
+            c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM;").map_err(e)?;
+        }
+        let after = self.storage_stats()?;
+        Ok(CompactReport {
+            pruned_artifacts,
+            bytes_before: before.page_count.saturating_mul(before.page_size),
+            bytes_after: after.page_count.saturating_mul(after.page_size),
+            pages_before: before.page_count,
+            pages_after: after.page_count,
+        })
+    }
+
+    /// Vérifie la cohérence structurelle de la base (`PRAGMA integrity_check(10)`).
+    pub fn integrity_check(&self) -> SyResult<DbIntegrity> {
+        let c = self.c();
+        let mut st = c.prepare("PRAGMA integrity_check(10)").map_err(e)?;
+        let messages: Vec<String> = st.query_map([], |r| r.get(0)).map_err(e)?.collect::<Result<Vec<_>, _>>().map_err(e)?;
+        let ok = messages.len() == 1 && messages[0].eq_ignore_ascii_case("ok");
+        Ok(DbIntegrity { ok, messages })
     }
 
     /// Trace d'une purge — jamais de contenu du document, seulement des compteurs.
@@ -2376,5 +2504,120 @@ mod tests {
         assert_eq!(recent.len(), 2);
         assert_eq!(recent[0].1, "direct");
         assert_eq!(recent[1].1, "direct");
+    }
+
+    #[test]
+    fn migration_creates_backup_and_rotates_to_three_max() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sy.sqlite");
+        {
+            let c = Connection::open(&path).unwrap();
+            c.execute_batch(
+                "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 INSERT INTO meta VALUES('schema','1');
+                 CREATE TABLE jobs (id TEXT PRIMARY KEY, kind TEXT NOT NULL, source TEXT NOT NULL, sha256 TEXT NOT NULL,
+                  state TEXT NOT NULL, stage TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, priority INTEGER NOT NULL DEFAULT 0,
+                  est_tokens INTEGER NOT NULL DEFAULT 0, vault TEXT, pipeline TEXT NOT NULL, last_error TEXT,
+                  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+                 CREATE TABLE usage (id INTEGER PRIMARY KEY AUTOINCREMENT, provider TEXT NOT NULL, model TEXT NOT NULL,
+                  input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL, cached_tokens INTEGER NOT NULL,
+                  cost REAL NOT NULL, measured INTEGER NOT NULL, job_id TEXT, at TEXT NOT NULL, latency_ms INTEGER NOT NULL);
+                 CREATE TABLE undo (id INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT NOT NULL, vault TEXT NOT NULL,
+                  entry TEXT NOT NULL, applied_at TEXT NOT NULL, reverted INTEGER NOT NULL DEFAULT 0);
+                 CREATE TABLE note_embeddings (vault TEXT NOT NULL, path TEXT NOT NULL, model TEXT NOT NULL,
+                  dims INTEGER NOT NULL, vec BLOB NOT NULL, fingerprint TEXT NOT NULL, PRIMARY KEY (vault, path));",
+            )
+            .unwrap();
+        }
+        // Pré-peuple 3 anciennes sauvegardes pour vérifier la rétention max = 3 après création de `.bak-v1`.
+        std::fs::write(dir.path().join("sy.sqlite.bak-v0"), b"old0").unwrap();
+        std::fs::write(dir.path().join("sy.sqlite.bak-v2"), b"old2").unwrap();
+        std::fs::write(dir.path().join("sy.sqlite.bak-v3"), b"old3").unwrap();
+
+        let _q = Queue::open(&path).unwrap();
+        let mut kept: Vec<String> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|n| n.strip_prefix("sy.sqlite.bak-v").is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())))
+            .collect();
+        kept.sort();
+        assert!(kept.len() <= 3, "maximum 3 sauvegardes conservées : {kept:?}");
+
+        let bak_v1 = dir.path().join("sy.sqlite.bak-v1");
+        assert!(bak_v1.is_file(), "backup pré-migration .bak-v1 attendu");
+        let bak_conn = Connection::open(&bak_v1).unwrap();
+        let old_schema: String = bak_conn.query_row("SELECT value FROM meta WHERE key='schema'", [], |r| r.get(0)).unwrap();
+        assert_eq!(old_schema, "1");
+    }
+
+    #[test]
+    fn compact_prunes_old_transient_artifacts_and_preserves_undo_audit_and_recent() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("compact.sqlite");
+        let q = Queue::open(&path).unwrap();
+
+        let (j_old_app, _) = q.enqueue(JobKind::Ingest, src("old-app"), "p", Some("v"), 0, 1).unwrap();
+        let (j_old_skip, _) = q.enqueue(JobKind::Ingest, src("old-skip"), "p", Some("v"), 0, 1).unwrap();
+        let (j_recent, _) = q.enqueue(JobKind::Ingest, src("recent"), "p", Some("v"), 0, 1).unwrap();
+        let (j_failed, _) = q.enqueue(JobKind::Ingest, src("failed"), "p", Some("v"), 0, 1).unwrap();
+
+        let big = vec![b'a'; 64 * 1024];
+        q.put_artifact(&j_old_app.id, "raw", &big).unwrap();
+        q.put_artifact(&j_old_app.id, "doc", b"doc").unwrap();
+        q.put_artifact(&j_old_app.id, "redacted", b"red").unwrap();
+        q.put_artifact(&j_old_app.id, "plan", b"keep-plan").unwrap();
+        q.put_artifact(&j_old_app.id, "applied", b"keep-applied").unwrap();
+
+        q.put_artifact(&j_old_skip.id, "raw", &big).unwrap();
+        q.put_artifact(&j_recent.id, "raw", b"keep-recent").unwrap();
+        q.put_artifact(&j_failed.id, "raw", b"keep-failed").unwrap();
+
+        q.set_state(&j_old_app.id, JobState::Applied, None).unwrap();
+        q.set_state(&j_old_skip.id, JobState::Skipped, Some("skip")).unwrap();
+        q.set_state(&j_recent.id, JobState::Applied, None).unwrap();
+        q.set_state(&j_failed.id, JobState::Failed, Some("err")).unwrap();
+
+        {
+            let c = q.c();
+            c.execute(
+                "UPDATE jobs SET updated_at = '2020-01-01T00:00:00Z' WHERE id IN (?1, ?2, ?3)",
+                params![j_old_app.id, j_old_skip.id, j_failed.id],
+            )
+            .unwrap();
+        }
+        q.record_undo(&j_old_app.id, "v", &[serde_json::json!({"vault": "v", "path": "n.md"})]).unwrap();
+        q.record_egress(&EgressRecord {
+            at: now_iso(),
+            provider: "p".into(),
+            host: "api.example.com".into(),
+            bytes_out: 10,
+            bytes_in: 20,
+            tokens: 5,
+            payload_sha256: "sha".into(),
+            allowed: true,
+            reason: "ok".into(),
+        })
+        .unwrap();
+
+        let rep = q.compact(&sy_types::iso_hours_ago(90 * 24)).unwrap();
+        assert_eq!(rep.pruned_artifacts, 4);
+        assert!(rep.bytes_after <= rep.bytes_before);
+
+        assert!(q.get_artifact(&j_old_app.id, "raw").unwrap().is_none());
+        assert!(q.get_artifact(&j_old_app.id, "doc").unwrap().is_none());
+        assert!(q.get_artifact(&j_old_app.id, "redacted").unwrap().is_none());
+        assert!(q.get_artifact(&j_old_app.id, "plan").unwrap().is_some());
+        assert!(q.get_artifact(&j_old_app.id, "applied").unwrap().is_some());
+        assert!(q.get_artifact(&j_old_skip.id, "raw").unwrap().is_none());
+        assert!(q.get_artifact(&j_recent.id, "raw").unwrap().is_some());
+        assert!(q.get_artifact(&j_failed.id, "raw").unwrap().is_some());
+
+        assert_eq!(q.undo_for_job(&j_old_app.id).unwrap().len(), 1);
+        assert_eq!(q.list_egress(10).unwrap().len(), 1);
+
+        let chk = q.integrity_check().unwrap();
+        assert!(chk.ok, "{chk:?}");
+        assert_eq!(chk.messages, vec!["ok".to_string()]);
     }
 }

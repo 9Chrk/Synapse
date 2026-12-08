@@ -117,7 +117,7 @@ export function mockBackend(): Backend {
     llm: { policy: "local_first", routing: { classify: "ollama", distill: "anthropic" }, local_fallback: true, monthly_budget: 5 },
     routing: { rules: [{ pattern: "facture", on: "name", action: "route", vault: "perso", folder: "04-Administratif" }] },
     redact: { extra_patterns: [], entropy: true },
-    app: { ascii_background: true, updates: false, language: "fr", default_pipeline: "ingest-default", preview_prompts: true, thermal_mode: "balanced" },
+    app: { ascii_background: true, updates: false, language: "fr", default_pipeline: "ingest-default", preview_prompts: true, thermal_mode: "balanced", allow_url_fetch: false },
   };
   // Même règle que le cœur : un job qui quitte `failed` perd son acquittement.
   const emit = (e: Event) => {
@@ -451,12 +451,28 @@ export function mockBackend(): Backend {
       acked_at: null,
       last_error: null,
     }),
-    backupVaults: async (vault) => [
-      { vault: vault ?? "perso", files: 2, committed: true, skipped_no_repo: false, pushed: null, error: null },
+    setAllowUrlFetch: async (enabled) => {
+      profile = { ...profile, app: { ...profile.app, allow_url_fetch: enabled } };
+      return enabled;
+    },
+    backupVaults: async (vault, push) => [
+      {
+        vault: vault ?? "perso",
+        files: 2,
+        committed: true,
+        pulled: 0,
+        conflict: false,
+        skipped_no_repo: false,
+        pushed: push ? true : null,
+        error: null,
+      },
     ],
+    exportProfile: async () => "/tmp/synapse-profile.toml",
+    importProfile: async () => "/tmp/synapse-profile.toml",
     reindexNotes: async () => MOCK_NOTE_COUNT,
     cortexGraph: async () => ({ vaults: [], nodes: [], edges: [], total_notes: 0, truncated: false, ambiguous_links: 0, unresolved_links: 0 }),
     questionnaire: async () => questions,
+    detectAgentBrain: async () => null,
     finishOnboarding: async () => null,
     scanVaultPath: async (path) => {
       const p = path.trim().replace(/[\\/]+$/, "");
@@ -475,6 +491,10 @@ export function mockBackend(): Backend {
       const [next, diff] = applyMockPreset(presetOf(id), profile);
       profile = next;
       return diff;
+    },
+    setLaunchAtLogin: async (enabled) => {
+      profile = { ...profile, app: { ...profile.app, launch_at_login: enabled } };
+      return enabled;
     },
     onEvent: async (cb) => {
       listeners.push(cb);
