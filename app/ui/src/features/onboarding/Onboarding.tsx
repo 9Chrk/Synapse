@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Answer, Question } from "../../ipc/api";
+import type { Answer, BrainImportPreview, Question } from "../../ipc/api";
 import type { ScreenProps } from "../../nav";
 import { useSy } from "../../store";
 import { Pre } from "../../components/ui";
@@ -127,12 +127,24 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
   const [busy, setBusy] = useState(false);
   const [launchAtLogin, setLaunchAtLogin] = useState(false);
+  const [brain, setBrain] = useState<BrainImportPreview | null>(null);
+  const [useBrain, setUseBrain] = useState(false);
 
   useEffect(() => {
+    let cancelled = false;
     b?.questionnaire().then((q) => {
+      if (cancelled) return;
       setQs(q);
       setCur(nextQuestion(q, null, {}));
     });
+    b?.detectAgentBrain?.()
+      .then((pv) => {
+        if (!cancelled && pv && pv.vaults.length > 0) setBrain(pv);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [b]);
 
   useEffect(() => {
@@ -167,7 +179,7 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
     }
     setBusy(true);
     try {
-      const custom = await b!.finishOnboarding(a);
+      const custom = await (useBrain ? b!.finishOnboarding(a, true) : b!.finishOnboarding(a));
       if (launchAtLogin && b?.setLaunchAtLogin) {
         try {
           await b.setLaunchAtLogin(true);
@@ -184,7 +196,7 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
     } finally {
       setBusy(false);
     }
-  }, [cur, busy, live, qs, b, toast, refresh, launchAtLogin]);
+  }, [cur, busy, live, qs, b, toast, refresh, launchAtLogin, useBrain]);
 
   const back = useCallback(() => {
     if (!history.length) return;
@@ -352,6 +364,36 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
               </p>
             )}
           </hgroup>
+          {cur.id === "vault_path" && brain && (
+            <section className="panel onb-vp ok" aria-label="Profil agent-brain détecté" style={{ marginBottom: 12 }}>
+              <p className="onb-vp-title">
+                <span aria-hidden="true">✓ </span>
+                Profil agent-brain détecté ({brain.vaults.map((v) => v.name).join(", ")})
+              </p>
+              <p className="hint" style={{ marginBottom: 8 }}>
+                {brain.vaults.length} coffre(s) ({brain.memory_mode})
+                {brain.hooks_synapse ? " · hooks Synapse actifs" : ""}
+              </p>
+              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                <button
+                  type="button"
+                  className={useBrain ? "btn btn-sm" : "btn btn-sm btn-primary"}
+                  onClick={() => {
+                    setUseBrain(true);
+                    if (brain.vaults[0]?.path) setDraft(brain.vaults[0].path);
+                    toast("Coffres agent-brain pré-remplis", "ok");
+                  }}
+                >
+                  {useBrain ? "✓ Pré-rempli depuis agent-brain" : "Pré-remplir automatiquement"}
+                </button>
+                {useBrain && (
+                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => setUseBrain(false)}>
+                    Annuler
+                  </button>
+                )}
+              </div>
+            </section>
+          )}
           {choice && (
             <div className={`onb-options ${cur.options.length <= 3 ? "few" : ""}`} role={multi ? "group" : "radiogroup"} aria-labelledby={`q-${cur.id}`}>
               {cur.options.map((o, i) => {

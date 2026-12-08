@@ -20,8 +20,10 @@ use sy_types::{ProviderKind, ReviewPolicy, Sensitivity, SyError, SyResult};
 
 pub mod capture;
 pub mod kb_import;
+pub mod presets;
 pub mod vaults;
 pub use capture::CaptureCfg;
+pub use presets::PresetOrigin;
 pub use vaults::{VaultCandidate, VaultDetection, VaultHealth, VaultRefs};
 
 pub const PROFILE_VERSION: u32 = 2;
