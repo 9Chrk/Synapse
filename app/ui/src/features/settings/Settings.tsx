@@ -6,6 +6,7 @@ import { TINTS } from "../search/Search";
 import type { Tint } from "../search/EngravingBackground";
 import { readPref, writePref } from "../../components/collapse";
 import { TOUR_UI } from "../tour/steps";
+import { PluginsSection } from "./PluginsSection";
 
 /** Réglages : 1) Apparence & Interface, 2) Configuration & Prise en main, 3) Avancé (profil TOML replié par défaut). */
 export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass, go }: ScreenProps) {
@@ -116,6 +117,8 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
           </div>
         </div>
       </Panel>
+
+      <PluginsSection />
 
       <Panel title="Avancé — Profil TOML">
         <p className="hint" style={{ marginBottom: 10 }}>

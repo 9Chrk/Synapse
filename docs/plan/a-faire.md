@@ -459,8 +459,8 @@ flowchart LR
 ---
 
 ### T-017 · Gestionnaire de plugins WASM dans l’UI & plugins utiles prêts à l’emploi
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-017-wasm-plugin-manager-and-plugins
 - dépend de : —
 - phase : 6
 - critère de fin : l’UI expose une section Plugins permettant de lister, activer/désactiver par pipeline et tester un plugin WASM sur un texte d’exemple en bac à sable (`wasmi`) ; deux plugins concrets et utiles (`normaliser-frontmatter` et `nettoyer-transcript`) sont livrés dans `plugins/` avec leurs tests ; `just lint && just test` verts

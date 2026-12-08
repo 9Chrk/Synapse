@@ -23,6 +23,9 @@ pub const DEFAULT_FUEL: u64 = 200_000_000;
 pub const MAX_MEMORY: usize = 64 * 1024 * 1024;
 pub const MAX_OUTPUT: usize = 4 * 1024 * 1024;
 pub const MAX_MODULE_BYTES: u64 = 16 * 1024 * 1024;
+pub const TEST_MAX_INPUT: usize = 256 * 1024;
+pub const TEST_FUEL: u64 = 20_000_000;
+pub const TEST_MAX_MEMORY: usize = 8 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Manifest {
@@ -112,13 +115,32 @@ impl Plugin {
         Self::from_bytes(m, &bytes)
     }
 
-    /// Exécute la transformation texte → texte.
+    /// Exécute la transformation texte → texte avec les bornes nominales du manifeste.
     pub fn process(&self, input: &str) -> SyResult<String> {
+        let fuel = self.manifest.fuel.unwrap_or(DEFAULT_FUEL).min(DEFAULT_FUEL * 5);
+        self.process_with_limits(input, fuel, MAX_MEMORY)
+    }
+
+    /// Exécute un essai interactif en bac à sable avec bornes renforcées (taille d'entrée, carburant, mémoire).
+    pub fn process_sandbox_test(&self, input: &str) -> SyResult<String> {
+        if input.len() > TEST_MAX_INPUT {
+            return Err(SyError::Other(format!(
+                "plugin {} : texte de test trop volumineux (max {} Ko)",
+                self.manifest.name,
+                TEST_MAX_INPUT / 1024
+            )));
+        }
+        let fuel = self.manifest.fuel.unwrap_or(TEST_FUEL).min(TEST_FUEL);
+        self.process_with_limits(input, fuel, TEST_MAX_MEMORY)
+    }
+
+    /// Exécute la transformation texte → texte en appliquant explicitement `max_fuel` et `max_memory`.
+    pub fn process_with_limits(&self, input: &str, max_fuel: u64, max_memory: usize) -> SyResult<String> {
         let err = |m: String| SyError::Other(format!("plugin {} : {m}", self.manifest.name));
-        let limits = StoreLimitsBuilder::new().memory_size(MAX_MEMORY).memories(1).tables(4).table_elements(10_000).instances(1).build();
+        let limits = StoreLimitsBuilder::new().memory_size(max_memory).memories(1).tables(4).table_elements(10_000).instances(1).build();
         let mut store = Store::new(&self.engine, HostState { limits });
         store.limiter(|s| &mut s.limits);
-        store.set_fuel(self.manifest.fuel.unwrap_or(DEFAULT_FUEL).min(DEFAULT_FUEL * 5)).map_err(|e| err(e.to_string()))?;
+        store.set_fuel(max_fuel).map_err(|e| err(e.to_string()))?;
         let linker = Linker::<HostState>::new(&self.engine);
         let inst = linker.instantiate(&mut store, &self.module).and_then(|p| p.start(&mut store)).map_err(|e| err(e.to_string()))?;
         let mem = inst.get_memory(&store, "memory").ok_or_else(|| err("export « memory » manquant".into()))?;

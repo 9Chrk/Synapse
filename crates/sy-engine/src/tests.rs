@@ -541,6 +541,55 @@ fn plugin_stage_runs_in_sandbox() {
 }
 
 #[test]
+fn plugin_manager_lists_toggles_persists_and_tests_in_sandbox() {
+    let env = env("auto", "");
+    let overview = env.e.list_plugins().unwrap();
+    let names: Vec<&str> = overview.plugins.iter().map(|p| p.name.as_str()).collect();
+    for expected in ["espaces", "majuscules", "nettoyer-transcript", "normaliser-frontmatter"] {
+        assert!(names.contains(&expected), "plugin manquant : {expected} dans {names:?}");
+    }
+    assert!(overview.pipelines.contains(&"ingest-default".to_string()));
+    assert!(!overview.plugins.iter().find(|p| p.name == "normaliser-frontmatter").unwrap().enabled);
+
+    // Essai en bac à sable sur les deux nouveaux plugins (+ masquage de secrets en sortie)
+    let res_fm = env
+        .e
+        .test_plugin(
+            "normaliser-frontmatter",
+            "---\ntitle: Demo\ntags: [Été, #algo, ete]\n---\nSecret: sk-ant-api03-abcdefghijklmnopqrstuvwxyz1234567890\n",
+        )
+        .unwrap();
+    assert!(res_fm.changed);
+    assert!(res_fm.output.contains("tags: [algo, ete]"), "{}", res_fm.output);
+    assert!(!res_fm.output.contains("sk-ant-api03-"), "un secret ne doit jamais fuiter hors d'un plugin");
+
+    let res_tr = env.e.test_plugin("nettoyer-transcript", "[00:00:01.000 --> 00:00:03.000] Euh, salut.\n").unwrap();
+    assert_eq!(res_tr.output, "salut.\n");
+    assert!(env.e.test_plugin("inexistant", "x").is_err());
+
+    // Activation sur `ingest-default`, persistance utilisateur et exécution pendant l'ingestion
+    let enabled_ov = env.e.toggle_plugin("normaliser-frontmatter", "ingest-default", true).unwrap();
+    let nf = enabled_ov.plugins.iter().find(|p| p.name == "normaliser-frontmatter").unwrap();
+    assert!(nf.enabled);
+    assert!(nf.pipelines.contains(&"ingest-default".to_string()));
+    assert!(env.e.paths.user_presets().join("pipelines/ingest-default.toml").is_file());
+
+    let cloud = Mock::new("cloud", ProviderKind::Api, distill_reply("01-Cours"));
+    env.e.set_provider_override("cloud", cloud.clone());
+    let j = drop_file(&env, "note-tags.md", "---\ntags: [\"Projet Test\", Éducation]\n---\nContenu.\n");
+    env.e.run_until_idle(10).unwrap();
+    assert_eq!(job(&env, &j.id).state, JobState::Applied);
+    let sent = cloud.seen.lock().unwrap()[0].prompt.clone();
+    assert!(sent.contains("tags: [education, projet-test]"), "le plugin activé doit transformer le texte avant le LLM : {sent}");
+
+    // Désactivation sur `ingest-default`
+    let disabled_ov = env.e.toggle_plugin("normaliser-frontmatter", "ingest-default", false).unwrap();
+    let nf2 = disabled_ov.plugins.iter().find(|p| p.name == "normaliser-frontmatter").unwrap();
+    assert!(!nf2.enabled);
+    assert!(nf2.pipelines.is_empty());
+}
+
+#[test]
 fn pipeline_must_keep_security_stages() {
     let env = env("auto", "");
     let user = env.e.paths.user_presets().join("pipelines");

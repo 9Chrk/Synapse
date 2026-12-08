@@ -63,6 +63,17 @@ impl AppPaths {
     pub fn user_presets(&self) -> PathBuf {
         self.config_dir.join("presets")
     }
+    /// Écrit atomiquement un pipeline surchargé dans `<config>/presets/pipelines/<name>.toml`.
+    pub fn write_user_pipeline(&self, name: &str, toml_text: &str) -> SyResult<PathBuf> {
+        if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+            return Err(SyError::Config(format!("nom de pipeline invalide : {name}")));
+        }
+        let dir = self.user_presets().join("pipelines");
+        std::fs::create_dir_all(&dir).map_err(|e| SyError::Config(format!("{}: {e}", dir.display())))?;
+        let path = dir.join(format!("{name}.toml"));
+        write_atomic(&path, toml_text)?;
+        Ok(path)
+    }
     pub fn ensure(&self) -> SyResult<()> {
         for d in [&self.config_dir, &self.data_dir, &self.logs_dir] {
             std::fs::create_dir_all(d).map_err(|e| SyError::Config(format!("{}: {e}", d.display())))?;

@@ -426,6 +426,40 @@ pub struct UndoReport {
     pub errors: Vec<String>,
 }
 
+/// Description d'un plugin WASM découvert (intégré ou `<config>/plugins/`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct PluginInfo {
+    pub name: String,
+    pub version: String,
+    pub description: String,
+    pub stage: String,
+    pub permissions: Vec<String>,
+    pub path: String,
+    pub user_installed: bool,
+    pub enabled: bool,
+    pub pipelines: Vec<String>,
+    pub error: Option<String>,
+}
+
+/// Résultat d'un essai en bac à sable d'un plugin WASM sur un échantillon de texte.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct PluginTestResult {
+    pub plugin: String,
+    pub output: String,
+    pub duration_ms: u64,
+    pub changed: bool,
+}
+
+/// État global des plugins WASM et des pipelines disponibles pour les activer.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct PluginsOverview {
+    pub plugins: Vec<PluginInfo>,
+    pub pipelines: Vec<String>,
+}
+
 // ------------------------------------------------------------------ LLM
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -892,6 +892,55 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       w.profile = next;
       return diff;
     },
+    listPlugins: async () => demoPluginsOverview(),
+    togglePlugin: async (name, pipeline, enabled) => {
+      const p = demoPluginsState.find((x) => x.name === name);
+      if (!p) throw new Error(`plugin introuvable : ${name}`);
+      if (!demoPipelinesList.includes(pipeline)) throw new Error(`pipeline introuvable : ${pipeline}`);
+      if (enabled && !p.pipelines.includes(pipeline)) p.pipelines.push(pipeline);
+      if (!enabled) p.pipelines = p.pipelines.filter((x) => x !== pipeline);
+      return demoPluginsOverview();
+    },
+    testPlugin: async (name, sampleText) => {
+      const exists = demoPluginsState.some((p) => p.name === name);
+      if (!exists) throw new Error(`plugin introuvable : ${name}`);
+      let output = sampleText;
+      if (name === "majuscules") output = sampleText.replace(/[a-z]/g, (c) => c.toUpperCase());
+      else if (name === "espaces") output = sampleText.replace(/ +/g, " ").replace(/ +\n/g, "\n");
+      else if (name === "nettoyer-transcript") {
+        output = sampleText
+          .replace(/^WEBVTT.*$/gm, "")
+          .replace(/\[[0-9:.,\-\s>]+\]/g, "")
+          .replace(/\b(?:euh+|heu+|hm+|mm+|uh+|um+|bah+)\b[,]?(?:\.{2,})?\s*/gi, "")
+          .replace(/ +([,.;:!?])/g, "$1")
+          .replace(/ {2,}/g, " ")
+          .trimStart();
+      } else if (name === "normaliser-frontmatter") {
+        output = sampleText.replace(/^(---\r?\n[\s\S]*?\r?\n---)/, (fm) =>
+          fm.replace(/^tags:[ \t]*\[([^\]]*)\]/m, (_m, raw) => {
+            const items = Array.from(
+              new Set(
+                raw
+                  .split(",")
+                  .map((t: string) =>
+                    t
+                      .trim()
+                      .replace(/^["'#]+|["']+$/g, "")
+                      .normalize("NFD")
+                      .replace(/[\u0300-\u036f]/g, "")
+                      .toLowerCase()
+                      .replace(/[^a-z0-9]+/g, "-")
+                      .replace(/^-+|-+$/g, ""),
+                  )
+                  .filter(Boolean),
+              ),
+            ).sort();
+            return `tags: [${items.join(", ")}]`;
+          }),
+        );
+      }
+      return { plugin: name, output, duration_ms: 1, changed: output !== sampleText };
+    },
     onEvent: async (cb) => {
       listeners.push(cb);
       if (!timer && spec.live) timer = setInterval(tick, 2200);
@@ -921,6 +970,63 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
     };
   }
   return wrapped as unknown as Backend;
+}
+
+const demoPipelinesList = ["ingest-default", "cours-pdf", "cours-sync", "transcript", "capture", "archive-only"];
+const demoPluginsState = [
+  {
+    name: "espaces",
+    version: "0.1.0",
+    description: "Exemple : fusionne les espaces consécutifs et retire les espaces de fin de ligne.",
+    stage: "redact",
+    permissions: ["text"],
+    path: "plugins/espaces",
+    user_installed: false,
+    pipelines: [] as string[],
+  },
+  {
+    name: "majuscules",
+    version: "0.1.0",
+    description: "Exemple : convertit les lettres ASCII en majuscules.",
+    stage: "redact",
+    permissions: ["text"],
+    path: "plugins/majuscules",
+    user_installed: false,
+    pipelines: [] as string[],
+  },
+  {
+    name: "nettoyer-transcript",
+    version: "0.1.0",
+    description: "Supprime les timestamps bruts (Whisper, SRT, VTT) et les hésitations orales avant la distillation.",
+    stage: "redact",
+    permissions: ["text"],
+    path: "plugins/nettoyer-transcript",
+    user_installed: false,
+    pipelines: [] as string[],
+  },
+  {
+    name: "normaliser-frontmatter",
+    version: "0.1.0",
+    description: "Normalise les tags du frontmatter YAML (minuscules, sans accents ni espaces), les trie et les déduplique.",
+    stage: "redact",
+    permissions: ["text"],
+    path: "plugins/normaliser-frontmatter",
+    user_installed: false,
+    pipelines: [] as string[],
+  },
+];
+
+function demoPluginsOverview() {
+  return {
+    pipelines: [...demoPipelinesList],
+    plugins: demoPluginsState.map((p) => ({
+      ...p,
+      permissions: [...p.permissions],
+      pipelines: [...p.pipelines],
+      enabled: p.pipelines.length > 0,
+      error: null,
+    })),
+  };
 }
 
 // Exposé pour les tests.
