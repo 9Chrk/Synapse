@@ -20,8 +20,10 @@ use sy_types::{ProviderKind, ReviewPolicy, Sensitivity, SyError, SyResult};
 
 pub mod capture;
 pub mod kb_import;
+pub mod presets;
 pub mod vaults;
 pub use capture::CaptureCfg;
+pub use presets::PresetOrigin;
 pub use vaults::{VaultCandidate, VaultDetection, VaultHealth, VaultRefs};
 
 pub const PROFILE_VERSION: u32 = 2;
@@ -609,10 +611,23 @@ pub struct AppCfg {
     /// Modèle d'embeddings local Ollama (opt-in : `None` par défaut, ex. `nomic-embed-text`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub embed_model: Option<String>,
+    /// Rétention (jours) des gros artefacts transitoires (`raw`/`doc`/`redacted`) avant purge (`sy db compact`).
+    #[serde(default = "d_artifact_retention_days")]
+    pub artifact_retention_days: u32,
+    /// Synchronisation distante Git automatique périodique (démarrage + toutes les 20 min) pour les coffres `git_push = true`.
+    #[serde(default)]
+    pub auto_sync_remote: bool,
+    /// Lancer Synapse automatiquement à l'ouverture de session (minimisé dans la barre de menus).
+    #[serde(default)]
+    pub launch_at_login: bool,
 }
 
 fn d_lang() -> String {
     "fr".into()
+}
+
+fn d_artifact_retention_days() -> u32 {
+    90
 }
 
 impl Default for AppCfg {
@@ -629,6 +644,9 @@ impl Default for AppCfg {
             whisper_model: None,
             allow_url_fetch: false,
             embed_model: None,
+            artifact_retention_days: d_artifact_retention_days(),
+            auto_sync_remote: false,
+            launch_at_login: false,
         }
     }
 }

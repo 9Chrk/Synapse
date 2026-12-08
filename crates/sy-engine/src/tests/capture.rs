@@ -585,3 +585,71 @@ fn t008_capture_auto_apply_only_for_memory_vault_preserves_review_elsewhere() {
     c.e.undo_job(&cap_id).unwrap();
     assert!(!c.mem.join("03-Debug-Runbooks/Fuite du worker.md").exists());
 }
+
+#[test]
+fn capture_supports_gemini_cli_whole_json_and_generic_jsonl() {
+    let c = cap_env("auto");
+    let gem_path = c._d.path().join("gemini-session.json");
+    let mut messages = vec![
+        serde_json::json!({"id": "0", "type": "user", "content": "Tour Gemini un."}),
+        serde_json::json!({"id": "1", "type": "gemini", "content": "Réponse un."}),
+        serde_json::json!({"id": "2", "type": "user", "content": "Tour Gemini deux."}),
+        serde_json::json!({"id": "3", "type": "gemini", "content": "Réponse deux."}),
+        serde_json::json!({"id": "4", "type": "user", "content": "Tour Gemini trois."}),
+    ];
+    // Sans '\n' final : ne doit pas être tronqué à vide.
+    let raw_gem_1 = serde_json::json!({"sessionId": "gem-cap-1", "messages": messages}).to_string();
+    assert!(!raw_gem_1.ends_with('\n'));
+    std::fs::write(&gem_path, &raw_gem_1).unwrap();
+
+    let mut req = CaptureRequest {
+        event: "AfterAgent".into(),
+        transcript_path: gem_path.clone(),
+        session_id: "gem-cap-1".into(),
+        cwd: "/home/u/mon-projet".into(),
+        force_recap: false,
+    };
+    let r1 = c.e.capture(&req).unwrap();
+    let j1 = r1.queued.expect("Gemini JSON complet doit mettre en file un job");
+    assert_eq!(r1.cursor, 5);
+    let raw1 = String::from_utf8(c.e.queue.get_artifact(&j1, "raw").unwrap().unwrap()).unwrap();
+    assert!(raw1.contains("Tour Gemini un.") && raw1.contains("Tour Gemini trois."), "{raw1}");
+
+    // Relance sans nouveau message : aucun doublon créé.
+    let r_dup = c.e.capture(&req).unwrap();
+    assert!(r_dup.queued.is_none(), "aucun job attendu sans nouveau tour");
+
+    // Ajout de 3 nouveaux tours utilisateur dans le même fichier JSON reformaté (pretty) sans '\n'.
+    messages.push(serde_json::json!({"id": "5", "type": "user", "content": "Nouveau tour quatre."}));
+    messages.push(serde_json::json!({"id": "6", "type": "gemini", "content": "Réponse quatre."}));
+    messages.push(serde_json::json!({"id": "7", "type": "user", "content": "Nouveau tour cinq."}));
+    messages.push(serde_json::json!({"id": "8", "type": "user", "content": "Nouveau tour six."}));
+    let raw_gem_2 = serde_json::to_string_pretty(&serde_json::json!({"sessionId": "gem-cap-1", "messages": messages})).unwrap();
+    std::fs::write(&gem_path, &raw_gem_2).unwrap();
+
+    let r2 = c.e.capture(&req).unwrap();
+    let j2 = r2.queued.expect("les nouveaux tours Gemini doivent être mis en file");
+    assert_eq!(r2.cursor, 9);
+    let raw2 = String::from_utf8(c.e.queue.get_artifact(&j2, "raw").unwrap().unwrap()).unwrap();
+    assert!(!raw2.contains("Tour Gemini un."), "les anciens tours ne doivent pas être rejoués : {raw2}");
+    assert!(raw2.contains("Nouveau tour quatre.") && raw2.contains("Nouveau tour six."), "{raw2}");
+
+    // Format JSONL générique.
+    let gen_path = c._d.path().join("generic.jsonl");
+    let gen_lines = [
+        serde_json::json!({"role": "user", "content": "Générique alpha."}).to_string(),
+        serde_json::json!({"role": "assistant", "content": "Réponse alpha."}).to_string(),
+        serde_json::json!({"role": "user", "content": "Générique beta."}).to_string(),
+        serde_json::json!({"role": "user", "content": "Générique gamma."}).to_string(),
+    ]
+    .join("\n")
+        + "\n";
+    std::fs::write(&gen_path, gen_lines).unwrap();
+    req.event = "Stop".into();
+    req.transcript_path = gen_path;
+    req.session_id = "gen-cap-1".into();
+    let r_gen = c.e.capture(&req).unwrap();
+    let j_gen = r_gen.queued.expect("le JSONL générique doit mettre en file un job");
+    let raw_gen = String::from_utf8(c.e.queue.get_artifact(&j_gen, "raw").unwrap().unwrap()).unwrap();
+    assert!(raw_gen.contains("Générique alpha.") && raw_gen.contains("Générique gamma."), "{raw_gen}");
+}

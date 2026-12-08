@@ -15,6 +15,7 @@
 #![allow(clippy::disallowed_methods)]
 
 pub mod adapters;
+pub mod daemon;
 pub mod git;
 pub mod tools;
 

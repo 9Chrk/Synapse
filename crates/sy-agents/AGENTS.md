@@ -7,7 +7,7 @@
 > créer un sous-process (`scripts/check-boundaries.sh`). Nom conservé pour ne pas casser les
 > branches en cours ; un renommage (`sy-proc`) reste possible plus tard.
 
-**Rôle** : agents CLI comme fournisseurs (`AgentProvider` + `adapters` : claude-code, codex, gemini, générique), outils locaux optionnels (`tools` : tesseract, whisper-cli), snapshot `git` local (`git`).
+**Rôle** : agents CLI comme fournisseurs (`AgentProvider` + `adapters` : claude-code, codex, gemini, générique), outils locaux optionnels (`tools` : tesseract, whisper-cli), snapshot `git` local (`git`), et installation/gestion du service de fond OS (`daemon` : `launchctl` macOS / `systemctl --user` Linux).
 
 **Fournisseurs agents CLI** : Synapse exige `sandbox-exec` sous macOS ou Bubblewrap avec namespaces sous Linux. Ces mécanismes masquent les chemins configurés. Le processus reçoit un répertoire de travail temporaire et une liste limitée de variables d'environnement. Le délai couvre l'exécution et la lecture des sorties. Claude Code reçoit `--tools ""`.
 
@@ -17,7 +17,7 @@
 
 **Adaptateurs** : `claude-code`, `codex`, `gemini`, `qwen-code` (`qwen`, fork Gemini CLI ; drapeaux à vérifier contre un vrai binaire), `generic`. `detect_agents()` cherche claude/codex/gemini/qwen.
 
-**Sauvegarde** : `git::backup` (commit local, jamais d'`init`) et `git::sync_remote` (pull --rebase + push vers `origin`) : seule exception réseau, opt-in par coffre (`git_push`), voir ADR 0007.
+**Sauvegarde** : `git::backup` (commit local, jamais d'`init`) et `git::sync_remote` (`fetch` + `pull --rebase --autostash` si `origin` en avance + `push` conditionnel vers `origin` ; en cas de conflit, `rebase --abort` immédiat et `SyncReport.conflict = true`) : seule exception réseau, opt-in par coffre (`git_push`), voir ADR 0007.
 
 **Tests** : `cargo test -p sy-agents` (faux agents shell : env, cwd, kill d'arbre, annulation, parsing).
 

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 
 pub mod actions;
+pub mod brain;
 pub mod capture;
 pub mod classify;
 pub mod detect;
@@ -17,6 +18,7 @@ pub mod provider;
 pub use detect::{DetectedAgent, LlmDetection, OllamaProbe};
 pub mod system;
 pub mod vault_scan;
+pub use brain::{BrainImportPreview, BrainVaultPreview, BrainVaultRole};
 pub use capture::{CaptureOutput, CapturedFact, FactKind, FactStatus, SessionRecap};
 pub use distill::{DistillLink, DistillOutput};
 pub use preset::{PresetDiff, PresetInfo, PresetRuleBrief};

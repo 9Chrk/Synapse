@@ -92,6 +92,26 @@ fn prefix_hash(text: &str, line_count: usize) -> String {
     sy_ingest::sha256_hex(joined.as_bytes())
 }
 
+fn turns_prefix_hash(turns: &[sy_ingest::capture::Turn], count: usize) -> String {
+    if count == 0 {
+        return String::new();
+    }
+    let mut joined = String::new();
+    for t in turns.iter().take(count) {
+        let role = match t.role {
+            sy_ingest::capture::Role::User => 'U',
+            sy_ingest::capture::Role::Assistant => 'A',
+        };
+        joined.push(role);
+        joined.push('|');
+        joined.push_str(&t.text);
+        joined.push('|');
+        joined.push_str(&t.tools.join(","));
+        joined.push('\n');
+    }
+    sy_ingest::sha256_hex(joined.as_bytes())
+}
+
 /// Coupe une chaîne au milieu si elle dépasse `max_chars` pour préserver début et fin.
 fn clip_head_tail(s: &str, max_chars: usize) -> String {
     const SEP: &str = "\n\n[… tronqué …]\n\n";
@@ -179,17 +199,25 @@ impl Engine {
             .and_then(|f| f.take(MAX_TRANSCRIPT_BYTES + 1).read_to_end(&mut bytes))
             .map_err(|e| SyError::Other(format!("lecture du transcript : {e}")))?;
         let mut text = String::from_utf8_lossy(&bytes).into_owned();
-        // Dernière ligne incomplète (écriture en cours) : laissée au prochain passage.
-        if !text.ends_with('\n') {
+        let whole_json = sy_ingest::capture::is_whole_json_transcript(&text);
+        // Dernière ligne incomplète (écriture en cours sur JSONL) : laissée au prochain passage.
+        if !whole_json && !text.ends_with('\n') {
             text.truncate(text.rfind('\n').map(|i| i + 1).unwrap_or(0));
         }
-        let total_lines = text.lines().count();
+        let all_turns = parse_transcript(&text);
+        let total_lines = if whole_json { all_turns.len() } else { text.lines().count() };
         let key = format!("capture:{session}");
         let prev_cursor = parse_cursor(self.queue.get_meta(&key)?.as_deref());
+        let cur_prefix = |n: usize| {
+            if whole_json {
+                turns_prefix_hash(&all_turns, n)
+            } else {
+                prefix_hash(&text, n)
+            }
+        };
         let reset = total_lines < prev_cursor.queued_lines
-            || (!prev_cursor.prefix_sha256.is_empty() && prefix_hash(&text, prev_cursor.queued_lines) != prev_cursor.prefix_sha256);
+            || (!prev_cursor.prefix_sha256.is_empty() && cur_prefix(prev_cursor.queued_lines) != prev_cursor.prefix_sha256);
         let cursor = if reset { 0 } else { prev_cursor.queued_lines };
-        let all_turns = parse_transcript(&text);
         let total_user = all_turns.iter().filter(|t| t.role == sy_ingest::capture::Role::User).count();
         let new_turns: Vec<_> = all_turns.iter().filter(|t| t.line >= cursor).cloned().collect();
         let d = decide(&req.event, &new_turns, total_user, &cfg, req.force_recap);
@@ -266,7 +294,7 @@ impl Engine {
         }
         let next_cursor = CaptureCursor {
             queued_lines: total_lines,
-            prefix_sha256: prefix_hash(&text, total_lines),
+            prefix_sha256: if whole_json { turns_prefix_hash(&all_turns, total_lines) } else { prefix_hash(&text, total_lines) },
             applied_lines: if reset { 0 } else { prev_cursor.applied_lines.min(total_lines) },
             last_job_id: Some(job.id.clone()),
         };

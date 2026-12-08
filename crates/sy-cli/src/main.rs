@@ -33,6 +33,12 @@ enum Cmd {
         /// Réponses pré-remplies (JSON : {"id_question": "texte" | ["option", …]}).
         #[arg(long)]
         answers: Option<PathBuf>,
+        /// Pré-remplir coffres et [capture] depuis ~/.config/agent-brain/profile.conf.
+        #[arg(long)]
+        from_brain: bool,
+        /// Chemin explicite vers profile.conf d'agent-brain (implique --from-brain).
+        #[arg(long)]
+        brain_profile: Option<PathBuf>,
         /// Écraser un profil existant.
         #[arg(long)]
         force: bool,
@@ -42,6 +48,12 @@ enum Cmd {
     /// Déposer des fichiers.
     Add {
         files: Vec<PathBuf>,
+        #[arg(long)]
+        vault: Option<String>,
+    },
+    /// Capturer une page Web HTTPS (`app.allow_url_fetch = true` requis).
+    AddUrl {
+        url: String,
         #[arg(long)]
         vault: Option<String>,
     },
@@ -66,8 +78,11 @@ enum Cmd {
     Capture(capture::CaptureArgs),
     /// Contexte mémoire du projet courant (hook SessionStart, lecture seule).
     Context(capture::ContextArgs),
-    /// Watchers + worker en continu (service launchd / systemd).
-    Daemon,
+    /// Watchers + worker en continu (`install|uninstall|status` pour le service OS).
+    Daemon {
+        #[command(subcommand)]
+        action: Option<DaemonCmd>,
+    },
     /// Régulation thermique : état courant (JSON) ou changement de profil (`--mode`).
     Thermal {
         /// `performance`, `balanced`, `quiet` ou `auto` (persisté dans le profil).
@@ -192,6 +207,20 @@ enum Cmd {
         #[arg(long)]
         bundle: bool,
     },
+    /// Entretien de la base interne SQLite (`compact`).
+    Db {
+        #[command(subcommand)]
+        action: DbCmd,
+    },
+}
+
+#[derive(Subcommand)]
+enum DbCmd {
+    /// Purge les gros artefacts transitoires terminés (> N jours) puis exécute `VACUUM`.
+    Compact {
+        #[arg(long)]
+        retention_days: Option<u32>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -231,6 +260,16 @@ enum ProfileCmd {
     Validate {
         path: Option<PathBuf>,
     },
+}
+
+#[derive(Subcommand)]
+enum DaemonCmd {
+    /// Installer et activer le service système (launchd sur macOS, systemd --user sur Linux).
+    Install,
+    /// Désactiver et retirer le service système.
+    Uninstall,
+    /// État du service système.
+    Status,
 }
 
 /// Presets livrés : `SY_PRESETS`, à côté du binaire, ou dans les sources.
@@ -323,12 +362,16 @@ fn ask(q: &sy_onboarding::Question) -> Result<Option<Answer>> {
     }
 }
 
-fn cmd_init(e: &Engine, answers: Option<PathBuf>, force: bool) -> Result<()> {
+fn cmd_init(e: &Engine, answers: Option<PathBuf>, from_brain: bool, brain_profile: Option<PathBuf>, force: bool) -> Result<()> {
     if e.paths.profile().exists() && !force {
         bail!("un profil existe déjà ({}) : --force pour le remplacer", e.paths.profile().display());
     }
+    if from_brain {
+        return cmd_init_from_brain(e, answers.as_deref(), brain_profile.as_deref());
+    }
     let presets = presets_dir();
-    let q = Questionnaire::parse(&std::fs::read_to_string(presets.join("questionnaire.yaml"))?)?;
+    let user_presets = e.paths.user_presets();
+    let q = Questionnaire::load(Some(&user_presets), Some(&presets))?;
     let mut a: Answers = match &answers {
         Some(p) => serde_json::from_str(&std::fs::read_to_string(p)?)?,
         None => Answers::new(),
@@ -345,7 +388,7 @@ fn cmd_init(e: &Engine, answers: Option<PathBuf>, force: bool) -> Result<()> {
     }
     let cur_prof = e.profile();
     let base = (!cur_prof.vaults.is_empty()).then_some(&cur_prof);
-    let mut p = q.build_profile(&a, &presets, base)?;
+    let mut p = q.build_profile_with_user(Some(&user_presets), &a, &presets, base)?;
     sy_onboarding::detect_folders(&mut p);
     e.set_profile(p.clone())?;
     for v in &p.vaults {
@@ -368,6 +411,150 @@ fn cmd_init(e: &Engine, answers: Option<PathBuf>, force: bool) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn cmd_init_from_brain(e: &Engine, answers: Option<&Path>, brain_profile: Option<&Path>) -> Result<()> {
+    let preview = sy_onboarding::inspect_agent_brain(brain_profile)?.with_context(|| {
+        let looked = sy_onboarding::resolve_brain_profile_path(brain_profile)
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| "~/.config/agent-brain/profile.conf".into());
+        format!("aucun profil agent-brain détecté ({looked})")
+    })?;
+    if preview.vaults.is_empty() {
+        bail!("profil agent-brain trouvé ({}), mais MEMORY={} : aucun coffre à importer", preview.profile_path, preview.memory_mode);
+    }
+
+    let presets = presets_dir();
+    let user_presets = e.paths.user_presets();
+    let mut p = if let Some(ans_path) = answers {
+        let q = Questionnaire::load(Some(&user_presets), Some(&presets))?;
+        let a: Answers = serde_json::from_str(&std::fs::read_to_string(ans_path)?)?;
+        let mut built = q.build_profile_with_user(Some(&user_presets), &a, &presets, None)?;
+        sy_onboarding::apply_brain_preview(&mut built, &preview)?;
+        built
+    } else {
+        let mut built = sy_onboarding::profile_from_brain(&preview)?;
+        configure_brain_default_llm(e, &mut built)?;
+        built
+    };
+
+    sy_onboarding::detect_folders(&mut p);
+    e.set_profile(p.clone())?;
+    for v in &p.vaults {
+        e.bootstrap_vault(&v.id)?;
+    }
+
+    println!("✓ profil Synapse créé depuis {} (MEMORY={})", preview.profile_path, preview.memory_mode);
+    for v in &p.vaults {
+        let role_note = if p.capture.vault.as_deref() == Some(&v.id) {
+            "capture agents"
+        } else if p.capture.prefs_vault.as_deref() == Some(&v.id) {
+            "préférences perso"
+        } else {
+            "coffre"
+        };
+        println!("  • {} ({role_note}) → {} [policy={:?}, git_backup={}]", v.id, v.path, v.policy, v.git_backup);
+    }
+    println!(
+        "  • [capture] enabled={}, vault={}, prefs_vault={}",
+        p.capture.enabled,
+        p.capture.vault.as_deref().unwrap_or("—"),
+        p.capture.prefs_vault.as_deref().unwrap_or("—")
+    );
+    for pc in p.providers.iter().filter(|x| x.kind == ProviderKind::Api) {
+        println!("→ enregistre la clé de {} : sy secrets set {}", pc.id, pc.id);
+    }
+    println!("✓ profil écrit : {}", e.paths.profile().display());
+    Ok(())
+}
+
+fn configure_brain_default_llm(e: &Engine, p: &mut Profile) -> Result<()> {
+    let det = e.detect_llms();
+    if atty_stdin() {
+        println!("Fournisseur LLM par défaut :");
+        if det.ollama.reachable {
+            println!("  1. Ollama local détecté ({}) [défaut]", det.ollama.models.first().map(String::as_str).unwrap_or("llama3.2:3b"));
+        } else {
+            println!("  1. Ollama local (http://127.0.0.1:11434)");
+        }
+        let first_agent = det.agents.first().map(|a| a.name.as_str()).unwrap_or("claude");
+        println!("  2. Agent CLI ({first_agent})");
+        println!("  3. API Anthropic (clé via `sy secrets set anthropic`)");
+        println!("  4. Sans IA pour l'instant (règles déterministes)");
+        let def = if det.ollama.reachable {
+            "1"
+        } else if !det.agents.is_empty() {
+            "2"
+        } else {
+            "4"
+        };
+        match prompt_line("  → choix :", Some(def))?.trim() {
+            "1" => add_ollama_provider(p, &det.ollama),
+            "2" => add_agent_provider(p, first_agent),
+            "3" => add_anthropic_provider(p),
+            _ => p.llm.policy = sy_config::LlmPolicy::Off,
+        }
+    } else if det.ollama.reachable {
+        add_ollama_provider(p, &det.ollama);
+    } else {
+        p.llm.policy = sy_config::LlmPolicy::Off;
+    }
+    Ok(())
+}
+
+fn add_ollama_provider(p: &mut Profile, ollama: &sy_types::OllamaProbe) {
+    let model = ollama.models.first().cloned().or_else(|| Some("llama3.2:3b".into()));
+    p.llm.policy = sy_config::LlmPolicy::LocalOnly;
+    p.providers.push(sy_config::ProviderCfg {
+        id: "ollama".into(),
+        kind: ProviderKind::Local,
+        flavor: Some("ollama".into()),
+        base_url: Some(ollama.base_url.clone()),
+        model_fast: model.clone(),
+        model_smart: model,
+        command: None,
+        adapter: None,
+        budget: None,
+        timeout_s: 120,
+        enabled: true,
+        priority: 100,
+    });
+}
+
+fn add_agent_provider(p: &mut Profile, name: &str) {
+    p.llm.policy = sy_config::LlmPolicy::LocalFirst;
+    p.providers.push(sy_config::ProviderCfg {
+        id: name.into(),
+        kind: ProviderKind::Agent,
+        flavor: None,
+        base_url: None,
+        model_fast: None,
+        model_smart: None,
+        command: Some(name.into()),
+        adapter: Some(if name == "claude" { "claude-code" } else { name }.into()),
+        budget: None,
+        timeout_s: 120,
+        enabled: true,
+        priority: 100,
+    });
+}
+
+fn add_anthropic_provider(p: &mut Profile) {
+    p.llm.policy = sy_config::LlmPolicy::CloudFirst;
+    p.providers.push(sy_config::ProviderCfg {
+        id: "anthropic".into(),
+        kind: ProviderKind::Api,
+        flavor: Some("anthropic".into()),
+        base_url: None,
+        model_fast: Some("claude-haiku-4-5".into()),
+        model_smart: Some("claude-sonnet-4-6".into()),
+        command: None,
+        adapter: None,
+        budget: None,
+        timeout_s: 120,
+        enabled: true,
+        priority: 100,
+    });
 }
 
 fn print_job(j: &Job) {
@@ -427,7 +614,7 @@ fn main() -> Result<()> {
     if matches!(cli.cmd, Cmd::Guard) {
         std::process::exit(guard::run());
     }
-    if std::env::var("SY_CHILD").is_ok() && matches!(cli.cmd, Cmd::Text { .. } | Cmd::Add { .. }) {
+    if std::env::var("SY_CHILD").is_ok() && matches!(cli.cmd, Cmd::Text { .. } | Cmd::Add { .. } | Cmd::AddUrl { .. }) {
         // Appel depuis un agent lancé par Synapse lui-même : pas de boucle.
         return Ok(());
     }
@@ -436,7 +623,9 @@ fn main() -> Result<()> {
     }
     let e = engine()?;
     match cli.cmd {
-        Cmd::Init { answers, force } => cmd_init(&e, answers, force)?,
+        Cmd::Init { answers, from_brain, brain_profile, force } => {
+            cmd_init(&e, answers, from_brain || brain_profile.is_some(), brain_profile, force)?
+        }
         Cmd::Status => {
             let s = e.status()?;
             out(json, &s, || {
@@ -477,6 +666,10 @@ fn main() -> Result<()> {
                 bail!("{failed} fichier(s) n'ont pas été ajoutés");
             }
         }
+        Cmd::AddUrl { url, vault } => {
+            let (j, created) = e.clip_url(&url, vault.as_deref())?;
+            out(json, &j, || println!("{} {} ({url})", if created { "+" } else { "=" }, j.id));
+        }
         Cmd::Text { title, vault, pipeline } => {
             let mut s = String::new();
             std::io::stdin().read_to_string(&mut s)?;
@@ -495,20 +688,43 @@ fn main() -> Result<()> {
         Cmd::Capture(a) => capture::cmd_capture(&e, json, &a)?,
         Cmd::Context(a) => capture::run_context(&a, Some(&e))?,
         Cmd::Guard => unreachable!("traité avant l'ouverture du moteur"),
-        Cmd::Daemon => {
-            let rx = e.subscribe();
-            let _h = e.spawn_daemon()?;
-            let _thermal = e.spawn_thermal(Box::new(sy_system::OsProbe::new()));
-            println!("synapse : watchers actifs (Ctrl+C pour arrêter)");
-            for ev in rx {
-                match ev {
-                    Event::JobUpdated { job } => print_job(&job),
-                    Event::Log { level, message } => println!("[{level}] {message}"),
-                    Event::Egress { record } => println!("[réseau] {} → {} ({})", record.provider, record.host, record.reason),
-                    _ => {}
+        Cmd::Daemon { action } => match action {
+            None => {
+                let rx = e.subscribe();
+                let _h = e.spawn_daemon()?;
+                let _thermal = e.spawn_thermal(Box::new(sy_system::OsProbe::new()));
+                println!("synapse : watchers actifs (Ctrl+C pour arrêter)");
+                for ev in rx {
+                    match ev {
+                        Event::JobUpdated { job } => print_job(&job),
+                        Event::Log { level, message } => println!("[{level}] {message}"),
+                        Event::Egress { record } => println!("[réseau] {} → {} ({})", record.provider, record.host, record.reason),
+                        _ => {}
+                    }
                 }
             }
-        }
+            Some(DaemonCmd::Install) => {
+                let exe = std::env::current_exe().context("chemin de l'exécutable introuvable")?;
+                let st = sy_agents::daemon::install_daemon(&exe, &e.paths.logs_dir)?;
+                out(json, &st, || println!("✓ service {} installé ({})", st.platform, st.service_path));
+            }
+            Some(DaemonCmd::Uninstall) => {
+                let st = sy_agents::daemon::uninstall_daemon()?;
+                out(json, &st, || println!("✓ service {} désinstallé ({})", st.platform, st.service_path));
+            }
+            Some(DaemonCmd::Status) => {
+                let st = sy_agents::daemon::daemon_status()?;
+                out(json, &st, || {
+                    println!(
+                        "service {} : {}, {} ({})",
+                        st.platform,
+                        if st.installed { "installé" } else { "absent" },
+                        if st.running { "actif" } else { "inactif" },
+                        st.service_path
+                    );
+                });
+            }
+        },
         Cmd::Thermal { mode } => {
             let status = match mode {
                 Some(m) => {
@@ -755,6 +971,17 @@ fn main() -> Result<()> {
             });
         }
         Cmd::Doctor { bundle } => doctor(&e, bundle)?,
+        Cmd::Db { action } => match action {
+            DbCmd::Compact { retention_days } => {
+                let r = e.compact_db(retention_days)?;
+                out(json, &r, || {
+                    println!(
+                        "✓ base compactée : {} artefact(s) purgé(s), {} B -> {} B ({} -> {} pages)",
+                        r.pruned_artifacts, r.bytes_before, r.bytes_after, r.pages_before, r.pages_after
+                    );
+                });
+            }
+        },
     }
     Ok(())
 }
@@ -814,20 +1041,29 @@ fn doctor_bundle_json(e: &Engine) -> Result<serde_json::Value> {
     let status = e.status()?;
     let ocr = sy_agents::tools::ocr_status();
     let storage_stats = e.queue.storage_stats().ok();
+    let db_bytes = storage_stats.as_ref().map(|s| s.page_count.saturating_mul(s.page_size));
+    let db_integrity = e.queue.integrity_check().ok();
     let hook_diagnostics = capture::summarize_hook_diagnostics(&e.paths);
     let log_file = e.paths.logs_dir.join("sy.log");
     let recent_logs: Vec<String> = std::fs::read_to_string(&log_file)
         .map(|s| s.lines().rev().take(80).map(String::from).collect::<Vec<_>>().into_iter().rev().collect())
         .unwrap_or_default();
+    let (presets_origin, presets_user_overrides) =
+        sy_config::presets::presets_source_summary(Some(&e.paths.user_presets()), Some(&e.presets_dir));
     Ok(serde_json::json!({
         "version": env!("CARGO_PKG_VERSION"),
         "os": std::env::consts::OS,
         "arch": std::env::consts::ARCH,
         "profile_exists": e.paths.profile().exists(),
         "profile_errors": p.validate(),
+        "presets_source": presets_origin.to_string(),
+        "presets_user_overrides": presets_user_overrides,
+        "presets_dir": e.presets_dir.display().to_string(),
         "counts": status.counts,
         "failed_open": status.failed_open,
         "storage_stats": storage_stats,
+        "db_bytes": db_bytes,
+        "db_integrity": db_integrity,
         "app_updates_notice": app_updates_notice(&p),
         "hook_diagnostics": hook_diagnostics,
         "vaults": p.vaults_health(),
@@ -899,11 +1135,33 @@ fn doctor(e: &Engine, bundle: bool) -> Result<()> {
     }
     println!("{} git (snapshots optionnels)", if sy_agents::which("git").is_some() { "✓" } else { "·" });
     println!("· agents détectés : {:?}", sy_agents::detect_agents().iter().map(|a| a.0.clone()).collect::<Vec<_>>());
-    println!("· presets : {}", presets_dir().display());
+    let (presets_origin, presets_user_overrides) =
+        sy_config::presets::presets_source_summary(Some(&e.paths.user_presets()), Some(&e.presets_dir));
+    let presets_detail = match (presets_origin, presets_user_overrides) {
+        (sy_config::PresetOrigin::User, _) => format!("user ({})", e.paths.user_presets().display()),
+        (sy_config::PresetOrigin::Disk, true) => {
+            format!("disk ({}) + surcharges user ({})", e.presets_dir.display(), e.paths.user_presets().display())
+        }
+        (sy_config::PresetOrigin::Disk, false) => format!("disk ({})", e.presets_dir.display()),
+        (sy_config::PresetOrigin::Embedded, true) => {
+            format!("embedded + surcharges user ({})", e.paths.user_presets().display())
+        }
+        (sy_config::PresetOrigin::Embedded, false) => "embedded".to_string(),
+    };
+    println!("· presets : {presets_detail}");
     println!("· données : {}", e.paths.data_dir.display());
+    match e.queue.integrity_check() {
+        Ok(chk) => line(chk.ok, format!("intégrité SQLite : {}", chk.messages.join(" ; "))),
+        Err(err) => line(false, format!("intégrité SQLite : erreur ({err})")),
+    }
     match e.queue.storage_stats() {
         Ok(stats) => println!("· stockage SQLite : {}", format_storage_stats(&stats)),
         Err(err) => println!("! stockage SQLite : indisponible ({err})"),
+    }
+    if let Ok(counts) = e.queue.counts() {
+        let total_jobs: u64 = counts.values().sum();
+        let details = counts.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join(", ");
+        println!("· jobs SQLite : {total_jobs} total{}", if details.is_empty() { String::new() } else { format!(" ({details})") });
     }
     if let Some(notice) = app_updates_notice(&p) {
         println!("! {notice}");
@@ -1011,6 +1269,8 @@ mod tests {
         let e = Engine::open(paths, presets_dir(), Arc::new(sy_secrets::MemoryStore::default())).unwrap();
         let bundle = doctor_bundle_json(&e).unwrap();
         assert!(bundle["storage_stats"]["page_count"].as_u64().unwrap_or(0) > 0);
+        assert!(bundle["db_bytes"].as_u64().unwrap_or(0) > 0);
+        assert_eq!(bundle["db_integrity"]["ok"].as_bool(), Some(true));
         assert!(bundle["app_updates_notice"].as_str().unwrap().contains("GitHub Releases"));
         assert_eq!(bundle["hook_diagnostics"]["failure_count"].as_u64(), Some(1));
     }

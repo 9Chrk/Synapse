@@ -75,6 +75,7 @@ export function Drop({ go }: ScreenProps) {
   const [title, setTitle] = useState("");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
+  const [allowUrlFetch, setAllowUrlFetch] = useState<boolean | null>(null);
   const [lastReport, setLastReport] = useState<DropReport | null>(null);
   const zone = useRef<HTMLDivElement>(null);
   const picker = useRef<HTMLInputElement>(null);
@@ -84,6 +85,19 @@ export function Drop({ go }: ScreenProps) {
   const dragDepth = useRef(0);
   const vaultRef = useRef(vault);
   vaultRef.current = vault;
+
+  useEffect(() => {
+    if (!b || typeof b.profileJson !== "function") return;
+    let cancelled = false;
+    b.profileJson()
+      .then((p) => {
+        if (!cancelled) setAllowUrlFetch(Boolean(p.app?.allow_url_fetch));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [b, status]);
 
   const vaults = status?.vaults ?? [];
   const tauri = isTauri();
@@ -450,28 +464,44 @@ export function Drop({ go }: ScreenProps) {
                   onKeyDown={(e) => onSubmitKey(e, () => void sendText())}
                 />
                 {/^https:\/\/\S+$/i.test(text.trim()) && (
-                  <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-                    <span className="dp-help">URL HTTPS détectée (nécessite `app.allow_url_fetch = true`, audité).</span>
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-primary"
-                      disabled={busy}
-                      onClick={async () => {
-                        if (!b) return;
-                        setBusy(true);
-                        try {
-                          await b.clipUrl(text.trim(), vault || undefined);
-                          setText("");
-                          toast("Page Web ajoutée à la file", "ok");
-                        } catch (e) {
-                          toast(String(e), "error");
-                        } finally {
-                          setBusy(false);
-                        }
-                      }}
-                    >
-                      Capturer la page Web
-                    </button>
+                  <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <div className="row" style={{ alignItems: "center", gap: 8 }}>
+                      <span className={allowUrlFetch === false ? "tag tag-warn" : "tag tag-ok"} data-testid="url-badge">
+                        URL HTTPS
+                      </span>
+                      <span className="dp-help">
+                        {allowUrlFetch === false
+                          ? "Capture Web désactivée par défaut (opt-in, audité)."
+                          : "Page Web prête à être capturée (HTTPS, garde-fou SSRF et Audit)."}
+                      </span>
+                    </div>
+                    <div className="row" style={{ alignItems: "center", gap: 8 }}>
+                      {allowUrlFetch === false && (
+                        <button type="button" className="btn btn-sm" onClick={() => go("settings")}>
+                          Activer dans Réglages
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-sm btn-primary"
+                        disabled={busy || allowUrlFetch === false}
+                        onClick={async () => {
+                          if (!b) return;
+                          setBusy(true);
+                          try {
+                            await b.clipUrl(text.trim(), vault || undefined);
+                            setText("");
+                            toast("Page Web ajoutée à la file", "ok");
+                          } catch (e) {
+                            toast(String(e), "error");
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                      >
+                        Capturer la page Web
+                      </button>
+                    </div>
                   </div>
                 )}
                 <span className="dp-help">

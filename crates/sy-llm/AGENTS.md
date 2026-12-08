@@ -4,9 +4,9 @@
 
 **Invariants (`egress.rs`)**
 - Liste blanche dérivée du profil (agents CLI exclus) ; vérification fournisseur + hôte + port + schéma.
-- HTTPS obligatoire hors boucle locale ; identifiants dans l'URL refusés ; **0 redirection**.
-- DNS filtré : un hôte distant ne résout pas vers une IP privée (anti-rebinding) ; un local ne résout que vers la boucle.
-- Pas de proxy implicite. Chaque tentative (autorisée ou refusée) → `EgressSink` (hash du payload, jamais le contenu).
+- HTTPS obligatoire hors boucle locale ; identifiants dans l'URL refusés ; **0 redirection** sur les appels LLM, et redirections validées/bornées (max 5 sauts, aucun saut HTTP ni IP privée, 5 Mio / 15 s) pour `web-clipper` (`fetch_public_url_with_final`).
+- DNS filtré : un hôte distant ne résout pas vers une IP privée (anti-rebinding) ; un local ne résout que vers la boucle ; `web-clipper` rejette en plus toute IP littérale privée/réservée avant connexion.
+- Pas de proxy implicite. Chaque tentative (autorisée ou refusée, y compris les blocages SSRF précoces) → `EgressSink` (hash du payload, jamais le contenu).
 - Un contenu `secret` n'est jamais envoyé à un fournisseur non local (vérifié avant tout réseau).
 - Appels annulables en < 1 s (`run_cancellable`).
 

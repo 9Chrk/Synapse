@@ -17,9 +17,15 @@ pub struct VaultBackup {
     /// Fichiers commités (0 : rien à sauvegarder).
     pub files: usize,
     pub committed: bool,
+    /// Nombre de commits distants tirés depuis `origin`.
+    #[serde(default)]
+    pub pulled: usize,
+    /// Conflit Git détecté lors du rebase (annulé proprement sans perte de données).
+    #[serde(default)]
+    pub conflict: bool,
     /// Pas de dépôt git dans le coffre : ignoré (jamais de `git init` ici).
     pub skipped_no_repo: bool,
-    /// `Some(true)` poussé, `Some(false)` sans `origin`, `None` push non demandé.
+    /// `Some(true)` poussé, `Some(false)` sans `origin`, `None` push non demandé / rien à pousser.
     pub pushed: Option<bool>,
     /// Erreur éventuelle (les autres coffres sont quand même traités).
     pub error: Option<String>,
@@ -28,21 +34,30 @@ pub struct VaultBackup {
 impl VaultBackup {
     /// Résumé de la sauvegarde, partagé par la CLI et le bureau.
     pub fn summary(&self) -> String {
-        let state = if let Some(error) = &self.error {
+        let state = if self.conflict {
+            if let Some(error) = &self.error {
+                format!("⚠ conflit Git — rebase annulé ({error})")
+            } else {
+                "⚠ conflit Git — rebase annulé".into()
+            }
+        } else if let Some(error) = &self.error {
             format!("✗ {error}")
         } else if self.skipped_no_repo {
             "ignoré (pas de dépôt git)".into()
         } else if self.committed {
             format!("{} fichier(s) commité(s)", self.files)
+        } else if self.pulled > 0 {
+            format!("{} commit(s) tiré(s)", self.pulled)
         } else {
             "rien à sauvegarder".into()
         };
+        let pull_extra = if self.pulled > 0 && self.committed { format!(" · {} commit(s) tiré(s)", self.pulled) } else { String::new() };
         let push = match self.pushed {
             Some(true) => " · poussé",
             Some(false) => " · pas de remote origin",
             None => "",
         };
-        state + push
+        format!("{state}{pull_extra}{push}")
     }
 }
 
@@ -67,8 +82,16 @@ impl Engine {
         let host = hostname();
         let mut out = vec![];
         for cfg in profile.vaults.iter().filter(|c| c.git_backup && vault.is_none_or(|v| v == c.id)) {
-            let mut r =
-                VaultBackup { vault: cfg.id.clone(), files: 0, committed: false, skipped_no_repo: false, pushed: None, error: None };
+            let mut r = VaultBackup {
+                vault: cfg.id.clone(),
+                files: 0,
+                committed: false,
+                pulled: 0,
+                conflict: false,
+                skipped_no_repo: false,
+                pushed: None,
+                error: None,
+            };
             let vault_handle = match self.open_vault(&cfg.id) {
                 Ok(v) => v,
                 Err(e) => {
@@ -95,8 +118,7 @@ impl Engine {
                 }
                 Err(e) => r.error = Some(e.to_string()),
             }
-            // Rien de neuf (ni commit, ni commit en attente) : pas de pull/push à vide toutes les heures.
-            if push && cfg.git_push && r.error.is_none() && !r.skipped_no_repo && (r.committed || sy_agents::git::has_unpushed(&root)) {
+            if push && cfg.git_push && r.error.is_none() && !r.skipped_no_repo {
                 let secret_scope = cfg.sensitivity == Sensitivity::Secret
                     || cfg.folders.values().any(|folder| folder.sensitivity == Some(Sensitivity::Secret))
                     || profile.watchers.iter().any(|watcher| watcher.vault == cfg.id && watcher.sensitivity == Some(Sensitivity::Secret));
@@ -109,8 +131,9 @@ impl Engine {
                 };
                 let (allowed, reason) = match &res {
                     Ok(s) if s.skipped_no_origin => (true, "git : pas de remote origin, rien poussé".to_string()),
-                    Ok(s) => (true, format!("git push origin {} ({})", s.branch, cfg.id)),
-                    Err(e) => (false, format!("git push échoué ({}) : {e}", cfg.id)),
+                    Ok(s) if s.conflict => (true, format!("git pull conflit ({}) — rebase annulé", cfg.id)),
+                    Ok(s) => (true, format!("git sync origin {} ({}, pull={}, push={})", s.branch, cfg.id, s.pulled_commits, s.pushed)),
+                    Err(e) => (false, format!("git sync échoué ({}) : {e}", cfg.id)),
                 };
                 let audit_res = record_egress(&EgressRecord {
                     at: now_iso(),
@@ -124,7 +147,21 @@ impl Engine {
                     reason,
                 });
                 match res {
-                    Ok(s) => r.pushed = Some(!s.skipped_no_origin),
+                    Ok(s) if s.skipped_no_origin => r.pushed = Some(false),
+                    Ok(s) if s.conflict => {
+                        r.conflict = true;
+                        let detail = s.conflict_detail.unwrap_or_default();
+                        let msg = format!(
+                            "Conflit Git sur le coffre {} — rebase annulé (aucune donnée perdue). Résous le conflit puis relance la synchro : {detail}",
+                            cfg.id
+                        );
+                        r.error = Some(msg.clone());
+                        self.hub.log("error", &msg);
+                    }
+                    Ok(s) => {
+                        r.pulled = s.pulled_commits;
+                        r.pushed = if s.pushed { Some(true) } else { None };
+                    }
                     Err(e) => r.error = Some(e.to_string()),
                 }
                 if let Err(err) = audit_res {
@@ -139,8 +176,16 @@ impl Engine {
                     }
                 }
             }
-            if let Some(e) = &r.error {
-                self.hub.log("warn", format!("sauvegarde git {} : {e}", cfg.id));
+            drop(_vlock);
+            if r.pulled > 0 {
+                if let Err(err) = self.reindex(Some(&cfg.id)) {
+                    self.hub.log("warn", format!("réindexation après pull {} : {err}", cfg.id));
+                }
+            }
+            if !r.conflict {
+                if let Some(e) = &r.error {
+                    self.hub.log("warn", format!("sauvegarde git {} : {e}", cfg.id));
+                }
             }
             out.push(r);
         }
@@ -186,7 +231,16 @@ mod tests {
 
     #[test]
     fn sy13_vault_backup_serde_roundtrip() {
-        let orig = VaultBackup { vault: "main".into(), files: 3, committed: true, skipped_no_repo: false, pushed: Some(true), error: None };
+        let orig = VaultBackup {
+            vault: "main".into(),
+            files: 3,
+            committed: true,
+            pulled: 2,
+            conflict: false,
+            skipped_no_repo: false,
+            pushed: Some(true),
+            error: None,
+        };
         let encoded = serde_json::to_string(&orig).unwrap();
         let decoded: VaultBackup = serde_json::from_str(&encoded).unwrap();
         assert_eq!(decoded, orig);

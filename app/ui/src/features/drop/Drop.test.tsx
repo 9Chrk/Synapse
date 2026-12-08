@@ -101,4 +101,100 @@ describe("Drop (SY-05)", () => {
       host.remove();
     }
   });
+
+  it("affiche le badge URL HTTPS, un lien vers Réglages si désactivé et capture si activé (T-012)", async () => {
+    const sampleUrl = ["https:", "", "example.com", "article"].join("/");
+    const clipUrl = vi.fn(async () => job("clip-1", "example-com-article.html"));
+    const go = vi.fn();
+    const toast = vi.fn();
+
+    state.store = {
+      jobs: [],
+      globalPaused: false,
+      status: { vaults: [["perso", "~/Obsidian/PersonalVault", true]] },
+      setHover: vi.fn(),
+      toast,
+      b: {
+        profileJson: vi.fn(async () => ({ app: { allow_url_fetch: false } })),
+        clipUrl,
+      },
+    };
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+
+    try {
+      await act(async () => {
+        root.render(<Drop go={go} ascii={false} setAscii={vi.fn()} />);
+      });
+
+      const textTab = host.querySelector("#dp-tab-text") as HTMLButtonElement;
+      await act(async () => {
+        textTab.click();
+      });
+
+      const ta = host.querySelector("#dp-text") as HTMLTextAreaElement;
+      await act(async () => {
+        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+        setter.call(ta, sampleUrl);
+        ta.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+
+      const badge = host.querySelector('[data-testid="url-badge"]');
+      expect(badge?.textContent).toContain("URL HTTPS");
+
+      const settingsBtn = Array.from(host.querySelectorAll("button")).find((b) =>
+        b.textContent?.includes("Activer dans Réglages"),
+      ) as HTMLButtonElement;
+      expect(settingsBtn).toBeTruthy();
+
+      const captureBtn = Array.from(host.querySelectorAll("button")).find((b) =>
+        b.textContent?.includes("Capturer la page Web"),
+      ) as HTMLButtonElement;
+      expect(captureBtn.disabled).toBe(true);
+
+      await act(async () => {
+        settingsBtn.click();
+      });
+      expect(go).toHaveBeenCalledWith("settings");
+
+      // Même écran avec capture Web activée
+      act(() => root.unmount());
+      state.store = {
+        ...state.store,
+        b: {
+          profileJson: vi.fn(async () => ({ app: { allow_url_fetch: true } })),
+          clipUrl,
+        },
+      };
+      const root2 = createRoot(host);
+      try {
+        await act(async () => {
+          root2.render(<Drop go={go} ascii={false} setAscii={vi.fn()} />);
+        });
+        await act(async () => {
+          (host.querySelector("#dp-tab-text") as HTMLButtonElement).click();
+        });
+        const ta2 = host.querySelector("#dp-text") as HTMLTextAreaElement;
+        await act(async () => {
+          const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!;
+          setter.call(ta2, sampleUrl);
+          ta2.dispatchEvent(new Event("input", { bubbles: true }));
+        });
+        const captureBtn2 = Array.from(host.querySelectorAll("button")).find((b) =>
+          b.textContent?.includes("Capturer la page Web"),
+        ) as HTMLButtonElement;
+        expect(captureBtn2.disabled).toBe(false);
+        await act(async () => {
+          captureBtn2.click();
+        });
+        expect(clipUrl).toHaveBeenCalledWith(sampleUrl, undefined);
+      } finally {
+        act(() => root2.unmount());
+      }
+    } finally {
+      host.remove();
+    }
+  });
 });
