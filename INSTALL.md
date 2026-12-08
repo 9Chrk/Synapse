@@ -79,23 +79,25 @@ et planifier explicitement `sy backup`.
 Correspondance complète : [`docs/architecture/MIGRATION-KB.md`](docs/architecture/MIGRATION-KB.md).
 
 ## Hooks Claude Code et Codex
-Les hooks sont de petits scripts shell (aucun Python) qui appellent `sy` :
+Les hooks sont fournis par `agent-brain` (`~/.agents/hooks/`, petits scripts POSIX sh sans Python) et appellent `sy` :
 
 | Événement | Script | Commande |
 |---|---|---|
-| `SessionStart` | `agent-config/hooks/sy-session-start.sh` | `sy context --hook` (fiche projet / fichiers de suivi) |
-| `PreToolUse` (Claude Code) | `agent-config/hooks/sy-guard.sh` | `sy guard` (code 2 = bloqué) |
-| `Stop`, `PreCompact`, `SessionEnd` | `agent-config/hooks/sy-capture.sh [--client codex] <Event>` | `sy capture --hook --event <Event>` (mise en file, quelques ms) |
-| `PostToolUse` (`Write\|Edit`, Claude Code) | `agent-config/hooks/post-tool-format.sh` | ruff / prettier (facultatif) |
+| `SessionStart` | `~/.agents/hooks/sy-session-start.sh` | `sy context --hook` (fiche projet / fichiers de suivi) |
+| `PreToolUse` (Claude Code) | `~/.agents/hooks/sy-guard.sh` | `sy guard` (code 2 = bloqué) |
+| `Stop`, `PreCompact`, `SessionEnd` | `~/.agents/hooks/sy-capture.sh [--client codex] <Event>` | `sy capture --hook --event <Event>` (mise en file, quelques ms) |
+| `PostToolUse` (`Write\|Edit`, Claude Code) | `~/.agents/hooks/post-tool-format.sh` | ruff / prettier (facultatif) |
+
+Méthode recommandée : utiliser le CLI d’`agent-brain` (sélectionne les groupes `format`, `guards`, `synapse` sans écraser tes hooks existants) :
 
 ```bash
-sh ../agent-config/hooks/install-sy-hooks.sh                   # vérifie ~/.agents/agent-config/hooks et affiche les gabarits Claude Code et Codex
-sh ../agent-config/hooks/install-sy-hooks.sh --client claude   # gabarit Claude Code seul
-sh ../agent-config/hooks/install-sy-hooks.sh --client codex    # gabarit Codex seul
+~/.agents/brain setup          # configuration interactive (dont hooks Synapse)
+~/.agents/brain apply          # réapplique le profil vers ~/.claude et ~/.codex
+~/.agents/brain doctor         # vérifie sy, jq et la validité des JSON
 ```
 
-- **Claude Code** : fusionner `agent-config/hooks/claude-settings.sy.json` dans `~/.claude/settings.json` à la place des entrées `lifecycle.sh` / `guard.py` / `post_tool_format.py`.
-- **Codex** : fusionner `agent-config/hooks/codex-hooks.sy.json` dans `~/.codex/hooks.json` (gabarit dédié appelant `sy-session-start.sh` sur `SessionStart` et `sy-capture.sh --client codex Stop` sur `Stop`).
+- **Claude Code** : `brain` fusionne les entrées de `~/.agents/hooks/claude-settings.sy.json` dans `~/.claude/settings.json`.
+- **Codex** : `brain` fusionne les entrées de `~/.agents/hooks/codex-hooks.sy.json` dans `~/.codex/hooks.json` (`sy-session-start.sh` sur `SessionStart` et `sy-capture.sh --client codex Stop` sur `Stop`).
 
 `sy` doit être dans le `PATH` (`just cli`, puis copier `target/release/sy` dans `~/.local/bin`),
 ou indiqué par `SY_BIN`. Les jobs de capture sont traités par l'app ou `sy daemon` ; sans eux,
