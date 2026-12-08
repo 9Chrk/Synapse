@@ -56,12 +56,13 @@ fn valid_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 64 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
-fn load(presets_dir: &Path, id: &str) -> SyResult<Fragment> {
+fn load(user_dir: Option<&Path>, presets_dir: &Path, id: &str) -> SyResult<Fragment> {
     if !valid_id(id) {
         return Err(SyError::Config(format!("preset invalide : {id}")));
     }
-    let file = presets_dir.join("profiles").join(format!("{id}.toml"));
-    let text = std::fs::read_to_string(&file).map_err(|e| SyError::Config(format!("preset {id} : {e}")))?;
+    let rel = format!("profiles/{id}.toml");
+    let (text, _) = sy_config::presets::read_preset(user_dir, Some(presets_dir), &rel)
+        .ok_or_else(|| SyError::Config(format!("preset {id} : introuvable")))?;
     let frag: Fragment = toml::from_str(&text).map_err(|e| SyError::Config(format!("preset {id} : {e}")))?;
     Ok(frag)
 }
@@ -111,22 +112,17 @@ fn plan(profile: &Profile, id: &str, frag: &Fragment) -> SyResult<(Profile, Pres
     Ok((p, diff))
 }
 
-/// Liste les presets d'usage de `presets_dir/profiles/` (ceux qui portent `[preset]`),
-/// dans l'ordre voulu, avec leur état par rapport à `profile`.
-pub fn list_usage_presets(presets_dir: &Path, profile: &Profile) -> SyResult<Vec<PresetInfo>> {
-    let rd = std::fs::read_dir(presets_dir.join("profiles")).map_err(|e| SyError::Config(e.to_string()))?;
+/// Liste les presets d'usage (ceux qui portent `[preset]`), en fusionnant `user > disk > embedded`.
+pub fn list_usage_presets_with_user(user_dir: Option<&Path>, presets_dir: &Path, profile: &Profile) -> SyResult<Vec<PresetInfo>> {
+    let entries = sy_config::presets::list_presets(user_dir, Some(presets_dir), "profiles", "toml");
     let mut out: Vec<(u32, PresetInfo)> = vec![];
-    for entry in rd.flatten() {
-        let path = entry.path();
-        let (Some(stem), Some("toml")) = (path.file_stem().and_then(|s| s.to_str()), path.extension().and_then(|s| s.to_str())) else {
-            continue;
-        };
-        let Ok(frag) = load(presets_dir, stem) else { continue };
-        let applied = plan(profile, stem, &frag).map(|(_, d)| d.is_empty()).unwrap_or(false);
+    for (stem, text, _) in entries {
+        let Ok(frag) = toml::from_str::<Fragment>(&text) else { continue };
+        let applied = plan(profile, &stem, &frag).map(|(_, d)| d.is_empty()).unwrap_or(false);
         out.push((
             frag.preset.order,
             PresetInfo {
-                id: stem.into(),
+                id: stem,
                 name: frag.preset.name.clone(),
                 summary: frag.preset.summary.clone(),
                 audience: frag.preset.audience.clone(),
@@ -140,16 +136,36 @@ pub fn list_usage_presets(presets_dir: &Path, profile: &Profile) -> SyResult<Vec
     Ok(out.into_iter().map(|(_, i)| i).collect())
 }
 
+/// Liste les presets d'usage (`presets_dir/profiles/` puis embarqués).
+pub fn list_usage_presets(presets_dir: &Path, profile: &Profile) -> SyResult<Vec<PresetInfo>> {
+    list_usage_presets_with_user(None, presets_dir, profile)
+}
+
+/// Aperçu avec surcharge utilisateur éventuelle.
+pub fn preview_usage_preset_with_user(user_dir: Option<&Path>, presets_dir: &Path, profile: &Profile, id: &str) -> SyResult<PresetDiff> {
+    let frag = load(user_dir, presets_dir, id)?;
+    plan(profile, id, &frag).map(|(_, d)| d)
+}
+
 /// Aperçu : ce que l'ajout du preset changerait, sans rien modifier.
 pub fn preview_usage_preset(presets_dir: &Path, profile: &Profile, id: &str) -> SyResult<PresetDiff> {
-    let frag = load(presets_dir, id)?;
-    plan(profile, id, &frag).map(|(_, d)| d)
+    preview_usage_preset_with_user(None, presets_dir, profile, id)
+}
+
+/// Ajoute le preset au profil (idempotent, surcharge utilisateur incluse). L'appelant écrit le profil via `sy-config`.
+pub fn apply_usage_preset_with_user(
+    user_dir: Option<&Path>,
+    presets_dir: &Path,
+    profile: &Profile,
+    id: &str,
+) -> SyResult<(Profile, PresetDiff)> {
+    let frag = load(user_dir, presets_dir, id)?;
+    plan(profile, id, &frag)
 }
 
 /// Ajoute le preset au profil (idempotent). L'appelant enregistre le profil via `sy-config`.
 pub fn apply_usage_preset(presets_dir: &Path, profile: &Profile, id: &str) -> SyResult<(Profile, PresetDiff)> {
-    let frag = load(presets_dir, id)?;
-    plan(profile, id, &frag)
+    apply_usage_preset_with_user(None, presets_dir, profile, id)
 }
 
 #[cfg(test)]

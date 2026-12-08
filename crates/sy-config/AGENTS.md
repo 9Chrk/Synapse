@@ -26,3 +26,5 @@
 - `detect_vaults(profile, dir)` : lecture seule, un niveau — `vault` / `parent { vaults }` / `none` ; repère les coffres déjà enregistrés.
 - `add_vault`, `rename_vault` (cascade : dossiers suivis, règles, capture, défaut), `remove_vault` (refusé tant qu'une source y mène) : **profil seul**, jamais de fichier de coffre touché. `Engine::rename_vault` renomme aussi la base (`Queue::rename_vault`).
 - `normalize_vault_path` : `~/…` sous le dossier personnel, répare la saisie `~/Users/moi/…`.
+
+**Presets embarqués** (`build.rs`, `presets.rs`) : tous les fichiers de `presets/` sont embarqués à la compilation via `EMBEDDED_PRESETS`. Résolution à 3 niveaux (`read_preset`, `list_presets`) : `<config>/presets/` (`PresetOrigin::User`) > dossier disque (`PresetOrigin::Disk`) > binaire (`PresetOrigin::Embedded`). `presets_source_summary` alimente `sy doctor`.

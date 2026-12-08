@@ -2,11 +2,11 @@
 
 **Rôle** : CLI headless, même cœur que l'app. `sy --help`. Commandes : `init`, `status`, `add`, `text` (hooks), `capture`, `context`, `guard`, `run`, `daemon`, `queue`, `review list|show|approve|reject|inbox`, `retry`, `cancel`, `undo`, `purge`, `pause|resume`, `thermal`, `backup`, `sync`, `secrets set|delete|has`, `test-provider`, `lint`, `garden`, `audit`, `route-test`, `import-kb-config`, `profile show|export|import|validate`, `doctor`, `search <mots…> [--vault ID] [--limit N]`, `reindex [--vault ID]` (code dans `src/search.rs`). `--json` partout.
 
-`SY_HOME` (dossier unique), `SY_SECRETS=memory`, `SY_PRESETS`. Appelé avec `SY_CHILD=1` (depuis un agent lancé par l'app), `sy add/text/capture` ne fait rien (anti-boucle).
+`SY_HOME` (dossier unique), `SY_SECRETS=memory`, `SY_PRESETS` (optionnel : repli automatique sur les presets embarqués ; `sy doctor` affiche `user`, `disk` ou `embedded`). Appelé avec `SY_CHILD=1` (depuis un agent lancé par l'app), `sy add/text/capture` ne fait rien (anti-boucle).
 
 **Hooks d'agents** : `sy guard` (PreToolUse, n'ouvre ni profil ni base ; parité avec `hooks/guard.py` dans `guard_tests.rs`), `sy capture --hook --event <Event>`, `sy context` (SessionStart), `sy backup [--vault] [--no-push]`.
 
-**Tests** : `cargo test -p sy-cli` — scénario complet + test **zéro réseau** (proxy espion).
+**Tests** : `cargo test -p sy-cli` — scénario complet + test **zéro réseau** (proxy espion) + `tests/embedded_presets.rs` (exécution autonome sans `presets/` disque).
 
 `sy sync <watcher> [--run]` : scan one-shot d'un dossier suivi (met en file les fichiers éligibles ; `--run` les traite). Test : `tests/sync.rs`.
 

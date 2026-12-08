@@ -8,6 +8,6 @@
 
 **Scan du coffre** : `scan_vault_path(&str) -> VaultScan` (`scan.rs`, lecture seule, borné : profondeur 2, 2000 entrées, 50 coffres ; ignore cachés / `node_modules` / liens symboliques) → `Vault | Parent | Empty | Missing | InsideVault | Invalid`.
 
-**Presets d'usage** : `list_usage_presets` / `preview_usage_preset` / `apply_usage_preset` (`presets.rs`) — ajout sans écrasement, idempotent ; le profil est écrit par l'appelant via `sy-config` (`set_profile`). Voir `presets/AGENTS.md`.
+**Presets d'usage** : `list_usage_presets` / `preview_usage_preset` / `apply_usage_preset` (et variantes `*_with_user`) (`presets.rs`) — ajout sans écrasement, idempotent, résolution `user > disk > embedded` via `sy-config::presets` (`Questionnaire::load` / `build_profile_with_user` inclus) ; le profil est écrit par l'appelant via `sy-config` (`set_profile`). Voir `presets/AGENTS.md`.
 
 **Tests** : `cargo test -p sy-onboarding` (valide le questionnaire et **tous** les presets livrés).
