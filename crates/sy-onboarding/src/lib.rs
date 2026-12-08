@@ -84,6 +84,12 @@ pub type Answers = BTreeMap<String, Answer>;
 pub const CUSTOM_NEEDS_ID: &str = "custom_needs";
 
 impl Questionnaire {
+    pub fn load(user_dir: Option<&Path>, disk_dir: Option<&Path>) -> SyResult<Self> {
+        let (yaml, _) = sy_config::presets::read_preset(user_dir, disk_dir, "questionnaire.yaml")
+            .ok_or_else(|| SyError::Config("questionnaire.yaml introuvable".into()))?;
+        Self::parse(&yaml)
+    }
+
     pub fn parse(yaml: &str) -> SyResult<Self> {
         let questions: Vec<Question> = serde_yaml::from_str(yaml).map_err(|e| SyError::Config(format!("questionnaire : {e}")))?;
         let q = Self { questions };
@@ -120,7 +126,7 @@ impl Questionnaire {
             if let Some(dir) = presets_dir {
                 for eff in q.options.iter().flat_map(|o| &o.effects).chain(&q.effects) {
                     if let Effect::Preset { preset } = eff {
-                        if !sy_types::distill::is_safe_relative(preset) || !dir.join(preset).is_file() {
+                        if sy_config::presets::read_preset(None, Some(dir), preset).is_none() {
                             e.push(format!("{} : preset introuvable ou chemin invalide {preset}", q.id));
                         }
                     }
@@ -169,8 +175,19 @@ impl Questionnaire {
         out
     }
 
-    /// Construit le profil à partir des réponses (en préservant les coffres/règles de `base` s'il est fourni).
+    /// Construit le profil à partir des réponses (presets disque ou embarqués).
     pub fn build_profile(&self, answers: &Answers, presets_dir: &Path, base: Option<&Profile>) -> SyResult<Profile> {
+        self.build_profile_with_user(None, answers, presets_dir, base)
+    }
+
+    /// Construit le profil en résolvant chaque preset selon `user > disk > embedded`.
+    pub fn build_profile_with_user(
+        &self,
+        user_presets: Option<&Path>,
+        answers: &Answers,
+        presets_dir: &Path,
+        base: Option<&Profile>,
+    ) -> SyResult<Profile> {
         let remap_main: Option<String> = base.and_then(|b| {
             if b.vault("main").is_some() {
                 return None;
@@ -208,8 +225,8 @@ impl Questionnaire {
                         if !sy_types::distill::is_safe_relative(preset) {
                             return Err(SyError::Config(format!("preset invalide {preset}")));
                         }
-                        let text =
-                            std::fs::read_to_string(presets_dir.join(preset)).map_err(|e| SyError::Config(format!("{preset} : {e}")))?;
+                        let (text, _) = sy_config::presets::read_preset(user_presets, Some(presets_dir), preset)
+                            .ok_or_else(|| SyError::Config(format!("{preset} : introuvable")))?;
                         let mut frag: toml::Value = toml::from_str(&text).map_err(|e| SyError::Config(format!("{preset} : {e}")))?;
                         // La table `[preset]` (nom, résumé) décrit le preset pour l'UI : pas du profil.
                         if let Some(t) = frag.as_table_mut() {
@@ -628,7 +645,10 @@ pub mod scan;
 pub use brain_bridge::{
     apply_brain_preview, detect_agent_brain, detect_agent_brain_at, inspect_agent_brain, profile_from_brain, resolve_brain_profile_path,
 };
-pub use presets::{apply_usage_preset, list_usage_presets, preview_usage_preset};
+pub use presets::{
+    apply_usage_preset, apply_usage_preset_with_user, list_usage_presets, list_usage_presets_with_user, preview_usage_preset,
+    preview_usage_preset_with_user,
+};
 pub use scan::scan_vault_path;
 
 #[cfg(test)]

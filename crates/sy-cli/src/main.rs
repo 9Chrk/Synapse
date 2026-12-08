@@ -329,7 +329,8 @@ fn cmd_init(e: &Engine, answers: Option<PathBuf>, from_brain: bool, brain_profil
         return cmd_init_from_brain(e, answers.as_deref(), brain_profile.as_deref());
     }
     let presets = presets_dir();
-    let q = Questionnaire::parse(&std::fs::read_to_string(presets.join("questionnaire.yaml"))?)?;
+    let user_presets = e.paths.user_presets();
+    let q = Questionnaire::load(Some(&user_presets), Some(&presets))?;
     let mut a: Answers = match &answers {
         Some(p) => serde_json::from_str(&std::fs::read_to_string(p)?)?,
         None => Answers::new(),
@@ -346,7 +347,7 @@ fn cmd_init(e: &Engine, answers: Option<PathBuf>, from_brain: bool, brain_profil
     }
     let cur_prof = e.profile();
     let base = (!cur_prof.vaults.is_empty()).then_some(&cur_prof);
-    let mut p = q.build_profile(&a, &presets, base)?;
+    let mut p = q.build_profile_with_user(Some(&user_presets), &a, &presets, base)?;
     sy_onboarding::detect_folders(&mut p);
     e.set_profile(p.clone())?;
     for v in &p.vaults {
@@ -383,10 +384,11 @@ fn cmd_init_from_brain(e: &Engine, answers: Option<&Path>, brain_profile: Option
     }
 
     let presets = presets_dir();
+    let user_presets = e.paths.user_presets();
     let mut p = if let Some(ans_path) = answers {
-        let q = Questionnaire::parse(&std::fs::read_to_string(presets.join("questionnaire.yaml"))?)?;
+        let q = Questionnaire::load(Some(&user_presets), Some(&presets))?;
         let a: Answers = serde_json::from_str(&std::fs::read_to_string(ans_path)?)?;
-        let mut built = q.build_profile(&a, &presets, None)?;
+        let mut built = q.build_profile_with_user(Some(&user_presets), &a, &presets, None)?;
         sy_onboarding::apply_brain_preview(&mut built, &preview)?;
         built
     } else {
@@ -940,12 +942,17 @@ fn doctor_bundle_json(e: &Engine) -> Result<serde_json::Value> {
     let recent_logs: Vec<String> = std::fs::read_to_string(&log_file)
         .map(|s| s.lines().rev().take(80).map(String::from).collect::<Vec<_>>().into_iter().rev().collect())
         .unwrap_or_default();
+    let (presets_origin, presets_user_overrides) =
+        sy_config::presets::presets_source_summary(Some(&e.paths.user_presets()), Some(&e.presets_dir));
     Ok(serde_json::json!({
         "version": env!("CARGO_PKG_VERSION"),
         "os": std::env::consts::OS,
         "arch": std::env::consts::ARCH,
         "profile_exists": e.paths.profile().exists(),
         "profile_errors": p.validate(),
+        "presets_source": presets_origin.to_string(),
+        "presets_user_overrides": presets_user_overrides,
+        "presets_dir": e.presets_dir.display().to_string(),
         "counts": status.counts,
         "failed_open": status.failed_open,
         "storage_stats": storage_stats,
@@ -1020,7 +1027,20 @@ fn doctor(e: &Engine, bundle: bool) -> Result<()> {
     }
     println!("{} git (snapshots optionnels)", if sy_agents::which("git").is_some() { "✓" } else { "·" });
     println!("· agents détectés : {:?}", sy_agents::detect_agents().iter().map(|a| a.0.clone()).collect::<Vec<_>>());
-    println!("· presets : {}", presets_dir().display());
+    let (presets_origin, presets_user_overrides) =
+        sy_config::presets::presets_source_summary(Some(&e.paths.user_presets()), Some(&e.presets_dir));
+    let presets_detail = match (presets_origin, presets_user_overrides) {
+        (sy_config::PresetOrigin::User, _) => format!("user ({})", e.paths.user_presets().display()),
+        (sy_config::PresetOrigin::Disk, true) => {
+            format!("disk ({}) + surcharges user ({})", e.presets_dir.display(), e.paths.user_presets().display())
+        }
+        (sy_config::PresetOrigin::Disk, false) => format!("disk ({})", e.presets_dir.display()),
+        (sy_config::PresetOrigin::Embedded, true) => {
+            format!("embedded + surcharges user ({})", e.paths.user_presets().display())
+        }
+        (sy_config::PresetOrigin::Embedded, false) => "embedded".to_string(),
+    };
+    println!("· presets : {presets_detail}");
     println!("· données : {}", e.paths.data_dir.display());
     match e.queue.storage_stats() {
         Ok(stats) => println!("· stockage SQLite : {}", format_storage_stats(&stats)),

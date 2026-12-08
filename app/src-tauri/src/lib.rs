@@ -711,8 +711,7 @@ fn route_test(s: State<'_, ManagedState>, name: String, content: String) -> R<sy
 }
 
 fn questionnaire_of(s: &AppState) -> R<Questionnaire> {
-    let t = std::fs::read_to_string(s.engine.presets_dir.join("questionnaire.yaml")).map_err(e)?;
-    Questionnaire::parse(&t).map_err(e)
+    Questionnaire::load(Some(&s.engine.paths.user_presets()), Some(&s.engine.presets_dir)).map_err(e)
 }
 
 #[tauri::command]
@@ -734,7 +733,7 @@ fn finish_onboarding(s: State<'_, ManagedState>, answers: BTreeMap<String, Answe
     let q = questionnaire_of(&app)?;
     let cur = app.engine.profile();
     let base = (!cur.vaults.is_empty()).then_some(&cur);
-    let mut p = q.build_profile(&answers, &app.engine.presets_dir, base).map_err(e)?;
+    let mut p = q.build_profile_with_user(Some(&app.engine.paths.user_presets()), &answers, &app.engine.presets_dir, base).map_err(e)?;
     if from_brain.unwrap_or(false) {
         if let Some(pv) = sy_onboarding::detect_agent_brain(None) {
             sy_onboarding::apply_brain_preview(&mut p, &pv).map_err(e)?;
@@ -763,17 +762,19 @@ fn finish_onboarding(s: State<'_, ManagedState>, answers: BTreeMap<String, Answe
 #[tauri::command]
 async fn list_presets(s: State<'_, ManagedState>) -> R<Vec<sy_types::PresetInfo>> {
     let eng = ready_engine(&s)?.engine;
-    tauri::async_runtime::spawn_blocking(move || sy_onboarding::list_usage_presets(&eng.presets_dir, &eng.profile()))
-        .await
-        .map_err(e)?
-        .map_err(e)
+    tauri::async_runtime::spawn_blocking(move || {
+        sy_onboarding::list_usage_presets_with_user(Some(&eng.paths.user_presets()), &eng.presets_dir, &eng.profile())
+    })
+    .await
+    .map_err(e)?
+    .map_err(e)
 }
 
 /// Ce que l'ajout d'un preset changerait (aucune écriture).
 #[tauri::command]
 fn preview_preset(s: State<'_, ManagedState>, id: String) -> R<sy_types::PresetDiff> {
     let eng = ready_engine(&s)?.engine;
-    sy_onboarding::preview_usage_preset(&eng.presets_dir, &eng.profile(), &id).map_err(e)
+    sy_onboarding::preview_usage_preset_with_user(Some(&eng.paths.user_presets()), &eng.presets_dir, &eng.profile(), &id).map_err(e)
 }
 
 /// Ajoute un preset au profil (idempotent, n'écrase rien) ; `sy-engine` écrit le profil sous CAS.

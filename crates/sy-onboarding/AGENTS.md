@@ -8,7 +8,7 @@
 
 **Scan du coffre** : `scan_vault_path(&str) -> VaultScan` (`scan.rs`, lecture seule, borné : profondeur 2, 2000 entrées, 50 coffres ; ignore cachés / `node_modules` / liens symboliques) → `Vault | Parent | Empty | Missing | InsideVault | Invalid`.
 
-**Presets d'usage** : `list_usage_presets` / `preview_usage_preset` / `apply_usage_preset` (`presets.rs`) — ajout sans écrasement, idempotent ; le profil est écrit par l'appelant via `sy-config` (`set_profile`). Voir `presets/AGENTS.md`.
+**Presets d'usage** : `list_usage_presets` / `preview_usage_preset` / `apply_usage_preset` (et variantes `*_with_user`) (`presets.rs`) — ajout sans écrasement, idempotent, résolution `user > disk > embedded` via `sy-config::presets` (`Questionnaire::load` / `build_profile_with_user` inclus) ; le profil est écrit par l'appelant via `sy-config` (`set_profile`). Voir `presets/AGENTS.md`.
 
 **Pont `agent-brain`** : `detect_agent_brain` / `inspect_agent_brain` / `profile_from_brain` / `apply_brain_preview` (`brain_bridge.rs`) — parseur POSIX pur Rust (sans exécution shell) de `~/.config/agent-brain/profile.conf`, câble les coffres (`agent` en `Auto` + `git_backup`, `personal` en `Review`) et `[capture]`.
 
