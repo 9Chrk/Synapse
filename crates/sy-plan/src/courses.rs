@@ -267,7 +267,7 @@ pub fn build_course_plan_for_source(i: &CourseInput<'_>, source_rel: &str) -> Sy
     let fiche_no_md = resolve_fiche_no_md(i.vault, &folder, &file_name, i.file_uri, &source_rel)?;
     let fiche = Vault::note_rel(&fiche_no_md);
     let day = today();
-    let home = if i.vault.exists("00-Index/MEMORY.md") { " · [[00-Index/MEMORY|Accueil ULB]]" } else { "" };
+    let home = if i.vault.exists("00-Index/MEMORY.md") { " · [[00-Index/MEMORY|Accueil]]" } else { "" };
     let mut b = B { vault: i.vault, ops: vec![], skipped: vec![], base: vec![], seen: BTreeSet::new() };
 
     // 1. Fiche support.
@@ -311,7 +311,7 @@ pub fn build_course_plan_for_source(i: &CourseInput<'_>, source_rel: &str) -> Sy
     // 2. MOC du cours.
     let year_moc = ctx.year_moc_rel();
     let theme_moc = ctx.theme_moc_rel();
-    let nav_home = if home.is_empty() { String::new() } else { " · [[00-Index/MEMORY|Accueil ULB]]".to_string() };
+    let nav_home = if home.is_empty() { String::new() } else { " · [[00-Index/MEMORY|Accueil]]".to_string() };
     if let Some(cm) = ctx.course_moc_rel() {
         let aliases: Vec<String> = [&ctx.short_code, &ctx.full_code, &ctx.title]
             .iter()
@@ -606,5 +606,21 @@ mod tests {
         assert_eq!(cp2.plan.ops[0].target(), expected);
         assert!(matches!(cp2.plan.ops[0], WriteOp::AppendSection { .. }));
         v.apply(&cp2.plan, "2026-11-27").unwrap();
+    }
+
+    #[test]
+    fn home_navigation_uses_generic_accueil_label() {
+        let (d, v) = vault();
+        std::fs::create_dir_all(d.path().join("v/00-Index")).unwrap();
+        std::fs::write(d.path().join("v/00-Index/MEMORY.md"), "# Accueil\n").unwrap();
+        let cp = build_course_plan(&input(&v, "Notes de cours")).unwrap().unwrap();
+        v.apply(&cp.plan, "2026-11-27").unwrap();
+
+        let fiche = v.read("BA1/INFO/F101 Prog/cours.md").unwrap().unwrap();
+        let moc = v.read("BA1/INFO/F101 Prog/INFO-F101---Prog.md").unwrap().unwrap();
+        assert!(fiche.contains("[[00-Index/MEMORY|Accueil]]"), "{fiche}");
+        assert!(moc.contains("[[00-Index/MEMORY|Accueil]]"), "{moc}");
+        let legacy_home = concat!("Accueil", " ULB");
+        assert!(!fiche.contains(legacy_home) && !moc.contains(legacy_home));
     }
 }

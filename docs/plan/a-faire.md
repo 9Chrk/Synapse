@@ -320,8 +320,8 @@ flowchart LR
 ---
 
 ### T-010 · Nettoyage des dernières références personnelles (`Accueil ULB`, `INSTALL.md` legacy)
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ fix/t-010-clean-personal-refs
 - dépend de : —
 - phase : 6
 - critère de fin : plus aucune chaîne `Accueil ULB` en dur dans le code de production ; `INSTALL.md` aligné sur `agent-brain/hooks/` (plus d’anciens chemins `agent-config/hooks/`) ; `just lint && just test` verts
