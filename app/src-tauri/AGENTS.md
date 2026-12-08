@@ -14,6 +14,8 @@
 
 **Ajouter une commande** : fonction `#[tauri::command]` → `generate_handler!` → `app/ui/src/ipc/api.ts` (+ `mock.ts`). Voir `docs/extending/add-screen.md`.
 
+**Synchro Git & Profil** : `backup_vaults(vault?, push?)` déclenche sauvegarde/synchro distante, et `export_profile` / `import_profile` ouvrent le sélecteur `tauri-plugin-dialog` avant de déléguer lecture/écriture à `sy_config::Profile::{load, save}`.
+
 **Autostart / démarrage minimisé** : `tauri-plugin-autostart` enregistré uniquement côté Rust (aucune capacité `autostart:*` dans `capabilities/default.json`), lance avec `--minimized` (`starts_minimized`), fenêtre `main` cachée par défaut (`visible: false` sauf démarrage normal ou mode récupération), IPC `set_launch_at_login(enabled)`.
 
 **Pont `agent-brain`** : `detect_agent_brain()` et le paramètre optionnel `from_brain` de `finish_onboarding` permettent à l'onboarding UI de pré-remplir coffres et `[capture]` en 1 clic depuis `~/.config/agent-brain/profile.conf`.

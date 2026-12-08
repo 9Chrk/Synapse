@@ -9,11 +9,19 @@ export type VaultBackup = { vault: string,
  */
 files: number, committed: boolean, 
 /**
+ * Nombre de commits distants tirés depuis `origin`.
+ */
+pulled: number, 
+/**
+ * Conflit Git détecté lors du rebase (annulé proprement sans perte de données).
+ */
+conflict: boolean, 
+/**
  * Pas de dépôt git dans le coffre : ignoré (jamais de `git init` ici).
  */
 skipped_no_repo: boolean, 
 /**
- * `Some(true)` poussé, `Some(false)` sans `origin`, `None` push non demandé.
+ * `Some(true)` poussé, `Some(false)` sans `origin`, `None` push non demandé / rien à pousser.
  */
 pushed: boolean | null, 
 /**

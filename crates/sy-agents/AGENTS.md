@@ -17,7 +17,7 @@
 
 **Adaptateurs** : `claude-code`, `codex`, `gemini`, `qwen-code` (`qwen`, fork Gemini CLI ; drapeaux à vérifier contre un vrai binaire), `generic`. `detect_agents()` cherche claude/codex/gemini/qwen.
 
-**Sauvegarde** : `git::backup` (commit local, jamais d'`init`) et `git::sync_remote` (pull --rebase + push vers `origin`) : seule exception réseau, opt-in par coffre (`git_push`), voir ADR 0007.
+**Sauvegarde** : `git::backup` (commit local, jamais d'`init`) et `git::sync_remote` (`fetch` + `pull --rebase --autostash` si `origin` en avance + `push` conditionnel vers `origin` ; en cas de conflit, `rebase --abort` immédiat et `SyncReport.conflict = true`) : seule exception réseau, opt-in par coffre (`git_push`), voir ADR 0007.
 
 **Tests** : `cargo test -p sy-agents` (faux agents shell : env, cwd, kill d'arbre, annulation, parsing).
 

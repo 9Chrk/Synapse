@@ -41,25 +41,25 @@ const baseProfile: ProfileJson = {
 describe("Vaults backup feedback (SY-13)", () => {
   it("attribue les tonalités ok / info / warn / error selon VaultBackup", () => {
     const committed = backupFeedback([
-      { vault: "perso", files: 3, committed: true, skipped_no_repo: false, pushed: true, error: null },
+      { vault: "perso", files: 3, committed: true, pulled: 0, conflict: false, skipped_no_repo: false, pushed: true, error: null },
     ]);
     expect(committed.level).toBe("ok");
     expect(committed.text).toContain("3 fichier(s) sauvegardé(s)");
 
     const clean = backupFeedback([
-      { vault: "perso", files: 0, committed: false, skipped_no_repo: false, pushed: null, error: null },
+      { vault: "perso", files: 0, committed: false, pulled: 0, conflict: false, skipped_no_repo: false, pushed: null, error: null },
     ]);
     expect(clean.level).toBe("info");
     expect(clean.text).toContain("déjà à jour");
 
     const noRepo = backupFeedback([
-      { vault: "perso", files: 0, committed: false, skipped_no_repo: true, pushed: null, error: null },
+      { vault: "perso", files: 0, committed: false, pulled: 0, conflict: false, skipped_no_repo: true, pushed: null, error: null },
     ]);
     expect(noRepo.level).toBe("warn");
     expect(noRepo.text).toContain("aucun dépôt Git");
 
     const gitErr = backupFeedback([
-      { vault: "perso", files: 0, committed: false, skipped_no_repo: false, pushed: null, error: "index.lock exists" },
+      { vault: "perso", files: 0, committed: false, pulled: 0, conflict: false, skipped_no_repo: false, pushed: null, error: "index.lock exists" },
     ]);
     expect(gitErr.level).toBe("error");
     expect(gitErr.text).toContain("index.lock exists");
@@ -68,22 +68,22 @@ describe("Vaults backup feedback (SY-13)", () => {
   it("affiche le toast correspondant pour chaque résultat retourné par backupVaults()", async () => {
     const cases: { report: VaultBackup; expectedLevel: string; expectedText: string }[] = [
       {
-        report: { vault: "perso", files: 2, committed: true, skipped_no_repo: false, pushed: null, error: null },
+        report: { vault: "perso", files: 2, committed: true, pulled: 0, conflict: false, skipped_no_repo: false, pushed: null, error: null },
         expectedLevel: "ok",
         expectedText: "2 fichier(s) sauvegardé(s)",
       },
       {
-        report: { vault: "perso", files: 0, committed: false, skipped_no_repo: false, pushed: null, error: null },
+        report: { vault: "perso", files: 0, committed: false, pulled: 0, conflict: false, skipped_no_repo: false, pushed: null, error: null },
         expectedLevel: "info",
         expectedText: "déjà à jour",
       },
       {
-        report: { vault: "perso", files: 0, committed: false, skipped_no_repo: true, pushed: null, error: null },
+        report: { vault: "perso", files: 0, committed: false, pulled: 0, conflict: false, skipped_no_repo: true, pushed: null, error: null },
         expectedLevel: "warn",
         expectedText: "aucun dépôt Git",
       },
       {
-        report: { vault: "perso", files: 0, committed: false, skipped_no_repo: false, pushed: null, error: "permission denied" },
+        report: { vault: "perso", files: 0, committed: false, pulled: 0, conflict: false, skipped_no_repo: false, pushed: null, error: "permission denied" },
         expectedLevel: "error",
         expectedText: "permission denied",
       },
@@ -285,6 +285,78 @@ describe("Vaults error handling (SY-108)", () => {
 
       expect(host.querySelector(".loading-block")).toBeNull();
       expect(host.textContent).toContain("perso");
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
+});
+
+describe("Vaults Git sync multi-machines (T-011)", () => {
+  it("signale pulled et conflict dans backupFeedback()", () => {
+    const pulled = backupFeedback([
+      { vault: "perso", files: 0, committed: false, pulled: 2, conflict: false, skipped_no_repo: false, pushed: null, error: null },
+    ]);
+    expect(pulled.level).toBe("ok");
+    expect(pulled.text).toContain("2 commit(s) tiré(s)");
+
+    const conflict = backupFeedback([
+      { vault: "perso", files: 0, committed: false, pulled: 0, conflict: true, skipped_no_repo: false, pushed: null, error: "rebase annulé" },
+    ]);
+    expect(conflict.level).toBe("error");
+    expect(conflict.text).toContain("conflit Git");
+  });
+
+  it("bascule Commit local auto / Synchroniser avec origin et lance Synchroniser maintenant", async () => {
+    const toast = vi.fn();
+    const backupVaults = vi.fn(async () => [
+      { vault: "perso", files: 1, committed: true, pulled: 1, conflict: false, skipped_no_repo: false, pushed: true, error: null },
+    ]);
+    const prof: ProfileJson = {
+      ...baseProfile,
+      vaults: [{ ...baseProfile.vaults[0], git_backup: true, git_push: false }],
+    };
+
+    state.store = {
+      toast,
+      refresh: vi.fn(),
+      b: {
+        profileJson: async () => prof,
+        vaultsHealth: async () => [
+          { id: "perso", exists: true, obsidian: true, refs: { is_default: true, watchers: [], rules: [], agent_memory: false, preferences: false } },
+        ],
+        backupVaults,
+      },
+    };
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+
+    try {
+      await act(async () => {
+        root.render(<Vaults go={vi.fn()} ascii={false} setAscii={vi.fn()} />);
+      });
+
+      const syncRemoteSwitch = host.querySelector('button[role="switch"][aria-label="Synchroniser avec origin"]') as HTMLButtonElement;
+      const syncNowBtn = Array.from(host.querySelectorAll("button")).find((btn) =>
+        /Synchroniser maintenant/i.test(btn.textContent ?? ""),
+      ) as HTMLButtonElement;
+      expect(syncRemoteSwitch).toBeTruthy();
+      expect(syncNowBtn).toBeTruthy();
+      expect(syncRemoteSwitch.getAttribute("aria-checked")).toBe("false");
+
+      await act(async () => {
+        syncRemoteSwitch.click();
+      });
+      expect(syncRemoteSwitch.getAttribute("aria-checked")).toBe("true");
+
+      await act(async () => {
+        syncNowBtn.click();
+      });
+      expect(backupVaults).toHaveBeenCalledWith("perso", true);
+      expect(host.textContent).toContain("1 commit(s) tiré(s)");
+      expect(toast).toHaveBeenCalledWith(expect.stringContaining("1 commit(s) tiré(s)"), "ok");
     } finally {
       act(() => root.unmount());
       host.remove();

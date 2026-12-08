@@ -588,6 +588,9 @@ pub struct AppCfg {
     /// Modèle d'embeddings local Ollama (opt-in : `None` par défaut, ex. `nomic-embed-text`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub embed_model: Option<String>,
+    /// Synchronisation distante Git automatique périodique (démarrage + toutes les 20 min) pour les coffres `git_push = true`.
+    #[serde(default)]
+    pub auto_sync_remote: bool,
     /// Lancer Synapse automatiquement à l'ouverture de session (minimisé dans la barre de menus).
     #[serde(default)]
     pub launch_at_login: bool,
@@ -611,6 +614,7 @@ impl Default for AppCfg {
             whisper_model: None,
             allow_url_fetch: false,
             embed_model: None,
+            auto_sync_remote: false,
             launch_at_login: false,
         }
     }

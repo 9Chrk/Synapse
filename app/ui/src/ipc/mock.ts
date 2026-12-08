@@ -393,9 +393,20 @@ export function mockBackend(): Backend {
       acked_at: null,
       last_error: null,
     }),
-    backupVaults: async (vault) => [
-      { vault: vault ?? "perso", files: 2, committed: true, skipped_no_repo: false, pushed: null, error: null },
+    backupVaults: async (vault, push) => [
+      {
+        vault: vault ?? "perso",
+        files: 2,
+        committed: true,
+        pulled: 0,
+        conflict: false,
+        skipped_no_repo: false,
+        pushed: push ? true : null,
+        error: null,
+      },
     ],
+    exportProfile: async () => "/tmp/synapse-profile.toml",
+    importProfile: async () => "/tmp/synapse-profile.toml",
     reindexNotes: async () => MOCK_NOTE_COUNT,
     cortexGraph: async () => ({ vaults: [], nodes: [], edges: [], total_notes: 0, truncated: false, ambiguous_links: 0, unresolved_links: 0 }),
     questionnaire: async () => questions,

@@ -811,17 +811,21 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       w.jobs.unshift(j);
       return j;
     },
-    backupVaults: async (vault) => {
+    backupVaults: async (vault, push) => {
       const targets = vault ? [vault] : w.profile.vaults.map((v) => v.id);
       return targets.map((v) => ({
         vault: v,
         files: 2,
         committed: true,
+        pulled: 0,
+        conflict: false,
         skipped_no_repo: false,
-        pushed: null,
+        pushed: push ? true : null,
         error: null,
       }));
     },
+    exportProfile: async () => "/tmp/synapse-demo-profile.toml",
+    importProfile: async () => "/tmp/synapse-demo-profile.toml",
     reindexNotes: async (vault) => w.notes.filter((n) => !vault || n.vault === vault).length,
     cortexGraph: async (maxNodes = 260) => {
       const cap = Math.max(24, Math.min(600, maxNodes));
