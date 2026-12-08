@@ -240,4 +240,238 @@ describe("revue d’un plan", () => {
       host.remove();
     }
   });
+
+  it("T-016 : filtre par coffre/origine, sélectionne un lot et exécute batchReview", async () => {
+    const j1: Job = { ...job("j1"), vault: "etude", source: { origin: { kind: "drop" }, name: "j1.txt", path: null, sha256: "j1" } };
+    const j2: Job = { ...job("j2"), vault: "perso", source: { origin: { kind: "cli" }, name: "j2.txt", path: null, sha256: "j2" } };
+    const j3: Job = { ...job("j3"), vault: "perso", source: { origin: { kind: "hook" }, name: "j3.txt", path: null, sha256: "j3" } };
+    const toast = vi.fn();
+    const refresh = vi.fn();
+    const batchReview = vi.fn(async (ids: string[], action: string) => {
+      if (action === "approve") return { succeeded: [ids[0]], conflicts: [ids[1]], errors: [{ job_id: "x", reason: "oops" }] };
+      return { succeeded: ids, conflicts: [], errors: [] };
+    });
+    state.store = {
+      jobs: [],
+      lastSyncedAt: 1,
+      toast,
+      refresh,
+      b: {
+        profileJson: async () => ({ vaults: [] }),
+        listJobsByStates: vi.fn(async () => [j1, j2, j3]),
+        reviewSnapshot: vi.fn(async (id: string) => [[{ op: "create_note", path: `${id}.md`, before: null, after: id }], plan(id), null, `rev-${id}`]),
+        batchReview,
+      },
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const setSelect = (el: HTMLSelectElement, val: string) => {
+      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(el, val);
+      el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+
+    try {
+      await act(async () => { root.render(<Review go={vi.fn()} ascii={false} setAscii={vi.fn()} />); });
+
+      const vaultSel = host.querySelector('select[aria-label="Filtrer par coffre"]') as HTMLSelectElement;
+      const originSel = host.querySelector('select[aria-label="Filtrer par origine"]') as HTMLSelectElement;
+      expect(vaultSel).toBeTruthy();
+      expect(originSel).toBeTruthy();
+
+      // Filtre coffre "perso" -> affiche j2 et j3 uniquement.
+      await act(async () => { setSelect(vaultSel, "perso"); });
+      expect(host.textContent).not.toContain("j1.txt");
+      expect(host.textContent).toContain("j2.txt");
+      expect(host.textContent).toContain("j3.txt");
+
+      // "Tout sélectionner" puis "Approuver la sélection".
+      const selectAllBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent === "Tout sélectionner")!;
+      await act(async () => { selectAllBtn.click(); });
+      expect(host.textContent).toContain("2 plan(s) sélectionné(s)");
+
+      const batchApproveBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent === "Approuver la sélection")!;
+      await act(async () => { batchApproveBtn.click(); });
+      expect(batchReview).toHaveBeenCalledWith(["j2", "j3"], "approve");
+      const [msg, lvl] = toast.mock.calls.at(-1)!;
+      expect(lvl).toBe("warn");
+      expect(msg).toContain("1 plan(s) approuvé(s)");
+      expect(msg).toContain("1 conflit(s)");
+      expect(msg).toContain("1 erreur(s)");
+
+      // Combinaison sans résultat -> propose Réinitialiser les filtres.
+      await act(async () => {
+        setSelect(vaultSel, "etude");
+        setSelect(originSel, "hook");
+      });
+      const resetBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent === "Réinitialiser les filtres");
+      expect(resetBtn).toBeTruthy();
+      await act(async () => { resetBtn!.click(); });
+      expect(host.textContent).toContain("j1.txt");
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
+
+  it("T-016 : édition inline met à jour le diff temps réel et bloque l'approbation en cas d'erreur previewEdited", async () => {
+    vi.useFakeTimers();
+    const approve = vi.fn(async (_id: string, _plan?: WritePlan, _rev?: string) => job("alpha"));
+    const previewEdited = vi.fn(async (_id: string, p: WritePlan): Promise<OpPreview[]> => {
+      const op = p.ops[0];
+      if (op.op !== "create_note") return [];
+      const title = op.frontmatter.find(([k]) => k === "title")?.[1] ?? "";
+      if (!title.trim()) throw new Error("le titre de la note ne peut pas être vide");
+      const tags = op.frontmatter.find(([k]) => k === "tags")?.[1] ?? "[]";
+      return [{ op: "create_note", path: op.path, before: null, after: `---\ntitle: ${title}\ntags: ${tags}\n---\n${op.body}` }];
+    });
+    const basePlan: WritePlan = {
+      job_id: "alpha",
+      vault: "coffre",
+      ops: [{ op: "create_note", path: "01-Cours/Initial.md", frontmatter: [["title", "Initial"], ["tags", "[maths]"]], body: "Corps initial" }],
+      confidence: 0.7,
+      rationale: "cours",
+      provider_usage: [],
+      base: [],
+    };
+    state.store = {
+      jobs: [job("alpha")],
+      lastSyncedAt: 1,
+      toast: vi.fn(),
+      refresh: vi.fn(),
+      b: {
+        profileJson: async () => ({
+          vaults: [{ id: "coffre", inbox_dir: "00-Inbox", folders: { "01-Cours": {}, "02-Projets": {} } }],
+        }),
+        listJobsByStates: vi.fn(async () => [job("alpha")]),
+        reviewSnapshot: vi.fn(async () => [[{ op: "create_note", path: "01-Cours/Initial.md", before: null, after: "---\ntitle: Initial\n---\nCorps initial" }], basePlan, null, "rev-alpha"]),
+        previewEdited,
+        approve,
+      },
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const setCtrl = (el: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement, val: string) => {
+      const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : el instanceof HTMLSelectElement ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
+      Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(el, val);
+      el.dispatchEvent(new Event("input", { bubbles: true }));
+      if (el instanceof HTMLSelectElement) el.dispatchEvent(new Event("change", { bubbles: true }));
+    };
+
+    try {
+      await act(async () => { root.render(<Review go={vi.fn()} ascii={false} setAscii={vi.fn()} />); });
+
+      const editTab = Array.from(host.querySelectorAll('button[role="tab"]')).find((b) => b.textContent?.includes("Éditer")) as HTMLButtonElement;
+      await act(async () => { editTab.click(); });
+
+      const titleInput = Array.from(host.querySelectorAll(".op-editor input"))[0] as HTMLInputElement;
+      const tagsInput = Array.from(host.querySelectorAll(".op-editor input"))[1] as HTMLInputElement;
+      const folderSelect = host.querySelector(".op-editor select") as HTMLSelectElement;
+      const bodyArea = host.querySelector(".op-editor textarea") as HTMLTextAreaElement;
+
+      // Titre vide -> previewEdited rejette et bloque Accepter (modifié) + raccourci 'a'.
+      await act(async () => { setCtrl(titleInput, "   "); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(180); });
+      expect(host.textContent).toContain("Validation du plan édité : le titre de la note ne peut pas être vide");
+      const btnInvalid = Array.from(host.querySelectorAll("button")).find((b) => b.textContent === "Accepter (modifié)") as HTMLButtonElement;
+      expect(btnInvalid.disabled).toBe(true);
+      await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" })); });
+      expect(approve).not.toHaveBeenCalled();
+
+      // Édition valide -> diff temps réel + approbation avec le WritePlan modifié.
+      await act(async () => {
+        setCtrl(titleInput, "Nouvelle Note");
+        setCtrl(folderSelect, "02-Projets");
+        setCtrl(tagsInput, "algo, rust");
+        setCtrl(bodyArea, "Ligne modifiée");
+      });
+      await act(async () => { await vi.advanceTimersByTimeAsync(180); });
+      expect(previewEdited).toHaveBeenCalled();
+      expect(host.querySelector(".review-live-diff")?.textContent).toContain("Ligne modifiée");
+      expect(host.querySelector(".op-head")?.textContent).toContain("02-Projets/Nouvelle Note.md");
+
+      const btnValid = Array.from(host.querySelectorAll("button")).find((b) => b.textContent === "Accepter (modifié)") as HTMLButtonElement;
+      expect(btnValid.disabled).toBe(false);
+      await act(async () => { btnValid.click(); });
+      expect(approve).toHaveBeenCalledTimes(1);
+      const sentPlan = approve.mock.calls[0][1]!;
+      expect(sentPlan.ops[0]).toMatchObject({
+        op: "create_note",
+        path: "02-Projets/Nouvelle Note.md",
+        body: "Ligne modifiée",
+      });
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+      vi.useRealTimers();
+    }
+  });
+
+  it("T-016 : raccourcis clavier j/k/e/a/u/r et isolation quand un champ texte a le focus", async () => {
+    const approve = vi.fn(async () => job("alpha"));
+    const reject = vi.fn(async () => {});
+    const undoJob = vi.fn(async () => ({ reverted: 1, reverted_paths: ["alpha.md"], conflicts: [], errors: [] }));
+    const toast = vi.fn();
+    const makeCreatePlan = (id: string): WritePlan => ({
+      job_id: id,
+      vault: "coffre",
+      ops: [{ op: "create_note", path: `01-Cours/${id}.md`, frontmatter: [["title", id]], body: id }],
+      confidence: 0.7,
+      rationale: id,
+      provider_usage: [],
+      base: [],
+    });
+    state.store = {
+      jobs: [],
+      lastSyncedAt: 1,
+      toast,
+      refresh: vi.fn(),
+      b: {
+        profileJson: async () => ({ vaults: [{ id: "coffre", inbox_dir: "00-Inbox", folders: { "01-Cours": {} } }] }),
+        listJobsByStates: vi.fn(async () => [job("alpha"), job("beta")]),
+        reviewSnapshot: vi.fn(async (id: string) => [[{ op: "create_note", path: `01-Cours/${id}.md`, before: null, after: id }], makeCreatePlan(id), null, `rev-${id}`]),
+        approve,
+        reject,
+        undoJob,
+      },
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const press = (key: string) => window.dispatchEvent(new KeyboardEvent("keydown", { key }));
+
+    try {
+      await act(async () => { root.render(<Review go={vi.fn()} ascii={false} setAscii={vi.fn()} />); });
+      expect(host.textContent).toContain("01-Cours/alpha.md");
+
+      // 'j' puis 'k', puis 'e' pour ouvrir l'onglet Éditer.
+      await act(async () => { press("j"); });
+      expect(host.textContent).toContain("01-Cours/beta.md");
+      await act(async () => { press("k"); });
+      expect(host.textContent).toContain("01-Cours/alpha.md");
+      await act(async () => { press("e"); });
+
+      // Quand un input a le focus, les raccourcis clavier sont ignorés.
+      const input = host.querySelector(".op-editor input") as HTMLInputElement;
+      expect(input).toBeTruthy();
+      await act(async () => {
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "r", bubbles: true }));
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "a", bubbles: true }));
+      });
+      expect(reject).not.toHaveBeenCalled();
+      expect(approve).not.toHaveBeenCalled();
+
+      // Hors champ texte : 'a' approuve alpha, puis 'u' l'annule, puis 'r' rejette.
+      await act(async () => { press("a"); });
+      expect(approve).toHaveBeenCalledWith("alpha", undefined, "rev-alpha");
+      await act(async () => { press("u"); });
+      expect(undoJob).toHaveBeenCalledWith("alpha");
+      await act(async () => { press("r"); });
+      expect(reject).toHaveBeenCalledWith("alpha");
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
 });

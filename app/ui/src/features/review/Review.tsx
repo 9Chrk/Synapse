@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ScreenProps } from "../../nav";
-import type { Job, OpPreview, ProfileJson, WritePlan } from "../../ipc/api";
+import type { BatchReviewReport, Job, OpPreview, ProfileJson, ReviewAction, WritePlan } from "../../ipc/api";
 import { useSy } from "../../store";
 import { Empty, LoadingBlock, Panel, Pre } from "../../components/ui";
 import { MarkdownView } from "../../components/MarkdownView";
@@ -38,26 +38,46 @@ function isRevisionConflict(err: unknown): boolean {
 }
 
 function sanitizeSlug(title: string): string {
-  return title.replace(/[\\/:*?"<>|#^[\]]/g, " ").replace(/\s+/g, " ").trim() || "note";
+  return title.replace(/[\\/:*?"<>|#^[\]]/g, " ").replace(/\s+/g, " ").trim();
 }
 
 function fmValue(fm: [string, string][], key: string): string {
   return fm.find(([k]) => k === key)?.[1] ?? "";
 }
 
-/** Revue des WritePlan : aperçu Markdown, diff, édition complète, triage clavier et lot confiance haute. */
+function originLabel(kind: Job["source"]["origin"]["kind"]): string {
+  switch (kind) {
+    case "drop":
+      return "Dépôt";
+    case "watcher":
+      return "Dossier suivi";
+    case "cli":
+      return "CLI";
+    case "hook":
+      return "Hook";
+  }
+}
+
+/** Revue des WritePlan : filtres, sélection par lots, diff temps réel, édition complète et triage clavier. */
 export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
   const { b, jobs, lastSyncedAt, toast, refresh } = useSy();
   const [profile, setProfile] = useState<ProfileJson | null>(null);
   const [fetchedPending, setFetchedPending] = useState<Job[] | null>(null);
   const [listReload, setListReload] = useState(0);
+  const [vaultFilter, setVaultFilter] = useState("");
+  const [originFilter, setOriginFilter] = useState("");
   const [sel, setSel] = useState<string | null>(focusJobId ?? null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [loaded, setLoaded] = useState<ReviewLoad | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [conflictError, setConflictError] = useState<{ jobId: string; message: string } | null>(null);
+  const [lastAppliedJobId, setLastAppliedJobId] = useState<string | null>(null);
   const [showPrompt, setShowPrompt] = useState(false);
   const [tab, setTab] = useState<ViewTab>("diff");
   const [edits, setEdits] = useState<Record<number, OpEdit>>({});
+  const [editedPreview, setEditedPreview] = useState<{ key: string; preview: OpPreview[] } | null>(null);
+  const [validationError, setValidationError] = useState<{ key: string; message: string } | null>(null);
+  const [validating, setValidating] = useState(false);
   const [batchBusy, setBatchBusy] = useState(false);
 
   const hasByStates = typeof b?.listJobsByStates === "function";
@@ -102,6 +122,29 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
     [hasByStates, fetchedPending, jobs],
   );
 
+  const vaultOptions = useMemo(
+    () => Array.from(new Set(pending.map((j) => j.vault).filter((v): v is string => Boolean(v)))).sort(),
+    [pending],
+  );
+
+  const originOptions = useMemo(
+    () => Array.from(new Set(pending.map((j) => j.source.origin.kind))).sort(),
+    [pending],
+  );
+
+  const filteredPending = useMemo(
+    () =>
+      pending.filter(
+        (j) => (!vaultFilter || j.vault === vaultFilter) && (!originFilter || j.source.origin.kind === originFilter),
+      ),
+    [pending, vaultFilter, originFilter],
+  );
+
+  const visibleSelectedIds = useMemo(
+    () => filteredPending.filter((j) => selectedIds.has(j.id)).map((j) => j.id),
+    [filteredPending, selectedIds],
+  );
+
   useEffect(() => {
     if (!b) return;
     b.profileJson().then(setProfile).catch(() => {});
@@ -110,12 +153,14 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
   useEffect(() => {
     if (focusJobId && pending.some((j) => j.id === focusJobId)) {
       setSel(focusJobId);
+      setVaultFilter("");
+      setOriginFilter("");
       clearFocusJob?.();
     }
   }, [focusJobId, pending, clearFocusJob]);
 
-  const current = (sel && pending.some((j) => j.id === sel) ? sel : null) ?? pending[0]?.id ?? null;
-  const currentJob = pending.find((j) => j.id === current) ?? null;
+  const current = (sel && filteredPending.some((j) => j.id === sel) ? sel : null) ?? filteredPending[0]?.id ?? null;
+  const currentJob = filteredPending.find((j) => j.id === current) ?? null;
   const reviewKey = JSON.stringify([current, currentJob?.updated_at, currentJob?.last_error, loadAttempt]);
   const selectedLoad = loaded?.key === reviewKey ? loaded : null;
   const loadError = selectedLoad && "error" in selectedLoad ? selectedLoad.error : null;
@@ -139,6 +184,9 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
     setConflictError(null);
     setShowPrompt(false);
     setEdits({});
+    setEditedPreview(null);
+    setValidationError(null);
+    setValidating(false);
     setTab("diff");
     b.reviewSnapshot(current)
       .then(([preview, plan, prompt, revision]) => {
@@ -153,8 +201,11 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
     return () => { cancelled = true; };
   }, [b, current, reviewKey]);
 
-  const editedPlan = useCallback((): WritePlan | undefined => {
-    if (!plan || Object.keys(edits).length === 0) return undefined;
+  const hasEdits = Object.keys(edits).length > 0;
+  const editKey = JSON.stringify([reviewKey, edits]);
+
+  const currentEditedPlan = useMemo<WritePlan | undefined>(() => {
+    if (!plan || !hasEdits) return undefined;
     const ops: WriteOp[] = plan.ops.map((o, idx) => {
       const ed = edits[idx];
       if (!ed) return o;
@@ -163,7 +214,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
         const curFile = o.path.split("/").pop() ?? "note.md";
         const dir = (ed.folder ?? curDir).replace(/\/+$/, "");
         const title = ed.title !== undefined ? ed.title.trim() : fmValue(o.frontmatter, "title");
-        const nextFile = ed.title !== undefined ? `${sanitizeSlug(title)}.md` : curFile;
+        const nextFile = ed.title !== undefined ? (title ? `${sanitizeSlug(title) || "note"}.md` : ".md") : curFile;
         const path = dir ? `${dir}/${nextFile}` : nextFile;
         let fm = o.frontmatter.map(([k, v]) => {
           if (k === "title" && ed.title !== undefined) return [k, title] as [string, string];
@@ -176,6 +227,9 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
           }
           return [k, v] as [string, string];
         });
+        if (ed.title !== undefined && !fm.some(([k]) => k === "title")) {
+          fm = [["title", title], ...fm];
+        }
         if (ed.tags !== undefined && !fm.some(([k]) => k === "tags")) {
           const list = ed.tags
             .split(",")
@@ -194,13 +248,71 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
       return o;
     });
     return { ...plan, ops };
-  }, [plan, edits]);
+  }, [plan, edits, hasEdits]);
+
+  const editedPlan = useCallback(() => currentEditedPlan, [currentEditedPlan]);
+
+  useEffect(() => {
+    if (!hasEdits || !current || !currentEditedPlan || typeof b?.previewEdited !== "function") {
+      setValidating(false);
+      setValidationError(null);
+      setEditedPreview(null);
+      return;
+    }
+    let cancelled = false;
+    setValidating(true);
+    const timer = window.setTimeout(() => {
+      b.previewEdited(current, currentEditedPlan)
+        .then((nextPv) => {
+          if (cancelled) return;
+          setEditedPreview({ key: editKey, preview: nextPv });
+          setValidationError(null);
+          setValidating(false);
+        })
+        .catch((err) => {
+          if (cancelled) return;
+          setEditedPreview(null);
+          setValidationError({ key: editKey, message: errorText(err) });
+          setValidating(false);
+        });
+    }, 150);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [b, current, currentEditedPlan, editKey, hasEdits]);
+
+  const hasRustPreview = hasEdits && editedPreview?.key === editKey;
+  const effectivePv = hasRustPreview ? editedPreview.preview : pv;
+  const activeValidationError = hasEdits && validationError?.key === editKey ? validationError.message : null;
+  const isValidatingEdits = hasEdits && typeof b?.previewEdited === "function" && validating;
+  const canApprove = Boolean(preview) && !isValidatingEdits && !activeValidationError;
+
+  const runUndo = useCallback(
+    async (undoJobId: string, clearLast: boolean) => {
+      if (!b || typeof b.undoJob !== "function") return;
+      try {
+        const report = await b.undoJob(undoJobId);
+        const fb = undoFeedback(report);
+        toast(fb.text, fb.level === "ok" ? "info" : fb.level);
+        if (clearLast && report.reverted > 0) {
+          setLastAppliedJobId(null);
+        }
+        setListReload((n) => n + 1);
+        void refresh();
+      } catch (err) {
+        toast(errorText(err), "error");
+      }
+    },
+    [b, refresh, toast],
+  );
 
   const act = useCallback(
     async (f: () => Promise<unknown>, msg: string, undoJobId?: string) => {
       try {
         await f();
         setConflictError(null);
+        if (undoJobId) setLastAppliedJobId(undoJobId);
         toast(
           msg,
           "ok",
@@ -208,14 +320,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
             ? {
                 label: "Annuler",
                 run: () => {
-                  b.undoJob(undoJobId)
-                    .then((report) => {
-                      const fb = undoFeedback(report);
-                      toast(fb.text, fb.level === "ok" ? "info" : fb.level);
-                      setListReload((n) => n + 1);
-                      void refresh();
-                    })
-                    .catch((err) => toast(errorText(err), "error"));
+                  void runUndo(undoJobId, true);
                 },
               }
             : undefined,
@@ -236,7 +341,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
         }
       }
     },
-    [b, current, refresh, toast],
+    [b, current, refresh, runUndo, toast],
   );
 
   const approveHighConfidence = async () => {
@@ -246,7 +351,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
     let belowThreshold = 0;
     let conflicts = 0;
     let errors = 0;
-    const batch = pending.slice();
+    const batch = filteredPending.slice();
     try {
       for (const j of batch) {
         let snapshot: Awaited<ReturnType<typeof b.reviewSnapshot>>;
@@ -263,6 +368,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
         try {
           await b.approve(j.id, undefined, snapshot[3]);
           applied++;
+          setLastAppliedJobId(j.id);
         } catch (err) {
           if (isRevisionConflict(err)) conflicts++;
           else errors++;
@@ -289,9 +395,75 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
     }
   };
 
-  // Raccourcis clavier de triage : J/K navigation, A accepter, I inbox, R rejeter, E éditer.
+  const runBatch = async (action: ReviewAction) => {
+    if (!b || batchBusy || visibleSelectedIds.length === 0) return;
+    setBatchBusy(true);
+    const targets = visibleSelectedIds.slice();
+    try {
+      let report: BatchReviewReport;
+      if (typeof b.batchReview === "function") {
+        report = await b.batchReview(targets, action);
+      } else {
+        report = { succeeded: [], conflicts: [], errors: [] };
+        for (const id of targets) {
+          try {
+            if (action === "approve") await b.approve(id);
+            else if (action === "send_to_inbox") await b.sendToInbox(id);
+            else await b.reject(id);
+            report.succeeded.push(id);
+          } catch (err) {
+            if (isRevisionConflict(err)) report.conflicts.push(id);
+            else report.errors.push({ job_id: id, reason: errorText(err) });
+          }
+        }
+      }
+
+      const succeededSet = new Set(report.succeeded);
+      if (succeededSet.size > 0) {
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+          for (const id of succeededSet) next.delete(id);
+          return next;
+        });
+        if (action === "approve" || action === "send_to_inbox") {
+          setLastAppliedJobId(report.succeeded[report.succeeded.length - 1]);
+        }
+      }
+
+      const actionWord = action === "approve" ? "approuvé(s)" : action === "send_to_inbox" ? "envoyé(s) en Inbox" : "rejeté(s)";
+      const parts: string[] = [];
+      if (report.succeeded.length > 0) parts.push(`${report.succeeded.length} plan(s) ${actionWord}`);
+      if (report.conflicts.length > 0) parts.push(`${report.conflicts.length} conflit(s)`);
+      if (report.errors.length > 0) parts.push(`${report.errors.length} erreur(s)`);
+      const level =
+        report.succeeded.length === 0 && report.errors.length > 0
+          ? "error"
+          : report.conflicts.length > 0 || report.errors.length > 0
+            ? "warn"
+            : "ok";
+      toast(parts.join(" · ") || "Aucun plan traité", parts.length ? level : "info");
+      if (current && succeededSet.has(current)) setSel(null);
+    } catch (err) {
+      toast(errorText(err), "error");
+    } finally {
+      setListReload((n) => n + 1);
+      void refresh();
+      setBatchBusy(false);
+    }
+  };
+
+  const toggleSelection = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  // Raccourcis clavier de triage : J/K navigation, A accepter, I inbox, R rejeter, E éditer, U annuler.
   useEffect(() => {
-    if (!current || !b) return;
+    if (!b || (!current && !lastAppliedJobId)) return;
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) {
@@ -299,14 +471,20 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const key = e.key.toLowerCase();
-      const idx = pending.findIndex((j) => j.id === current);
-      if (key === "j" && idx >= 0 && idx < pending.length - 1) {
+      if (key === "u" && lastAppliedJobId && typeof b.undoJob === "function") {
         e.preventDefault();
-        setSel(pending[idx + 1].id);
+        void runUndo(lastAppliedJobId, true);
+        return;
+      }
+      if (!current) return;
+      const idx = filteredPending.findIndex((j) => j.id === current);
+      if (key === "j" && idx >= 0 && idx < filteredPending.length - 1) {
+        e.preventDefault();
+        setSel(filteredPending[idx + 1].id);
       } else if (key === "k" && idx > 0) {
         e.preventDefault();
-        setSel(pending[idx - 1].id);
-      } else if (key === "a" && preview) {
+        setSel(filteredPending[idx - 1].id);
+      } else if (key === "a" && preview && canApprove) {
         e.preventDefault();
         void act(() => b.approve(current, editedPlan(), preview.revision), "Plan appliqué", current);
       } else if (key === "i" && preview) {
@@ -322,7 +500,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [current, b, pending, act, editedPlan, plan, preview]);
+  }, [current, b, filteredPending, act, editedPlan, plan, preview, canApprove, lastAppliedJobId, runUndo]);
 
   const setEdit = (idx: number, patch: Partial<OpEdit>) =>
     setEdits((prev) => ({ ...prev, [idx]: { ...prev[idx], ...patch } }));
@@ -334,16 +512,15 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
       </Panel>
     );
 
-  const hasEdits = Object.keys(edits).length > 0;
   const activeConflict = conflictError && conflictError.jobId === current ? conflictError.message : null;
 
   return (
     <div className="review">
       <Panel
-        title={`En attente (${pending.length})`}
+        title={`En attente (${filteredPending.length}${filteredPending.length !== pending.length ? ` / ${pending.length}` : ""})`}
         help="revue"
         actions={
-          pending.length > 1 && (
+          filteredPending.length > 1 && (
             <button
               className="btn btn-sm"
               disabled={batchBusy}
@@ -355,19 +532,91 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
           )
         }
       >
-        <ul className="list">
-          {pending.map((j) => (
-            <li key={j.id} className={j.id === current ? "sel" : ""} onClick={() => setSel(j.id)}>
-              {j.source.name}
-            </li>
-          ))}
-        </ul>
+        {(vaultOptions.length > 0 || originOptions.length > 0) && (
+          <div className="review-filters">
+            <select aria-label="Filtrer par coffre" value={vaultFilter} onChange={(e) => setVaultFilter(e.target.value)}>
+              <option value="">Tous les coffres</option>
+              {vaultOptions.map((v) => (
+                <option key={v} value={v}>
+                  {v}
+                </option>
+              ))}
+            </select>
+            <select aria-label="Filtrer par origine" value={originFilter} onChange={(e) => setOriginFilter(e.target.value)}>
+              <option value="">Toutes les origines</option>
+              {originOptions.map((o) => (
+                <option key={o} value={o}>
+                  {originLabel(o)}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+        {filteredPending.length > 0 && (
+          <div className="review-select-bar">
+            <span>{visibleSelectedIds.length > 0 ? `${visibleSelectedIds.length} sélectionné(s)` : "Sélection multiple"}</span>
+            <div className="row">
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setSelectedIds(new Set(filteredPending.map((j) => j.id)))}
+                disabled={visibleSelectedIds.length === filteredPending.length}
+              >
+                Tout sélectionner
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                onClick={() => setSelectedIds(new Set())}
+                disabled={visibleSelectedIds.length === 0}
+              >
+                Aucun
+              </button>
+            </div>
+          </div>
+        )}
+        {filteredPending.length === 0 ? (
+          <div className="callout" style={{ marginTop: 10 }}>
+            <p>Aucun plan ne correspond aux filtres actifs.</p>
+            <button
+              type="button"
+              className="btn btn-sm"
+              onClick={() => {
+                setVaultFilter("");
+                setOriginFilter("");
+              }}
+            >
+              Réinitialiser les filtres
+            </button>
+          </div>
+        ) : (
+          <ul className="list">
+            {filteredPending.map((j) => (
+              <li
+                key={j.id}
+                className={`review-item-row ${j.id === current ? "sel" : ""}`}
+                onClick={() => setSel(j.id)}
+              >
+                <input
+                  type="checkbox"
+                  aria-label={`Sélectionner ${j.source.name}`}
+                  checked={selectedIds.has(j.id)}
+                  onClick={(e) => e.stopPropagation()}
+                  onChange={() => toggleSelection(j.id)}
+                />
+                <span className="review-item-label">{j.source.name}</span>
+                {j.vault && <span className="review-item-meta">{j.vault}</span>}
+              </li>
+            ))}
+          </ul>
+        )}
         <p className="review-keys">
           <span><kbd className="kbd">J</kbd>/<kbd className="kbd">K</kbd> naviguer</span>
           <span><kbd className="kbd">A</kbd> accepter</span>
           <span><kbd className="kbd">E</kbd> éditer</span>
           <span><kbd className="kbd">I</kbd> inbox</span>
           <span><kbd className="kbd">R</kbd> rejeter</span>
+          <span><kbd className="kbd">U</kbd> annuler</span>
         </p>
       </Panel>
       <Panel
@@ -398,13 +647,34 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
           )
         }
       >
+        {visibleSelectedIds.length > 0 && (
+          <div className="review-bulk" role="region" aria-label="Actions groupées sur la sélection">
+            <span>
+              <b>{visibleSelectedIds.length}</b> plan(s) sélectionné(s)
+            </span>
+            <div className="review-bulk-actions">
+              <button type="button" className="btn btn-sm btn-primary" disabled={batchBusy} onClick={() => void runBatch("approve")}>
+                Approuver la sélection
+              </button>
+              <button type="button" className="btn btn-sm" disabled={batchBusy} onClick={() => void runBatch("send_to_inbox")}>
+                Sélection → Inbox
+              </button>
+              <button type="button" className="btn btn-sm btn-danger" disabled={batchBusy} onClick={() => void runBatch("reject")}>
+                Rejeter la sélection
+              </button>
+              <button type="button" className="btn btn-sm" disabled={batchBusy} onClick={() => setSelectedIds(new Set())}>
+                Effacer
+              </button>
+            </div>
+          </div>
+        )}
         {current && (
           <div className="review-bar" role="toolbar" aria-label="Décision sur le plan">
             <div className="row">
               <button
                 className="btn btn-primary"
-                disabled={!preview}
-                onClick={() => preview && act(() => b!.approve(current, editedPlan(), preview.revision), "Plan appliqué", current)}
+                disabled={!canApprove}
+                onClick={() => preview && canApprove && act(() => b!.approve(current, editedPlan(), preview.revision), "Plan appliqué", current)}
               >
                 {hasEdits ? "Accepter (modifié)" : "Accepter"}
               </button>
@@ -441,6 +711,11 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
             </button>
           </div>
         )}
+        {activeValidationError && (
+          <div className="callout warn" role="alert">
+            <p>Validation du plan édité : {activeValidationError}</p>
+          </div>
+        )}
         {currentJob?.last_error && (
           <p className="callout warn" role="alert">
             {currentJob.last_error}
@@ -451,7 +726,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
             Confiance <b>{Math.round(plan.confidence * 100)} %</b> — {plan.rationale}
           </p>
         )}
-        {pv.map((p, i) => {
+        {effectivePv.map((p, i) => {
           const opLabel: Record<string, string> = {
             create_note: "Créer la note",
             append_bullet: "Ajouter une entrée",
@@ -464,20 +739,27 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
           };
           const op = plan?.ops[i];
           const ed = edits[i] ?? {};
-          const previewContent =
-            op?.op === "create_note" && (ed.body !== undefined || ed.title !== undefined || ed.tags !== undefined)
+          const previewContent = hasRustPreview
+            ? p.after
+            : op?.op === "create_note" && (ed.body !== undefined || ed.title !== undefined || ed.tags !== undefined)
               ? `---\ntitle: ${ed.title ?? fmValue(op.frontmatter, "title")}\ntags: [${(ed.tags ?? fmValue(op.frontmatter, "tags").replace(/^\[|\]$/g, ""))}]\n---\n${ed.body ?? op.body}`
-              : p.after;
+              : op?.op === "append_section" && ed.body !== undefined
+                ? `## ${op.heading}\n\n${ed.body}`
+                : op?.op === "append_bullet" && ed.body !== undefined
+                  ? `## ${op.section}\n- ${ed.body}`
+                  : p.after;
+
+          const displayPath = hasRustPreview
+            ? p.path
+            : op?.op === "create_note" && (ed.folder !== undefined || ed.title !== undefined)
+              ? `${(ed.folder ?? (op.path.includes("/") ? op.path.split("/").slice(0, -1).join("/") : "")).replace(/\/+$/, "")}/${ed.title !== undefined ? `${sanitizeSlug(ed.title) || "note"}.md` : op.path.split("/").pop()}`
+              : p.path;
 
           return (
             <div key={i} className="op">
               <div className="op-head">
                 <span className="tag">{opLabel[p.op] ?? p.op}</span>{" "}
-                <span>
-                  {op?.op === "create_note" && (ed.folder !== undefined || ed.title !== undefined)
-                    ? `${(ed.folder ?? (op.path.includes("/") ? op.path.split("/").slice(0, -1).join("/") : "")).replace(/\/+$/, "")}/${ed.title !== undefined ? `${sanitizeSlug(ed.title)}.md` : op.path.split("/").pop()}`
-                    : p.path}
-                </span>
+                <span>{displayPath}</span>
               </div>
 
               {tab === "preview" && (
@@ -486,7 +768,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                 </div>
               )}
 
-              {tab === "diff" && <ReviewDiffBlock path={p.path} before={p.before ?? ""} after={previewContent} />}
+              {tab === "diff" && <ReviewDiffBlock path={displayPath} before={p.before ?? ""} after={previewContent} />}
 
               {tab === "edit" && op && (
                 <div className="op-editor">
@@ -556,6 +838,12 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                   {op.op !== "create_note" && op.op !== "append_section" && op.op !== "append_bullet" && (
                     <p className="hint">Cette opération ({opLabel[p.op] ?? p.op}) s'applique directement sans édition libre.</p>
                   )}
+                  <div className="review-live-diff">
+                    <p className="muted" style={{ fontSize: 12, margin: "0 0 6px" }}>
+                      Diff en temps réel {isValidatingEdits ? "(validation…)" : ""}
+                    </p>
+                    <ReviewDiffBlock path={displayPath} before={p.before ?? ""} after={previewContent} />
+                  </div>
                 </div>
               )}
             </div>

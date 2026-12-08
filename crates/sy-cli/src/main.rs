@@ -234,11 +234,57 @@ enum DbCmd {
 
 #[derive(Subcommand)]
 enum ReviewCmd {
-    List,
-    Show { job: String },
-    Approve { job: String },
-    Reject { job: String },
-    Inbox { job: String },
+    /// Liste les jobs en attente de revue.
+    List {
+        /// Filtrer par coffre cible.
+        #[arg(long)]
+        vault: Option<String>,
+        /// Filtrer par pipeline.
+        #[arg(long)]
+        pipeline: Option<String>,
+    },
+    Show {
+        job: String,
+    },
+    /// Approuve un plan en revue (ou tout un lot filtré avec `--all`).
+    Approve {
+        #[arg(required_unless_present = "all", conflicts_with = "all")]
+        job: Option<String>,
+        #[arg(long)]
+        all: bool,
+        #[arg(long, requires = "all", conflicts_with = "job")]
+        vault: Option<String>,
+        #[arg(long, requires = "all", conflicts_with = "job")]
+        pipeline: Option<String>,
+        #[arg(long, requires = "all", conflicts_with = "job")]
+        dry_run: bool,
+    },
+    /// Rejette un plan en revue (ou tout un lot filtré avec `--all`).
+    Reject {
+        #[arg(required_unless_present = "all", conflicts_with = "all")]
+        job: Option<String>,
+        #[arg(long)]
+        all: bool,
+        #[arg(long, requires = "all", conflicts_with = "job")]
+        vault: Option<String>,
+        #[arg(long, requires = "all", conflicts_with = "job")]
+        pipeline: Option<String>,
+        #[arg(long, requires = "all", conflicts_with = "job")]
+        dry_run: bool,
+    },
+    /// Envoie un plan en revue vers l'Inbox (ou tout un lot filtré avec `--all`).
+    Inbox {
+        #[arg(required_unless_present = "all", conflicts_with = "all")]
+        job: Option<String>,
+        #[arg(long)]
+        all: bool,
+        #[arg(long, requires = "all", conflicts_with = "job")]
+        vault: Option<String>,
+        #[arg(long, requires = "all", conflicts_with = "job")]
+        pipeline: Option<String>,
+        #[arg(long, requires = "all", conflicts_with = "job")]
+        dry_run: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -766,29 +812,7 @@ fn main() -> Result<()> {
             let jobs = e.queue.list(st, limit)?;
             out(json, &jobs, || jobs.iter().for_each(print_job));
         }
-        Cmd::Review { action } => match action {
-            ReviewCmd::List => {
-                let jobs = e.queue.list(Some(JobState::NeedsReview), 500)?;
-                out(json, &jobs, || jobs.iter().for_each(print_job));
-            }
-            ReviewCmd::Show { job } => {
-                let plan = e.plan_of(&job)?.context("aucun plan")?;
-                let pv = e.preview(&job)?;
-                out(json, &(plan.clone(), pv.clone()), || {
-                    println!("Confiance {:.2} — {}", plan.confidence, plan.rationale);
-                    for p in &pv {
-                        println!("\n── {} {} ──", p.op, p.path);
-                        println!("{}", p.after);
-                    }
-                    if let Ok(Some(pr)) = e.prompt_of(&job) {
-                        println!("\n── prompt envoyé ({} caractères) ──", pr.chars().count());
-                    }
-                });
-            }
-            ReviewCmd::Approve { job } => print_job(&e.approve(&job, None)?),
-            ReviewCmd::Reject { job } => e.reject(&job)?,
-            ReviewCmd::Inbox { job } => print_job(&e.send_to_inbox(&job)?),
-        },
+        Cmd::Review { action } => run_review_cmd(&e, action, json)?,
         Cmd::Retry { job: Some(job), .. } => e.retry(&job)?,
         Cmd::Retry { job: None, failed: true } => {
             let n = e.retry_failed()?;
@@ -1253,6 +1277,99 @@ fn detect_legacy_coexistence() -> Vec<String> {
     warns
 }
 
+fn print_batch_review_report(rep: &sy_types::BatchReviewReport) {
+    println!("Revue par lot : {} réussi(s), {} conflit(s), {} erreur(s)", rep.succeeded.len(), rep.conflicts.len(), rep.errors.len());
+    if !rep.conflicts.is_empty() {
+        println!("Conflits :");
+        for id in &rep.conflicts {
+            println!("  ! {id}");
+        }
+    }
+    if !rep.errors.is_empty() {
+        println!("Erreurs :");
+        for err in &rep.errors {
+            println!("  x {}: {}", err.job_id, err.reason);
+        }
+    }
+}
+
+struct ReviewTarget {
+    job: Option<String>,
+    all: bool,
+    vault: Option<String>,
+    pipeline: Option<String>,
+    dry_run: bool,
+}
+
+fn apply_review_target(e: &Engine, action: sy_types::ReviewAction, target: ReviewTarget, json: bool) -> Result<()> {
+    if target.all {
+        let ids = e.pending_review_ids(target.vault.as_deref(), target.pipeline.as_deref())?;
+        if target.dry_run {
+            out(json, &serde_json::json!({ "dry_run": true, "action": action, "job_ids": ids }), || {
+                println!("{} job(s) ciblé(s) (simulation)", ids.len());
+                for id in &ids {
+                    println!("  - {id}");
+                }
+            });
+            return Ok(());
+        }
+        let rep = e.batch_review(&ids, action)?;
+        out(json, &rep, || print_batch_review_report(&rep));
+        return Ok(());
+    }
+    let id = target.job.context("identifiant de job requis (ou utilisez `--all`)")?;
+    match action {
+        sy_types::ReviewAction::Approve => {
+            let j = e.approve(&id, None)?;
+            out(json, &j, || print_job(&j));
+        }
+        sy_types::ReviewAction::Reject => {
+            e.reject(&id)?;
+            if json {
+                println!("{}", serde_json::json!({ "rejected": id }));
+            }
+        }
+        sy_types::ReviewAction::SendToInbox => {
+            let j = e.send_to_inbox(&id)?;
+            out(json, &j, || print_job(&j));
+        }
+    }
+    Ok(())
+}
+
+fn run_review_cmd(e: &Engine, action: ReviewCmd, json: bool) -> Result<()> {
+    match action {
+        ReviewCmd::List { vault, pipeline } => {
+            let jobs = e.pending_review_jobs(vault.as_deref(), pipeline.as_deref())?;
+            out(json, &jobs, || jobs.iter().for_each(print_job));
+        }
+        ReviewCmd::Show { job } => {
+            let plan = e.plan_of(&job)?.context("aucun plan")?;
+            let pv = e.preview(&job)?;
+            out(json, &(plan.clone(), pv.clone()), || {
+                println!("Confiance {:.2} — {}", plan.confidence, plan.rationale);
+                for p in &pv {
+                    println!("\n── {} {} ──", p.op, p.path);
+                    println!("{}", p.after);
+                }
+                if let Ok(Some(pr)) = e.prompt_of(&job) {
+                    println!("\n── prompt envoyé ({} caractères) ──", pr.chars().count());
+                }
+            });
+        }
+        ReviewCmd::Approve { job, all, vault, pipeline, dry_run } => {
+            apply_review_target(e, sy_types::ReviewAction::Approve, ReviewTarget { job, all, vault, pipeline, dry_run }, json)?;
+        }
+        ReviewCmd::Reject { job, all, vault, pipeline, dry_run } => {
+            apply_review_target(e, sy_types::ReviewAction::Reject, ReviewTarget { job, all, vault, pipeline, dry_run }, json)?;
+        }
+        ReviewCmd::Inbox { job, all, vault, pipeline, dry_run } => {
+            apply_review_target(e, sy_types::ReviewAction::SendToInbox, ReviewTarget { job, all, vault, pipeline, dry_run }, json)?;
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     #![allow(clippy::disallowed_methods)]
@@ -1314,5 +1431,41 @@ mod tests {
         assert_eq!(bundle["db_integrity"]["ok"].as_bool(), Some(true));
         assert!(bundle["app_updates_notice"].as_str().unwrap().contains("GitHub Releases"));
         assert_eq!(bundle["hook_diagnostics"]["failure_count"].as_u64(), Some(1));
+    }
+
+    #[test]
+    fn review_cli_parses_batch_flags_and_filters() {
+        assert!(Cli::try_parse_from(["sy", "review", "list", "--vault", "main", "--pipeline", "ingest-default"]).is_ok());
+        let parsed =
+            Cli::try_parse_from(["sy", "review", "approve", "--all", "--vault", "main", "--pipeline", "ingest", "--dry-run"]).unwrap();
+        match parsed.cmd {
+            Cmd::Review { action: ReviewCmd::Approve { job, all, vault, pipeline, dry_run } } => {
+                assert!(job.is_none());
+                assert!(all && dry_run);
+                assert_eq!(vault.as_deref(), Some("main"));
+                assert_eq!(pipeline.as_deref(), Some("ingest"));
+            }
+            _ => panic!("commande review approve attendue"),
+        }
+        assert!(Cli::try_parse_from(["sy", "review", "reject", "abc123"]).is_ok());
+        assert!(Cli::try_parse_from(["sy", "review", "inbox", "--all", "--dry-run"]).is_ok());
+        assert!(Cli::try_parse_from(["sy", "review", "approve", "abc123", "--all"]).is_err());
+        assert!(Cli::try_parse_from(["sy", "review", "approve"]).is_err());
+        assert!(Cli::try_parse_from(["sy", "review", "approve", "abc123", "--vault", "main"]).is_err());
+
+        let d = tempfile::tempdir().unwrap();
+        let vault = d.path().join("Mem");
+        std::fs::create_dir_all(&vault).unwrap();
+        let paths = AppPaths::under(&d.path().join("sy-home"));
+        paths.ensure().unwrap();
+        let profile = format!("version = 2\n[[vaults]]\nid = 'mem'\npath = '{}'\n", vault.display());
+        std::fs::write(paths.profile(), profile).unwrap();
+        let e = Engine::open(paths, presets_dir(), Arc::new(sy_secrets::MemoryStore::default())).unwrap();
+        run_review_cmd(
+            &e,
+            ReviewCmd::Approve { job: None, all: true, vault: Some("mem".into()), pipeline: Some("ingest".into()), dry_run: true },
+            false,
+        )
+        .unwrap();
     }
 }

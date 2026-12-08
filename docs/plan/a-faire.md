@@ -439,8 +439,8 @@ flowchart LR
 ---
 
 ### T-016 · Revue par lots (batch review), raccourcis clavier & édition inline des `WritePlan`
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-016-batch-review-shortcuts-inline-edit
 - dépend de : —
 - phase : 6
 - critère de fin : l’écran **À réviser** permet de filtrer par coffre/origine, de sélectionner plusieurs plans pour les approuver/rejeter/envoyer en Inbox en une action, d’éditer inline le titre/dossier/tags/corps Markdown avec diff mis à jour en temps réel, et de tout piloter au clavier (`j`/`k`/`a`/`r`/`i`/`e`/`u`) ; `sy review approve --all --vault <id>` disponible en CLI ; tests Vitest et Rust verts

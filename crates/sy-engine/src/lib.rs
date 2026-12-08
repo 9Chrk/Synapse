@@ -1526,6 +1526,118 @@ impl Engine {
         self.approve_revision(job, &original, Some(p))
     }
 
+    /// Valide et prévisualise un `WritePlan` édité en revue (jail, dossiers autorisés, verrous, rebase) sans écrire dans le coffre.
+    pub fn preview_edited(&self, job: &str, mut plan: WritePlan) -> SyResult<Vec<OpPreview>> {
+        let orig_bytes = self.review_plan_bytes(job, None)?;
+        let orig: WritePlan = serde_json::from_slice(&orig_bytes).map_err(|e| SyError::Other(e.to_string()))?;
+        if plan.vault != orig.vault {
+            return Err(SyError::Config(format!("le plan édité cible le coffre '{}' au lieu de '{}'", plan.vault, orig.vault)));
+        }
+        if plan.ops.is_empty() {
+            return Err(SyError::Other("le plan édité ne contient aucune opération".into()));
+        }
+        for op in &plan.ops {
+            let rel = sy_vault::Vault::note_rel(op.target());
+            let stem = Path::new(&rel).file_stem().and_then(|s| s.to_str()).unwrap_or("").trim();
+            if stem.is_empty() {
+                return Err(SyError::Other("le nom de la note ne peut pas être vide".into()));
+            }
+            if let WriteOp::CreateNote { frontmatter, .. } = op {
+                if let Some((_, title)) = frontmatter.iter().find(|(k, _)| k == "title") {
+                    if title.trim().is_empty() {
+                        return Err(SyError::Other("le titre de la note ne peut pas être vide".into()));
+                    }
+                }
+            }
+        }
+        let vault = self.open_vault(&orig.vault)?;
+        sy_plan::rebase_preserving(&mut plan, &orig.base, &vault)?;
+        vault.preview(&plan, &today())
+    }
+
+    /// Applique une action de revue (`Approve`, `Reject`, `SendToInbox`) à un lot de jobs
+    /// en dédupliquant les identifiants dans l'ordre et en classant succès, conflits et erreurs.
+    pub fn batch_review(&self, job_ids: &[String], action: ReviewAction) -> SyResult<BatchReviewReport> {
+        fn is_review_conflict(msg: &str) -> bool {
+            let lower = msg.to_ascii_lowercase();
+            lower.contains("conflit")
+                || lower.contains("conflict")
+                || lower.contains("a changé")
+                || lower.contains("modifié depuis")
+                || lower.contains("plan modifié")
+        }
+
+        if job_ids.len() > 5000 {
+            return Err(SyError::Other("trop de jobs dans un lot de revue (max 5000)".into()));
+        }
+        let mut report = BatchReviewReport::default();
+        let mut seen: BTreeSet<String> = BTreeSet::new();
+        for id in job_ids {
+            if !seen.insert(id.clone()) {
+                continue;
+            }
+            let record_job_outcome = |res: SyResult<Job>, rep: &mut BatchReviewReport| match res {
+                Ok(job) if job.state == JobState::Applied => rep.succeeded.push(id.clone()),
+                Ok(job) => {
+                    let reason = job.last_error.unwrap_or_else(|| format!("état final inattendu : {}", job.state.as_str()));
+                    if is_review_conflict(&reason) {
+                        rep.conflicts.push(id.clone());
+                    } else {
+                        rep.errors.push(BatchReviewItemError { job_id: id.clone(), reason });
+                    }
+                }
+                Err(SyError::Conflict(_)) => rep.conflicts.push(id.clone()),
+                Err(e) => {
+                    let msg = e.to_string();
+                    if is_review_conflict(&msg) {
+                        rep.conflicts.push(id.clone());
+                    } else {
+                        rep.errors.push(BatchReviewItemError { job_id: id.clone(), reason: msg });
+                    }
+                }
+            };
+            match action {
+                ReviewAction::Approve => record_job_outcome(self.approve(id, None), &mut report),
+                ReviewAction::SendToInbox => record_job_outcome(self.send_to_inbox(id), &mut report),
+                ReviewAction::Reject => match self.reject(id) {
+                    Ok(()) => report.succeeded.push(id.clone()),
+                    Err(SyError::Conflict(_)) => report.conflicts.push(id.clone()),
+                    Err(e) => report.errors.push(BatchReviewItemError { job_id: id.clone(), reason: e.to_string() }),
+                },
+            }
+        }
+        Ok(report)
+    }
+
+    /// Liste les jobs en attente de revue (`NeedsReview`), filtrés optionnellement par coffre et/ou pipeline.
+    pub fn pending_review_jobs(&self, vault: Option<&str>, pipeline: Option<&str>) -> SyResult<Vec<Job>> {
+        fn norm_pipeline(p: &str) -> &str {
+            match p.trim() {
+                "default" | "ingest-default" => "ingest",
+                other => other,
+            }
+        }
+
+        let v_filter = vault.map(str::trim).filter(|s| !s.is_empty());
+        let p_filter = pipeline.map(norm_pipeline).filter(|s| !s.is_empty());
+        let jobs = self.queue.list(Some(JobState::NeedsReview), 2000)?;
+        Ok(jobs
+            .into_iter()
+            .filter(|j| {
+                v_filter.is_none_or(|v| {
+                    j.vault.as_deref() == Some(v)
+                        || (j.vault.is_none() && self.plan_of(&j.id).ok().flatten().is_some_and(|pl| pl.vault == v))
+                })
+            })
+            .filter(|j| p_filter.is_none_or(|p| norm_pipeline(&j.pipeline) == p))
+            .collect())
+    }
+
+    /// Identifiants des jobs en attente de revue (`NeedsReview`), filtrés optionnellement par coffre et/ou pipeline.
+    pub fn pending_review_ids(&self, vault: Option<&str>, pipeline: Option<&str>) -> SyResult<Vec<String>> {
+        Ok(self.pending_review_jobs(vault, pipeline)?.into_iter().map(|j| j.id).collect())
+    }
+
     /// Un job `Skipped` peut-il être relancé ? Oui s'il a été ignoré faute d'outil local
     /// (OCR, transcription) : l'utilisateur vient peut-être de l'installer.
     fn is_retriable(j: &Job) -> bool {

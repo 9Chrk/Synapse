@@ -384,6 +384,18 @@ async fn send_to_inbox(s: State<'_, ManagedState>, job: String, expected_revisio
 }
 
 #[tauri::command]
+async fn preview_edited(s: State<'_, ManagedState>, job: String, plan: WritePlan) -> R<Vec<sy_types::OpPreview>> {
+    let eng = ready_engine(&s)?.engine;
+    tauri::async_runtime::spawn_blocking(move || eng.preview_edited(&job, plan)).await.map_err(e)?.map_err(e)
+}
+
+#[tauri::command]
+async fn batch_review(s: State<'_, ManagedState>, job_ids: Vec<String>, action: sy_types::ReviewAction) -> R<sy_types::BatchReviewReport> {
+    let eng = ready_engine(&s)?.engine;
+    tauri::async_runtime::spawn_blocking(move || eng.batch_review(&job_ids, action)).await.map_err(e)?.map_err(e)
+}
+
+#[tauri::command]
 fn ack_jobs(s: State<'_, ManagedState>, ids: Vec<String>, acked: bool) -> R<usize> {
     ready_engine(&s)?.engine.ack_jobs(&ids, acked).map_err(e)
 }
@@ -1141,6 +1153,8 @@ pub fn run() {
             approve,
             reject,
             send_to_inbox,
+            preview_edited,
+            batch_review,
             retry,
             retry_failed,
             ack_jobs,

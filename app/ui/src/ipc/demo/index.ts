@@ -660,6 +660,83 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       const plan = planFor(w, j);
       return finishApply(j, { ...plan, ops: [{ op: "move_to_inbox", path, reason: "envoyé à l'inbox depuis la revue" }], base: [[path, null]] });
     },
+    previewEdited: async (id, plan) => {
+      if (!plan.ops.length) throw new Error("Le plan édité ne contient aucune opération.");
+      const j = byId(id);
+      const vault = w.profile.vaults.find((v) => v.id === (plan.vault || j.vault));
+      const allowed = new Set([...Object.keys(vault?.folders ?? {}), vault?.inbox_dir ?? "00-Inbox"]);
+      return plan.ops.map((op) => {
+        if ("path" in op) {
+          const norm = op.path.trim().replace(/\\/g, "/");
+          if (!norm || norm.startsWith("/") || norm.split("/").some((s) => !s || s === "." || s === "..")) {
+            throw new Error(`Chemin interdit hors du coffre : ${op.path}`);
+          }
+          const top = norm.split("/")[0];
+          if (vault && allowed.size > 0 && !allowed.has(top)) {
+            throw new Error(`Dossier non autorisé pour ce coffre : ${top}`);
+          }
+          const stem = norm.split("/").pop()?.replace(/\.md$/i, "").trim() ?? "";
+          if (!stem) throw new Error("Le nom de la note ne peut pas être vide.");
+        }
+        if (op.op === "create_note") {
+          const titleEntry = op.frontmatter.find(([k]) => k === "title");
+          if (titleEntry && !titleEntry[1].trim()) {
+            throw new Error("Le titre de la note ne peut pas être vide.");
+          }
+          const fm = op.frontmatter.map(([k, v]) => `${k}: ${v}`).join("\n");
+          return { op: "create_note", path: op.path, before: null, after: `---\n${fm}\n---\n\n${op.body}` };
+        }
+        if (op.op === "append_section") {
+          return { op: "append_section", path: op.path, before: null, after: `## ${op.heading}\n\n${op.body}` };
+        }
+        if (op.op === "append_bullet") {
+          return { op: "append_bullet", path: op.path, before: null, after: `## ${op.section}\n- ${op.bullet}` };
+        }
+        if (op.op === "add_link") {
+          return { op: "add_link", path: op.from, before: null, after: `[[${op.to}|${op.label}]]` };
+        }
+        if (op.op === "replace_marked_block") {
+          return { op: "replace_marked_block", path: op.path, before: null, after: `${op.start_marker}\n${op.body}\n${op.end_marker}` };
+        }
+        if (op.op === "prune_bullets") {
+          return { op: "prune_bullets", path: op.path, before: op.bullets.map((x) => `- ${x}`).join("\n"), after: "" };
+        }
+        if (op.op === "archive_section") {
+          return { op: "archive_section", path: op.path, before: `## ${op.heading}`, after: `→ ${op.archive_path}` };
+        }
+        return { op: `move_to_inbox (${op.reason})`, path: `${vault?.inbox_dir ?? "00-Inbox"}/${op.path.split("/").pop() ?? "note.md"}`, before: null, after: "" };
+      });
+    },
+    batchReview: async (jobIds, action) => {
+      const seen = new Set<string>();
+      const succeeded: string[] = [];
+      const conflicts: string[] = [];
+      const errors: { job_id: string; reason: string }[] = [];
+      for (const id of jobIds) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const j = w.jobs.find((x) => x.id === id);
+        if (!j) {
+          errors.push({ job_id: id, reason: `job ${id} introuvable` });
+          continue;
+        }
+        if (j.state !== "needs_review") {
+          errors.push({ job_id: id, reason: `job ${id} n'est plus en revue (${j.state})` });
+          continue;
+        }
+        try {
+          if (action === "approve") await b.approve(id);
+          else if (action === "send_to_inbox") await b.sendToInbox(id);
+          else await b.reject(id);
+          succeeded.push(id);
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : String(err);
+          if (/conflit|conflict|modifié depuis/i.test(reason)) conflicts.push(id);
+          else errors.push({ job_id: id, reason });
+        }
+      }
+      return { succeeded, conflicts, errors };
+    },
     retry: async (id) => {
       const j = byId(id);
       j.state = "queued";

@@ -2588,6 +2588,103 @@ fn sy96_single_pass_prompt_substitution_does_not_reexpand() {
 }
 
 #[test]
+fn batch_review_reports_successes_conflicts_and_errors_and_preview_edited_validates() {
+    let env = env("review", "");
+    let make_reply = |title: &str| {
+        serde_json::json!({
+            "title": title, "folder": "01-Cours", "note_type": "fiche", "tags": ["maths"],
+            "summary": "Résumé court", "body": "## Contenu\nTexte de cours.",
+            "links": [], "confidence": 0.92, "rationale": "cours"
+        })
+    };
+    let cloud = Mock::new("cloud", ProviderKind::Api, make_reply("Note OK"));
+    env.e.set_provider_override("cloud", cloud.clone());
+
+    let j_ok = drop_file(&env, "ok-note.md", "# Note OK\nContenu valide.");
+    env.e.run_until_idle(10).unwrap();
+
+    *cloud.reply.lock().unwrap() = make_reply("UniqueConflit");
+    let j_conflict = drop_file(&env, "conflit-note.md", "# Théorème\nNouveau théorème unique.");
+    env.e.run_until_idle(10).unwrap();
+
+    *cloud.reply.lock().unwrap() = make_reply("Note Inbox");
+    let j_inbox = drop_file(&env, "inbox-note.md", "# Note à déplacer en inbox.");
+    env.e.run_until_idle(10).unwrap();
+
+    *cloud.reply.lock().unwrap() = make_reply("Note Rejetée");
+    let j_reject = drop_file(&env, "reject-note.md", "# Note à rejeter.");
+    env.e.run_until_idle(10).unwrap();
+
+    // `pending_review_ids` normalise `ingest` ↔ `ingest-default`/`default`.
+    let ids_default = env.e.pending_review_ids(Some("main"), Some("ingest-default")).unwrap();
+    let ids_ingest = env.e.pending_review_ids(Some("main"), Some("ingest")).unwrap();
+    assert_eq!(ids_default, ids_ingest);
+    assert_eq!(ids_ingest.len(), 4);
+    assert!(env.e.pending_review_ids(Some("autre"), None).unwrap().is_empty());
+
+    // `preview_edited` : plan valide, puis dossier refusé, puis traversée jail, puis titre vide.
+    let mut plan = env.e.plan_of(&j_ok.id).unwrap().unwrap();
+    if let WriteOp::CreateNote { path, frontmatter, body } = &mut plan.ops[0] {
+        *path = "01-Cours/NoteEditee.md".into();
+        if let Some((_, v)) = frontmatter.iter_mut().find(|(k, _)| k == "title") {
+            *v = "Note Éditée".into();
+        }
+        *body = "## Édité\nContenu mis à jour.".into();
+    } else {
+        panic!("CreateNote attendue");
+    }
+    let pv = env.e.preview_edited(&j_ok.id, plan.clone()).unwrap();
+    assert_eq!(pv.len(), 1);
+    assert_eq!(pv[0].path, "01-Cours/NoteEditee.md");
+    assert!(pv[0].after.contains("title: Note Éditée"));
+    assert!(pv[0].after.contains("Contenu mis à jour."));
+
+    let mut bad_folder = plan.clone();
+    if let WriteOp::CreateNote { path, .. } = &mut bad_folder.ops[0] {
+        *path = "99-Interdit/Note.md".into();
+    }
+    assert!(matches!(env.e.preview_edited(&j_ok.id, bad_folder), Err(SyError::FolderNotAllowed(_))));
+
+    let mut bad_jail = plan.clone();
+    if let WriteOp::CreateNote { path, .. } = &mut bad_jail.ops[0] {
+        *path = "../sortie.md".into();
+    }
+    assert!(matches!(env.e.preview_edited(&j_ok.id, bad_jail), Err(SyError::Jail(_))));
+
+    let mut empty_title = plan;
+    if let WriteOp::CreateNote { frontmatter, .. } = &mut empty_title.ops[0] {
+        if let Some((_, v)) = frontmatter.iter_mut().find(|(k, _)| k == "title") {
+            *v = "   ".into();
+        }
+    }
+    assert!(env.e.preview_edited(&j_ok.id, empty_title).is_err());
+
+    // Conflit externe sur `01-Cours/UniqueConflit.md` avant la revue par lot.
+    std::fs::write(
+        env.vault.join("01-Cours/UniqueConflit.md"),
+        "---\ntitle: UniqueConflit\ntype: fiche\ntags: [maths]\ncreated: 2026-01-01\n---\n# UniqueConflit\nModification externe\n",
+    )
+    .unwrap();
+
+    let report = env
+        .e
+        .batch_review(&[j_ok.id.clone(), j_ok.id.clone(), j_conflict.id.clone(), "job-inexistant".into()], ReviewAction::Approve)
+        .unwrap();
+    assert_eq!(report.succeeded, vec![j_ok.id.clone()]);
+    assert_eq!(report.conflicts, vec![j_conflict.id.clone()]);
+    assert_eq!(report.errors.len(), 1);
+    assert_eq!(report.errors[0].job_id, "job-inexistant");
+
+    let rep_inbox = env.e.batch_review(std::slice::from_ref(&j_inbox.id), ReviewAction::SendToInbox).unwrap();
+    assert_eq!(rep_inbox.succeeded, vec![j_inbox.id.clone()]);
+    assert_eq!(job(&env, &j_inbox.id).state, JobState::Applied);
+
+    let rep_reject = env.e.batch_review(std::slice::from_ref(&j_reject.id), ReviewAction::Reject).unwrap();
+    assert_eq!(rep_reject.succeeded, vec![j_reject.id.clone()]);
+    assert_eq!(job(&env, &j_reject.id).state, JobState::Cancelled);
+}
+
+#[test]
 fn sy98_strip_html_landmarks_edges() {
     assert_eq!(
         crate::strip_html_landmarks("<header-bar>Logo</header-bar><main>Article</main><footer>Foot</footer>"),
