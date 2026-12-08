@@ -870,6 +870,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       return { vaults, nodes, edges, total_notes: w.notes.length, truncated: w.notes.length > cap, ambiguous_links: 0, unresolved_links: 0 };
     },
     questionnaire: async () => questions,
+    detectAgentBrain: async () => null,
     finishOnboarding: async (answers) => {
       if (!w.profile.vaults.length) {
         const raw = answers.vault_path;
@@ -895,6 +896,10 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       const [next, diff] = applyMockPreset(presetOf(id), w.profile);
       w.profile = next;
       return diff;
+    },
+    setLaunchAtLogin: async (enabled) => {
+      w.profile = { ...w.profile, app: { ...w.profile.app, launch_at_login: enabled } };
+      return enabled;
     },
     onEvent: async (cb) => {
       listeners.push(cb);

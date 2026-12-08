@@ -410,6 +410,7 @@ export function mockBackend(): Backend {
     reindexNotes: async () => MOCK_NOTE_COUNT,
     cortexGraph: async () => ({ vaults: [], nodes: [], edges: [], total_notes: 0, truncated: false, ambiguous_links: 0, unresolved_links: 0 }),
     questionnaire: async () => questions,
+    detectAgentBrain: async () => null,
     finishOnboarding: async () => null,
     scanVaultPath: async (path) => {
       const p = path.trim().replace(/[\\/]+$/, "");
@@ -428,6 +429,10 @@ export function mockBackend(): Backend {
       const [next, diff] = applyMockPreset(presetOf(id), profile);
       profile = next;
       return diff;
+    },
+    setLaunchAtLogin: async (enabled) => {
+      profile = { ...profile, app: { ...profile.app, launch_at_login: enabled } };
+      return enabled;
     },
     onEvent: async (cb) => {
       listeners.push(cb);

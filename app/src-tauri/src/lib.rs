@@ -483,6 +483,29 @@ fn set_thermal_mode(s: State<'_, ManagedState>, mode: system::ThermalMode) -> R<
     ready_engine(&s)?.engine.set_thermal_mode(mode).map_err(e)
 }
 
+/// Indique si le lancement demande de rester minimisé dans la barre de menus (`--minimized`).
+pub fn starts_minimized<I, S>(args: I) -> bool
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<str>,
+{
+    args.into_iter().any(|a| a.as_ref() == "--minimized")
+}
+
+#[tauri::command]
+fn set_launch_at_login(app: AppHandle, s: State<'_, ManagedState>, enabled: bool) -> R<bool> {
+    use tauri_plugin_autostart::ManagerExt;
+    let eng = ready_engine(&s)?.engine;
+    let al = app.autolaunch();
+    if enabled {
+        al.enable().map_err(e)?;
+    } else {
+        al.disable().map_err(e)?;
+    }
+    eng.set_launch_at_login(enabled).map_err(e)?;
+    Ok(enabled)
+}
+
 /// Explique le routage d'un texte (classification, route, action, coût estimé) : aucun appel LLM.
 #[tauri::command]
 fn explain_route(
@@ -757,8 +780,7 @@ fn route_test(s: State<'_, ManagedState>, name: String, content: String) -> R<sy
 }
 
 fn questionnaire_of(s: &AppState) -> R<Questionnaire> {
-    let t = std::fs::read_to_string(s.engine.presets_dir.join("questionnaire.yaml")).map_err(e)?;
-    Questionnaire::parse(&t).map_err(e)
+    Questionnaire::load(Some(&s.engine.paths.user_presets()), Some(&s.engine.presets_dir)).map_err(e)
 }
 
 #[tauri::command]
@@ -767,14 +789,25 @@ fn questionnaire(s: State<'_, ManagedState>) -> R<Vec<sy_onboarding::Question>> 
     Ok(questionnaire_of(&app)?.questions)
 }
 
+/// Détecte un éventuel profil `agent-brain` (~/.config/agent-brain/profile.conf) pour pré-remplir l'onboarding.
+#[tauri::command]
+fn detect_agent_brain() -> Option<sy_types::BrainImportPreview> {
+    sy_onboarding::detect_agent_brain(None)
+}
+
 /// Construit et enregistre le profil ; renvoie le contenu de CUSTOM_NEEDS.md s'il y a lieu.
 #[tauri::command]
-fn finish_onboarding(s: State<'_, ManagedState>, answers: BTreeMap<String, Answer>) -> R<Option<String>> {
+fn finish_onboarding(s: State<'_, ManagedState>, answers: BTreeMap<String, Answer>, from_brain: Option<bool>) -> R<Option<String>> {
     let app = ready_engine(&s)?;
     let q = questionnaire_of(&app)?;
     let cur = app.engine.profile();
     let base = (!cur.vaults.is_empty()).then_some(&cur);
-    let mut p = q.build_profile(&answers, &app.engine.presets_dir, base).map_err(e)?;
+    let mut p = q.build_profile_with_user(Some(&app.engine.paths.user_presets()), &answers, &app.engine.presets_dir, base).map_err(e)?;
+    if from_brain.unwrap_or(false) {
+        if let Some(pv) = sy_onboarding::detect_agent_brain(None) {
+            sy_onboarding::apply_brain_preview(&mut p, &pv).map_err(e)?;
+        }
+    }
     sy_onboarding::detect_folders(&mut p);
     app.engine.set_profile(p.clone()).map_err(e)?;
     for v in &p.vaults {
@@ -798,17 +831,19 @@ fn finish_onboarding(s: State<'_, ManagedState>, answers: BTreeMap<String, Answe
 #[tauri::command]
 async fn list_presets(s: State<'_, ManagedState>) -> R<Vec<sy_types::PresetInfo>> {
     let eng = ready_engine(&s)?.engine;
-    tauri::async_runtime::spawn_blocking(move || sy_onboarding::list_usage_presets(&eng.presets_dir, &eng.profile()))
-        .await
-        .map_err(e)?
-        .map_err(e)
+    tauri::async_runtime::spawn_blocking(move || {
+        sy_onboarding::list_usage_presets_with_user(Some(&eng.paths.user_presets()), &eng.presets_dir, &eng.profile())
+    })
+    .await
+    .map_err(e)?
+    .map_err(e)
 }
 
 /// Ce que l'ajout d'un preset changerait (aucune écriture).
 #[tauri::command]
 fn preview_preset(s: State<'_, ManagedState>, id: String) -> R<sy_types::PresetDiff> {
     let eng = ready_engine(&s)?.engine;
-    sy_onboarding::preview_usage_preset(&eng.presets_dir, &eng.profile(), &id).map_err(e)
+    sy_onboarding::preview_usage_preset_with_user(Some(&eng.paths.user_presets()), &eng.presets_dir, &eng.profile(), &id).map_err(e)
 }
 
 /// Ajoute un preset au profil (idempotent, n'écrase rien) ; `sy-engine` écrit le profil sous CAS.
@@ -931,6 +966,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, Some(vec!["--minimized"])))
         .plugin(
             tauri_plugin_global_shortcut::Builder::new()
                 .with_handler(move |app, sc, ev| {
@@ -987,7 +1023,14 @@ pub fn run() {
                     Err(recovery) => BootState::Recovery(RecoveryCtx { recovery, paths, presets, secrets }),
                 },
             };
+            let show_main = matches!(boot_state, BootState::Recovery(_)) || !starts_minimized(std::env::args());
             app.manage(ManagedState::new(boot_state));
+            if show_main {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+            }
             Ok(())
         })
         .on_window_event(|w, ev| {
@@ -1073,10 +1116,12 @@ pub fn run() {
             cortex_graph,
             route_test,
             questionnaire,
+            detect_agent_brain,
             finish_onboarding,
             list_presets,
             preview_preset,
-            apply_preset
+            apply_preset,
+            set_launch_at_login
         ])
         .build(tauri::generate_context!())
         .expect("erreur au lancement de Synapse");
@@ -1425,5 +1470,13 @@ mod tests {
         // Une fois `Ready`, un nouvel appel est rejeté comme déjà démarré.
         let err2 = run_repair(&managed, &fixed, |_| unreachable!()).expect_err("repair after ready must fail");
         assert!(err2.contains("déjà démarrée"), "unexpected error: {err2}");
+    }
+
+    #[test]
+    fn starts_minimized_parses_cli_flag() {
+        assert!(!starts_minimized(["synapse"]));
+        assert!(!starts_minimized(["synapse", "--profile", "/tmp/p"]));
+        assert!(starts_minimized(["synapse", "--minimized"]));
+        assert!(starts_minimized(["synapse", "--verbose", "--minimized"]));
     }
 }

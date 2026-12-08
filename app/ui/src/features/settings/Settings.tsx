@@ -15,6 +15,7 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tint, setTint] = useState<Tint>(() => readPref<Tint>("sy.search.tint", "theme"));
   const [autoSyncRemote, setAutoSyncRemote] = useState(false);
+  const [launchAtLogin, setLaunchAtLoginState] = useState(false);
   const pickTint = (t: Tint) => {
     setTint(t);
     writePref("sy.search.tint", t);
@@ -37,7 +38,10 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
       });
     b.profileJson?.()
       .then((prof) => {
-        if (!cancelled) setAutoSyncRemote(Boolean(prof.app.auto_sync_remote));
+        if (!cancelled) {
+          setAutoSyncRemote(Boolean(prof.app.auto_sync_remote));
+          setLaunchAtLoginState(Boolean(prof.app.launch_at_login));
+        }
       })
       .catch(() => {});
     return () => {
@@ -46,6 +50,17 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
   }, [b, toast]);
 
   const canSave = loaded && !loadError && toml.trim().length > 0;
+  const toggleLaunchAtLogin = async () => {
+    const next = !launchAtLogin;
+    try {
+      const saved = await b?.setLaunchAtLogin?.(next);
+      setLaunchAtLoginState(saved ?? next);
+      toast(next ? "Lancement au démarrage activé" : "Lancement au démarrage désactivé", "ok");
+      refresh();
+    } catch (e) {
+      toast(String(e), "error");
+    }
+  };
 
   const toggleAutoSyncRemote = async () => {
     if (!b?.profileJson || !b?.saveProfileJson) return;
@@ -140,6 +155,21 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
               aria-checked={autoSyncRemote}
               aria-label="Synchronisation Git distante automatique"
               onClick={toggleAutoSyncRemote}
+            />
+          </div>
+          <div className="setting">
+            <div>
+              <b>Lancer au démarrage (minimisé dans la barre de menus)</b>
+              <p className="hint">
+                Démarre Synapse en arrière-plan à l'ouverture de session pour absorber les captures et dossiers suivis sans ouvrir la fenêtre.
+              </p>
+            </div>
+            <button
+              className="switch"
+              role="switch"
+              aria-checked={launchAtLogin}
+              aria-label="Lancer au démarrage (minimisé dans la barre de menus)"
+              onClick={toggleLaunchAtLogin}
             />
           </div>
           <div className="setting">
