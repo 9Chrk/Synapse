@@ -261,7 +261,7 @@ export function mockBackend(): Backend {
       return { reverted, kept: [], archive_removed: true, archive_note: null, errors: [] };
     },
     setPriority: async () => {},
-    history: async () => MOCK_HISTORY,
+    history: async (limit = 50, offset = 0) => MOCK_HISTORY.slice(offset, offset + limit),
     historyDiff: async (_job, path, vault) =>
       path.startsWith("01-Cours/Algèbre")
         ? { vault: vault ?? "etude", path, kind: "created", before: null, after: "# Algèbre — chapitre 3\n\n## Définitions\n- Un sous-groupe…", changed_since: false }
@@ -360,9 +360,10 @@ export function mockBackend(): Backend {
     deleteSecret: async () => {},
     testProvider: async (id) => ({ provider: id, model: "m", input_tokens: 12, output_tokens: 3, cached_tokens: 0, cost_estimate: 0, measured: true, job_id: null, at: now(), latency_ms: 240 }),
     recentUsage: async () => [],
-    audit: async () => [
-      { at: now(), provider: "anthropic", host: "api.anthropic.com", bytes_out: 8123, bytes_in: 2310, tokens: 0, payload_sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", allowed: true, reason: "ok" },
-    ],
+    audit: async (limit = 50, offset = 0) =>
+      [
+        { at: now(), provider: "anthropic", host: "api.anthropic.com", bytes_out: 8123, bytes_in: 2310, tokens: 0, payload_sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", allowed: true, reason: "ok" },
+      ].slice(offset, offset + limit),
     lint: async () => ({ notes: 128, missing_fields: [["01-Cours/X", ["tags"]]], broken_links: [], orphans: ["00-Inbox/brouillon"], outside_allowed: [] }),
     garden: async () => 4,
     routeTest: async (name): Promise<RouteDecision> =>

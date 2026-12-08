@@ -3,11 +3,14 @@ import { STATE_LABEL, type HistoryDiff, type HistoryEntry } from "../../ipc/api"
 import { useSy } from "../../store";
 import type { ScreenProps } from "../../nav";
 import { Empty, Panel } from "../../components/ui";
+import { Pager } from "../../components/Pager";
 import { Icon } from "../../components/Icon";
 import { NoteDrawer, type NoteTarget } from "../../components/NoteDrawer";
 import { isPurged, purgeMessage } from "../queue/purge";
 import { diffLines } from "../review/diff";
 import { canOpen, filesSummary, fmtDate, KIND_LABEL, undoFeedback } from "./model";
+
+const PAGE = 50;
 
 const WINDOWS = [
   { h: 1, label: "1 h" },
@@ -58,7 +61,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
   const [stateFilter, setStateFilter] = useState<"all" | "applied" | "failed" | "skipped" | "cancelled">("all");
   const [vaultFilter, setVaultFilter] = useState<string>("");
   const [searchQ, setSearchQ] = useState("");
-  const [limit, setLimit] = useState(50);
+  const [page, setPage] = useState(0);
   const [open, setOpen] = useState<string | null>(focusJobId ?? null);
   const [sel, setSel] = useState<{ job: string; path: string; vault: string } | null>(null);
   const [diff, setDiff] = useState<HistoryDiff | null>(null);
@@ -71,12 +74,14 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
     }
   }, [focusJobId, clearFocusJob]);
 
+  const qNorm = searchQ.trim().toLowerCase();
+  const hasClientFilter = stateFilter !== "all" || !!vaultFilter || !!qNorm;
+
   const load = useCallback(() => {
     if (!b) return;
-    b.history(limit)
-      .then(setItems)
-      .catch((e) => toast(String(e), "error"));
-  }, [b, limit, toast]);
+    const req = hasClientFilter ? b.history(500, 0) : b.history(PAGE, page * PAGE);
+    req.then(setItems).catch((e) => toast(String(e), "error"));
+  }, [b, hasClientFilter, page, toast]);
 
   const terminalSig = useMemo(
     () =>
@@ -143,7 +148,6 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
   };
 
   const vaults = Array.from(new Set(items.map((e) => e.vault_name ?? e.vault_id).filter((v): v is string => !!v)));
-  const qNorm = searchQ.trim().toLowerCase();
   const filtered = items.filter(
     (e) =>
       (stateFilter === "all" || e.state === stateFilter) &&
@@ -152,6 +156,9 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
         e.source_name.toLowerCase().includes(qNorm) ||
         e.files.some((f) => f.path.toLowerCase().includes(qNorm))),
   );
+  const serverPaged = !hasClientFilter && items.length <= PAGE;
+  const visible = serverPaged ? filtered : filtered.slice(page * PAGE, (page + 1) * PAGE);
+  const hasNext = serverPaged ? items.length >= PAGE : (page + 1) * PAGE < filtered.length;
 
   return (
     <>
@@ -168,7 +175,10 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
                 placeholder="Filtrer par fichier…"
                 aria-label="Filtrer l'historique par nom de fichier"
                 value={searchQ}
-                onChange={(e) => setSearchQ(e.target.value)}
+                onChange={(e) => {
+                  setSearchQ(e.target.value);
+                  setPage(0);
+                }}
                 style={{ width: 170 }}
               />
               <div className="chips" role="tablist" aria-label="Filtrer l'historique par état">
@@ -186,7 +196,10 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
                     role="tab"
                     aria-selected={stateFilter === id}
                     className={`chip ${stateFilter === id ? "on" : ""}`}
-                    onClick={() => setStateFilter(id)}
+                    onClick={() => {
+                      setStateFilter(id);
+                      setPage(0);
+                    }}
                   >
                     {label}
                   </button>
@@ -196,7 +209,10 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
                 <select
                   aria-label="Filtrer par coffre"
                   value={vaultFilter}
-                  onChange={(e) => setVaultFilter(e.target.value)}
+                  onChange={(e) => {
+                    setVaultFilter(e.target.value);
+                    setPage(0);
+                  }}
                 >
                   <option value="">Tous les coffres</option>
                   {vaults.map((v) => (
@@ -217,7 +233,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
           </>
         }
       >
-        {filtered.length === 0 ? (
+        {visible.length === 0 ? (
           items.length === 0 ? (
             <Empty kind="history" go={go} />
           ) : (
@@ -226,7 +242,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
         ) : (
           <>
             <ul className="hist">
-              {filtered.map((e) => {
+              {visible.map((e) => {
                 const distinctVaults = new Set(e.files.map((f) => f.vault).filter(Boolean));
                 const multiVault = distinctVaults.size > 1;
                 return (
@@ -301,13 +317,15 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
                 );
               })}
             </ul>
-            {items.length >= limit && (
-              <div className="row" style={{ marginTop: 12, justifyContent: "flex-end" }}>
-                <button className="btn btn-sm" onClick={() => setLimit((n) => n + 50)}>
-                  Charger 50 de plus
-                </button>
-              </div>
-            )}
+            <Pager
+              page={page}
+              pageSize={PAGE}
+              count={visible.length}
+              total={!serverPaged ? filtered.length : undefined}
+              hasNext={hasNext}
+              onPage={setPage}
+              label="Pagination de l'historique"
+            />
           </>
         )}
       </Panel>

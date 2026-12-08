@@ -33,6 +33,8 @@ export function Cortex({
   realGraph,
   jobs,
   active = true,
+  powerSave = false,
+  powerReason = null,
   onInspector,
   onSize,
   onOpenNote,
@@ -47,6 +49,8 @@ export function Cortex({
   realGraph?: CortexGraphData | null;
   jobs: Job[];
   active?: boolean;
+  powerSave?: boolean;
+  powerReason?: string | null;
   handle?: MutableRefObject<CortexHandle | null>;
   onInspector?: (open: boolean) => void;
   onSize?: (notes: number) => void;
@@ -84,6 +88,8 @@ export function Cortex({
   const view = useRef<CortexView | undefined>(savedView);
   const activeRef = useRef(active);
   activeRef.current = active;
+  const powerSaveRef = useRef(powerSave);
+  powerSaveRef.current = powerSave;
   const [focusId, setFocusId] = useState<string | undefined>(undefined);
   const selectedNode = graph.nodes.find((node) => node.id === focusId) ?? graph.nodes[graph.focus];
   const selectedIndex = useRef(graph.focus);
@@ -102,6 +108,9 @@ export function Cortex({
   useLayoutEffect(() => {
     engine.current?.setActive(active);
   }, [active]);
+  useEffect(() => {
+    engine.current?.setPowerSave(Boolean(powerSave));
+  }, [powerSave]);
   const [mode, setMode] = useState<CortexMode>("cortex");
   const crosshair = true;
   const [rotate, setRotate] = useState(() => !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
@@ -139,6 +148,7 @@ export function Cortex({
       e = createCortex(el, graph, dust(), ov, {
         reducedMotion: reduced.matches,
         active: activeRef.current,
+        powerSave: powerSaveRef.current,
         view: view.current,
         focus: selectedIndex.current,
         settings: settings.current,
@@ -313,7 +323,7 @@ export function Cortex({
             (!!node.vaultId && j.vault === node.vaultId && !!node.notePath && j.source.name === node.notePath.split("/").pop());
           const reviewJob = jobs.find((j) => j.state === "needs_review" && matchesNode(j));
           const failedJob = jobs.find((j) => j.state === "failed" && matchesNode(j));
-          const canOpen = Boolean(node.vaultId && node.notePath);
+          const canOpen = Boolean(node.vaultId && node.notePath && !node.isCluster);
           const hasActions =
             (canOpen && (onPreviewNote || onOpenNote)) ||
             Boolean(reviewJob && onReviewJob) ||
@@ -394,8 +404,14 @@ export function Cortex({
                     </b>
                   </div>
                   <div>
-                    <span>{node.real ? "Volume" : "Région corticale"}</span>
-                    <b className="cx-ui">{node.real && typeof node.words === "number" ? `${node.words} mots` : node.regionLabel}</b>
+                    <span>{node.isCluster ? "Cluster" : node.real ? "Volume" : "Région corticale"}</span>
+                    <b className="cx-ui">
+                      {node.isCluster && node.clusterCount
+                        ? `${node.clusterCount} notes regroupées`
+                        : node.real && typeof node.words === "number"
+                          ? `${node.words} mots`
+                          : node.regionLabel}
+                    </b>
                   </div>
                   <div>
                     <span>{node.real ? "Modifiée" : "Dernière sync"}</span>
@@ -467,6 +483,16 @@ export function Cortex({
             </button>
           ))}
         </div>
+        {graph.lodApplied && graph.originalNodeCount && (
+          <span className="cx-status-pill" title="Niveau de détail automatique activé">
+            LOD · {graph.nodes.length}/{graph.originalNodeCount}
+          </span>
+        )}
+        {powerSave && (
+          <span className="cx-status-pill" role="status">
+            {powerReason ?? "Mode sobriété — rendu 3D en pause"}
+          </span>
+        )}
       </div>
     </div>
   );

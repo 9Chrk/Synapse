@@ -93,4 +93,67 @@ describe("Queue (SY-72)", () => {
       host.remove();
     }
   });
+
+  it("garde strictement moins de 100 lignes DOM et pagine à travers 250 jobs actifs", async () => {
+    const queued250 = Array.from({ length: 250 }, (_, i) => job(`q-${i}`, "queued"));
+    const listJobsByStates = vi.fn(async (_states: JobState[], limit = 50, offset = 0) =>
+      queued250.slice(offset, offset + limit),
+    );
+    state.store = {
+      jobs: [],
+      status: {
+        counts: { queued: 250, running: 0, paused: 0, waiting_budget: 0, failed: 0, needs_review: 0 },
+        pending_jobs: 250,
+        pending_tokens: 1000,
+        paused: [],
+        providers: [],
+        vaults: [],
+        allowed_hosts: [],
+        profile_errors: [],
+        failed_open: 0,
+        failed_unseen: 0,
+        notif_seen_at: null,
+        worker_error: null,
+        watcher_errors: {},
+        audit_errors: 0,
+        tool_missing: 0,
+      },
+      lastSyncedAt: 1,
+      toast: vi.fn(),
+      refresh: vi.fn(),
+      b: { listJobsByStates },
+    };
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+
+    try {
+      await act(async () => {
+        root.render(<Queue go={vi.fn()} ascii={false} setAscii={vi.fn()} />);
+      });
+
+      const tr0 = host.querySelectorAll("tbody tr");
+      expect(tr0.length).toBe(50);
+      expect(tr0.length).toBeLessThan(100);
+      expect(host.textContent).toContain("q-0.pdf");
+      expect(host.textContent).not.toContain("q-50.pdf");
+
+      const nextBtn = Array.from(host.querySelectorAll<HTMLButtonElement>("nav[aria-label='Pagination des jobs'] button"))
+        .find((b) => b.textContent === "Suivant")!;
+      await act(async () => {
+        nextBtn.click();
+      });
+
+      expect(listJobsByStates).toHaveBeenLastCalledWith(ACTIVE, 50, 50);
+      const tr1 = host.querySelectorAll("tbody tr");
+      expect(tr1.length).toBe(50);
+      expect(tr1.length).toBeLessThan(100);
+      expect(host.textContent).toContain("q-50.pdf");
+      expect(host.textContent).not.toContain("q-0.pdf");
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
 });

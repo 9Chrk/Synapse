@@ -1,8 +1,26 @@
 import { describe, expect, it } from "vitest";
-import type { CortexGraphData, Job } from "../../../ipc/api";
+import type { CortexGraphData, Job, ThermalStatus } from "../../../ipc/api";
 import { MOCK_CORTEX } from "../../../ipc/mock-cortex";
 import { buildDust, corticalFold, evaluateHemisphere, mulberry32, projectDirection } from "./anatomy";
-import { buildGraph, buildGraphFromReal, cortexActivity, cortexFromVaults, nodeForJob, edgeStates, ghostHubs, hopsFrom, jobNode, labelNeighbors, placeLabels, snapshot, sparkPaths, sparks } from "./graph";
+import {
+  applyGraphLod,
+  buildGraph,
+  buildGraphFromReal,
+  cortexActivity,
+  cortexFromVaults,
+  edgeStates,
+  ghostHubs,
+  hopsFrom,
+  jobNode,
+  labelNeighbors,
+  MAX_CORTEX_NODES,
+  nodeForJob,
+  placeLabels,
+  snapshot,
+  sparkPaths,
+  sparks,
+} from "./graph";
+import { shouldPauseCortex } from "./power";
 
 describe("anatomie", () => {
   it("mulberry32 est déterministe et dans [0, 1)", () => {
@@ -247,6 +265,101 @@ describe("graphe réel des coffres (Option A)", () => {
     expect(algebre!.spark[12]).toBe(0.06);
     // Le vrai wikilink Algèbre <-> Cortex existe dans le graphe.
     expect(algebre!.neighbors.has(cortex!.index)).toBe(true);
+  });
+});
+
+describe("LOD automatique et sobriété énergétique", () => {
+  const makeBigGraph = (total: number, folders = 12): CortexGraphData => {
+    const nodes: CortexGraphData["nodes"] = [];
+    const edges: CortexGraphData["edges"] = [];
+    const nowIso = new Date().toISOString();
+    for (let i = 0; i < total; i++) {
+      const f = `${String(i % folders).padStart(2, "0")}-Dossier`;
+      const isHub = i < folders;
+      nodes.push({
+        id: `main::${f}/N-${i}`,
+        vault: "main",
+        path: `${f}/N-${i}`,
+        title: `Note ${i}`,
+        folder: f,
+        tags: [`tag-${i % 4}`, isHub ? "moc" : "note"],
+        excerpt: `Résumé ${i}`,
+        in_links: isHub ? 20 : i % 7,
+        out_links: isHub ? 10 : i % 5,
+        words: 120 + (i % 50),
+        updated_at: nowIso,
+        is_hub: isHub,
+      });
+      if (i > 0) {
+        edges.push({ from: `main::${f}/N-${i}`, to: `main::00-Dossier/N-0`, kind: "wikilink" });
+      }
+    }
+    return {
+      vaults: [{ id: "main", name: "Main", path: "~/Main", note_count: total }],
+      nodes,
+      edges,
+      total_notes: total,
+      truncated: false,
+      ambiguous_links: 0,
+      unresolved_links: 0,
+    };
+  };
+
+  it("plafonne et agrège par dossier au-delà de MAX_CORTEX_NODES (1 500)", () => {
+    const big = makeBigGraph(2500, 12);
+    const lod = applyGraphLod(big, MAX_CORTEX_NODES);
+    expect(lod.lodApplied).toBe(true);
+    expect(lod.data.nodes.length).toBeLessThanOrEqual(MAX_CORTEX_NODES);
+    expect(lod.clusterCounts.size).toBe(12);
+
+    const g = buildGraphFromReal(big, [], Date.now(), 20261126, MAX_CORTEX_NODES);
+    expect(g.lodApplied).toBe(true);
+    expect(g.originalNodeCount).toBe(2500);
+    expect(g.nodes.length).toBeLessThanOrEqual(MAX_CORTEX_NODES);
+
+    const clusterNodes = g.nodes.filter((n) => n.isCluster);
+    expect(clusterNodes.length).toBe(12);
+    const represented = g.nodes.reduce((acc, n) => acc + (n.isCluster ? (n.clusterCount ?? 0) : 1), 0);
+    expect(represented).toBe(2500);
+
+    // Tous les pôles initiaux sont conservés et aucune arête ne pointe hors limites.
+    for (let f = 0; f < 12; f++) {
+      expect(g.hubById.has(`main::${String(f).padStart(2, "0")}-Dossier/N-${f}`)).toBe(true);
+    }
+    for (const e of g.edges) {
+      expect(e.a).toBeGreaterThanOrEqual(0);
+      expect(e.b).toBeLessThan(g.nodes.length);
+    }
+  });
+
+  it("met en pause le rendu sur mode quiet, régime restreint ou batterie faible (≤ 20 %)", () => {
+    const base = (over: Partial<ThermalStatus>): ThermalStatus => ({
+      mode: "auto",
+      regime: "full",
+      throttle: { max_concurrent_jobs: 2, local_llm_paused: false, local: { num_thread: null, num_ctx: null }, cooldown_ms: 0 },
+      sample: { thermal: "nominal", cpu_load: 15, power: "ac", battery_percent: 85, logical_cores: 8 },
+      cpu_load_smoothed: 15,
+      reason: "nominal",
+      fan_speed_readable: false,
+      ...over,
+    });
+
+    expect(shouldPauseCortex(null)).toEqual({ paused: false, reason: null });
+    expect(shouldPauseCortex(base({})).paused).toBe(false);
+    expect(shouldPauseCortex(base({ mode: "quiet" })).paused).toBe(true);
+    expect(shouldPauseCortex(base({ regime: "paused" })).paused).toBe(true);
+    expect(shouldPauseCortex(base({ regime: "minimal" })).paused).toBe(true);
+    expect(
+      shouldPauseCortex(base({ sample: { thermal: "nominal", cpu_load: 10, power: "battery", battery_percent: 20, logical_cores: 8 } })).paused,
+    ).toBe(true);
+    // Batterie à 20 % mais branché sur secteur : pas de pause forcée
+    expect(
+      shouldPauseCortex(base({ sample: { thermal: "nominal", cpu_load: 10, power: "ac", battery_percent: 15, logical_cores: 8 } })).paused,
+    ).toBe(false);
+    // Batterie suffisante : actif
+    expect(
+      shouldPauseCortex(base({ sample: { thermal: "nominal", cpu_load: 10, power: "battery", battery_percent: 55, logical_cores: 8 } })).paused,
+    ).toBe(false);
   });
 });
 

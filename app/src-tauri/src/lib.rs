@@ -255,8 +255,8 @@ fn status(s: State<'_, ManagedState>) -> R<Status> {
 }
 
 #[tauri::command]
-fn list_jobs(s: State<'_, ManagedState>, state: Option<JobState>, limit: Option<usize>) -> R<Vec<Job>> {
-    ready_engine(&s)?.engine.queue.list(state, limit.unwrap_or(200).min(2000)).map_err(e)
+fn list_jobs(s: State<'_, ManagedState>, state: Option<JobState>, limit: Option<usize>, offset: Option<usize>) -> R<Vec<Job>> {
+    ready_engine(&s)?.engine.queue.list_paged(state, limit.unwrap_or(200).min(2000), offset.unwrap_or(0)).map_err(e)
 }
 
 #[tauri::command]
@@ -422,9 +422,12 @@ async fn purge(s: State<'_, ManagedState>, job: String) -> R<PurgeReport> {
 }
 
 #[tauri::command]
-async fn history(s: State<'_, ManagedState>, limit: Option<usize>) -> R<Vec<HistoryEntry>> {
+async fn history(s: State<'_, ManagedState>, limit: Option<usize>, offset: Option<usize>) -> R<Vec<HistoryEntry>> {
     let eng = ready_engine(&s)?.engine;
-    tauri::async_runtime::spawn_blocking(move || eng.history(limit.unwrap_or(50).clamp(1, 500))).await.map_err(e)?.map_err(e)
+    tauri::async_runtime::spawn_blocking(move || eng.history_paged(limit.unwrap_or(50).clamp(1, 500), offset.unwrap_or(0)))
+        .await
+        .map_err(e)?
+        .map_err(e)
 }
 
 #[tauri::command]
@@ -625,8 +628,8 @@ fn recent_usage(s: State<'_, ManagedState>, limit: usize) -> R<Vec<Usage>> {
 }
 
 #[tauri::command]
-fn audit(s: State<'_, ManagedState>, limit: usize) -> R<Vec<EgressRecord>> {
-    ready_engine(&s)?.engine.queue.list_egress(limit.min(5000)).map_err(e)
+fn audit(s: State<'_, ManagedState>, limit: usize, offset: Option<usize>) -> R<Vec<EgressRecord>> {
+    ready_engine(&s)?.engine.queue.list_egress_paged(limit.min(5000), offset.unwrap_or(0)).map_err(e)
 }
 
 #[tauri::command]
@@ -701,7 +704,7 @@ async fn reindex_notes(s: State<'_, ManagedState>, vault: Option<String>) -> R<u
 #[tauri::command]
 async fn cortex_graph(s: State<'_, ManagedState>, max_nodes: Option<usize>) -> R<sy_engine::CortexGraphData> {
     let eng = ready_engine(&s)?.engine;
-    let cap = max_nodes.unwrap_or(260).clamp(24, 600);
+    let cap = max_nodes.unwrap_or(260).clamp(24, 1500);
     tauri::async_runtime::spawn_blocking(move || eng.cortex_graph(cap)).await.map_err(e)?.map_err(e)
 }
 

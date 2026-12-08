@@ -108,6 +108,7 @@
 .cx-btn.icon:hover { color: var(--cx-text); }
 .cx-btn.icon.on { color: var(--cx-text); background: rgba(255, 255, 255, 0.08); }
 .cx-seg button:focus-visible, .cx-btn:focus-visible, .cx-close:focus-visible { outline: 2px solid var(--cx-accent-hi); outline-offset: 1px; }
+.cx-status-pill { display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; height: 26px; margin-left: 4px; border-radius: 7px; border: 1px solid var(--cx-hair); background: var(--cx-accent-soft); font: 11px var(--font-mono); color: var(--cx-text-2); white-space: nowrap; }
 
 @media (prefers-reduced-motion: reduce) {
   .cx-inspector, .cx-hover, .cx-primary, .cx-neighbor, .cx-ghost, .cx-seg button { transition: none; }

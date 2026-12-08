@@ -286,7 +286,7 @@ export interface Backend {
   markNotificationsSeen(at?: string): Promise<void>;
   cancel(job: string): Promise<void>;
   purge(job: string): Promise<PurgeReport>;
-  history(limit?: number): Promise<HistoryEntry[]>;
+  history(limit?: number, offset?: number): Promise<HistoryEntry[]>;
   historyDiff(job: string, path: string, vault?: string): Promise<HistoryDiff>;
   /** Ouvre la note dans Obsidian (le shell Rust valide le chemin et le schéma). */
   openInObsidian(job: string, path: string, vault?: string): Promise<void>;
@@ -327,7 +327,7 @@ export interface Backend {
   deleteSecret(provider: string): Promise<void>;
   testProvider(id: string): Promise<Usage>;
   recentUsage(limit: number): Promise<Usage[]>;
-  audit(limit: number): Promise<EgressRecord[]>;
+  audit(limit: number, offset?: number): Promise<EgressRecord[]>;
   lint(vault: string): Promise<LintReport>;
   garden(vault: string): Promise<number>;
   routeTest(name: string, content: string): Promise<RouteDecision>;
@@ -385,7 +385,7 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     markNotificationsSeen: (at) => invoke("mark_notifications_seen", { at: at ?? null }),
     cancel: (job) => invoke("cancel", { job }),
     purge: (job) => invoke("purge", { job }),
-    history: (limit) => invoke("history", { limit: limit ?? 50 }),
+    history: (limit, offset = 0) => invoke("history", { limit: limit ?? 50, offset }),
     historyDiff: (job, path, vault) => invoke("history_diff", { job, path, vault: vault ?? null }),
     openInObsidian: (job, path, vault) => invoke("open_in_obsidian", { job, path, vault: vault ?? null }),
     setPriority: (job, priority) => invoke("set_priority", { job, priority }),
@@ -416,7 +416,7 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     deleteSecret: (provider) => invoke("delete_secret", { provider }),
     testProvider: (id) => invoke("test_provider", { id }),
     recentUsage: (limit) => invoke("recent_usage", { limit }),
-    audit: (limit) => invoke("audit", { limit }),
+    audit: (limit, offset = 0) => invoke("audit", { limit, offset }),
     lint: (vault) => invoke("lint", { vault }),
     garden: (vault) => invoke("garden", { vault }),
     routeTest: (name, content) => invoke("route_test", { name, content }),

@@ -108,4 +108,66 @@ describe("History (SY-17 & SY-10)", () => {
       host.remove();
     }
   });
+
+  it("garde strictement moins de 100 nœuds DOM et pagine proprement sur 250 entrées", async () => {
+    const allEntries: HistoryEntry[] = Array.from({ length: 250 }, (_, i) => ({
+      job_id: `job-${i}`,
+      source_name: `note-${i}.md`,
+      state: "applied",
+      updated_at: "2026-12-01T10:00:00Z",
+      vault_id: "etude",
+      vault_name: "ULBVault",
+      last_error: null,
+      files: [{ vault: "etude", vault_name: "ULBVault", path: `01-Cours/N-${i}.md`, kind: "created", reverted: false }],
+    }));
+    const history = vi.fn(async (limit = 50, offset = 0) => allEntries.slice(offset, offset + limit));
+    state.store = {
+      jobs: [],
+      toast: vi.fn(),
+      refresh: vi.fn(),
+      b: { history, historyDiff: vi.fn(), openInObsidian: vi.fn(), undoJob: vi.fn() },
+    };
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+
+    try {
+      await act(async () => {
+        root.render(<History go={vi.fn()} ascii={false} setAscii={vi.fn()} />);
+      });
+
+      const rows0 = host.querySelectorAll("ul.hist > li");
+      expect(rows0.length).toBe(50);
+      expect(rows0.length).toBeLessThan(100);
+      expect(host.textContent).toContain("note-0.md");
+      expect(host.textContent).not.toContain("note-50.md");
+
+      const nextBtn = Array.from(host.querySelectorAll<HTMLButtonElement>("nav[aria-label='Pagination de l\\'historique'] button"))
+        .find((b) => b.textContent === "Suivant")!;
+      await act(async () => {
+        nextBtn.click();
+      });
+
+      expect(history).toHaveBeenLastCalledWith(50, 50);
+      const rows1 = host.querySelectorAll("ul.hist > li");
+      expect(rows1.length).toBe(50);
+      expect(rows1.length).toBeLessThan(100);
+      expect(host.textContent).toContain("note-50.md");
+      expect(host.textContent).not.toContain("note-0.md");
+
+      const prevBtn = Array.from(host.querySelectorAll<HTMLButtonElement>("nav[aria-label='Pagination de l\\'historique'] button"))
+        .find((b) => b.textContent === "Précédent")!;
+      await act(async () => {
+        prevBtn.click();
+      });
+
+      expect(history).toHaveBeenLastCalledWith(50, 0);
+      expect(host.querySelectorAll("ul.hist > li").length).toBe(50);
+      expect(host.textContent).toContain("note-0.md");
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
 });

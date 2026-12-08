@@ -776,6 +776,22 @@ fn history_lists_applied_job_with_diff_and_obsidian_url() {
     assert!(env.e.obsidian_url_for("job-inconnu", "01-Cours/Sous-groupes.md").is_err());
 }
 
+#[test]
+fn history_paged_returns_disjoint_slices() {
+    let env = env("review", "");
+    for i in 0..5 {
+        let (j, _) = env.e.submit_text(&format!("Note-{i}"), &format!("Contenu {i}"), None, None).unwrap();
+        env.e.queue.set_state(&j.id, JobState::Cancelled, Some("test")).unwrap();
+    }
+    let p1 = env.e.history_paged(2, 0).unwrap();
+    let p2 = env.e.history_paged(2, 2).unwrap();
+    let p3 = env.e.history_paged(2, 4).unwrap();
+    let p4 = env.e.history_paged(2, 10).unwrap();
+    assert_eq!((p1.len(), p2.len(), p3.len(), p4.len()), (2, 2, 1, 0));
+    let ids: std::collections::HashSet<String> = p1.iter().chain(&p2).chain(&p3).map(|e| e.job_id.clone()).collect();
+    assert_eq!(ids.len(), 5);
+}
+
 // ------------------------------------------------------------------ lot D : classification, routage, actions
 
 fn art<T: serde::de::DeserializeOwned>(env: &Env, job: &str, key: &str) -> Option<T> {

@@ -60,4 +60,51 @@ describe("Audit (SY-64)", () => {
       cleanup();
     }
   });
+
+  it("garde strictement moins de 100 lignes DOM et pagine sur 250 sorties réseau", async () => {
+    const records = Array.from({ length: 250 }, (_, i) => ({
+      at: `2026-12-01T10:00:${String(i).padStart(3, "0")}Z`,
+      provider: "anthropic",
+      host: `api-${i}.example`,
+      bytes_out: 100,
+      bytes_in: 50,
+      tokens: 10,
+      payload_sha256: `sha-${i}-abcdef012345`,
+      allowed: true,
+      reason: "ok",
+    }));
+    const audit = vi.fn(async (limit = 50, offset = 0) => records.slice(offset, offset + limit));
+    state.store = {
+      status: { allowed_hosts: [] },
+      b: {
+        audit,
+        profileJson: vi.fn(async () => ({ app: { updates: false } })),
+      },
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => {
+        root.render(<Audit go={vi.fn()} ascii={false} setAscii={vi.fn()} />);
+      });
+      expect(host.querySelectorAll("tbody tr").length).toBe(50);
+      expect(host.querySelectorAll("tbody tr").length).toBeLessThan(100);
+      expect(host.textContent).toContain("api-0.example");
+      expect(host.textContent).not.toContain("api-50.example");
+
+      const nextBtn = Array.from(host.querySelectorAll<HTMLButtonElement>("nav[aria-label='Pagination de l\\'audit réseau'] button"))
+        .find((b) => b.textContent === "Suivant")!;
+      await act(async () => {
+        nextBtn.click();
+      });
+      expect(audit).toHaveBeenLastCalledWith(50, 50);
+      expect(host.querySelectorAll("tbody tr").length).toBe(50);
+      expect(host.textContent).toContain("api-50.example");
+      expect(host.textContent).not.toContain("api-0.example");
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
 });
