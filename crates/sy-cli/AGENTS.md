@@ -15,4 +15,6 @@
 Après `sy run`, la CLI affiche les fournisseurs en pause et la commande
 `sy resume provider:<id>`. Le compteur inclut les réessais.
 
+`sy daemon [install|uninstall|status]` : en avant-plan sans sous-commande, ou installe/retire/interroge le service `launchd` (macOS) / `systemd --user` (Linux) via `sy_agents::daemon`.
+
 `sy init --from-brain [--brain-profile <chemin>] [--force]` : importe coffres et `[capture]` depuis `~/.config/agent-brain/profile.conf` (test `tests/brain_bridge.rs`).

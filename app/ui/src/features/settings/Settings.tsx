@@ -14,6 +14,7 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [tint, setTint] = useState<Tint>(() => readPref<Tint>("sy.search.tint", "theme"));
+  const [launchAtLogin, setLaunchAtLoginState] = useState(false);
   const pickTint = (t: Tint) => {
     setTint(t);
     writePref("sy.search.tint", t);
@@ -34,12 +35,28 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
         setLoadError(String(e));
         toast(String(e), "error");
       });
+    b.profileJson?.()
+      .then((prof) => {
+        if (!cancelled) setLaunchAtLoginState(Boolean(prof.app.launch_at_login));
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [b, toast]);
 
   const canSave = loaded && !loadError && toml.trim().length > 0;
+  const toggleLaunchAtLogin = async () => {
+    const next = !launchAtLogin;
+    try {
+      const saved = await b?.setLaunchAtLogin?.(next);
+      setLaunchAtLoginState(saved ?? next);
+      toast(next ? "Lancement au démarrage activé" : "Lancement au démarrage désactivé", "ok");
+      refresh();
+    } catch (e) {
+      toast(String(e), "error");
+    }
+  };
 
   return (
     <div className="stack">
@@ -85,6 +102,21 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
 
       <Panel title="Configuration et prise en main" tour="tour-restart">
         <div className="settings-rows">
+          <div className="setting">
+            <div>
+              <b>Lancer au démarrage (minimisé dans la barre de menus)</b>
+              <p className="hint">
+                Démarre Synapse en arrière-plan à l'ouverture de session pour absorber les captures et dossiers suivis sans ouvrir la fenêtre.
+              </p>
+            </div>
+            <button
+              className="switch"
+              role="switch"
+              aria-checked={launchAtLogin}
+              aria-label="Lancer au démarrage (minimisé dans la barre de menus)"
+              onClick={toggleLaunchAtLogin}
+            />
+          </div>
           <div className="setting">
             <div>
               <b>Assistant de configuration</b>

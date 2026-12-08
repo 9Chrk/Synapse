@@ -419,6 +419,10 @@ export function mockBackend(): Backend {
       profile = next;
       return diff;
     },
+    setLaunchAtLogin: async (enabled) => {
+      profile = { ...profile, app: { ...profile.app, launch_at_login: enabled } };
+      return enabled;
+    },
     onEvent: async (cb) => {
       listeners.push(cb);
       return () => listeners.splice(listeners.indexOf(cb), 1);

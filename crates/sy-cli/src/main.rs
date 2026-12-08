@@ -72,8 +72,11 @@ enum Cmd {
     Capture(capture::CaptureArgs),
     /// Contexte mémoire du projet courant (hook SessionStart, lecture seule).
     Context(capture::ContextArgs),
-    /// Watchers + worker en continu (service launchd / systemd).
-    Daemon,
+    /// Watchers + worker en continu (`install|uninstall|status` pour le service OS).
+    Daemon {
+        #[command(subcommand)]
+        action: Option<DaemonCmd>,
+    },
     /// Régulation thermique : état courant (JSON) ou changement de profil (`--mode`).
     Thermal {
         /// `performance`, `balanced`, `quiet` ou `auto` (persisté dans le profil).
@@ -229,6 +232,16 @@ enum ProfileCmd {
     Validate {
         path: Option<PathBuf>,
     },
+}
+
+#[derive(Subcommand)]
+enum DaemonCmd {
+    /// Installer et activer le service système (launchd sur macOS, systemd --user sur Linux).
+    Install,
+    /// Désactiver et retirer le service système.
+    Uninstall,
+    /// État du service système.
+    Status,
 }
 
 /// Presets livrés : `SY_PRESETS`, à côté du binaire, ou dans les sources.
@@ -643,20 +656,43 @@ fn main() -> Result<()> {
         Cmd::Capture(a) => capture::cmd_capture(&e, json, &a)?,
         Cmd::Context(a) => capture::run_context(&a, Some(&e))?,
         Cmd::Guard => unreachable!("traité avant l'ouverture du moteur"),
-        Cmd::Daemon => {
-            let rx = e.subscribe();
-            let _h = e.spawn_daemon()?;
-            let _thermal = e.spawn_thermal(Box::new(sy_system::OsProbe::new()));
-            println!("synapse : watchers actifs (Ctrl+C pour arrêter)");
-            for ev in rx {
-                match ev {
-                    Event::JobUpdated { job } => print_job(&job),
-                    Event::Log { level, message } => println!("[{level}] {message}"),
-                    Event::Egress { record } => println!("[réseau] {} → {} ({})", record.provider, record.host, record.reason),
-                    _ => {}
+        Cmd::Daemon { action } => match action {
+            None => {
+                let rx = e.subscribe();
+                let _h = e.spawn_daemon()?;
+                let _thermal = e.spawn_thermal(Box::new(sy_system::OsProbe::new()));
+                println!("synapse : watchers actifs (Ctrl+C pour arrêter)");
+                for ev in rx {
+                    match ev {
+                        Event::JobUpdated { job } => print_job(&job),
+                        Event::Log { level, message } => println!("[{level}] {message}"),
+                        Event::Egress { record } => println!("[réseau] {} → {} ({})", record.provider, record.host, record.reason),
+                        _ => {}
+                    }
                 }
             }
-        }
+            Some(DaemonCmd::Install) => {
+                let exe = std::env::current_exe().context("chemin de l'exécutable introuvable")?;
+                let st = sy_agents::daemon::install_daemon(&exe, &e.paths.logs_dir)?;
+                out(json, &st, || println!("✓ service {} installé ({})", st.platform, st.service_path));
+            }
+            Some(DaemonCmd::Uninstall) => {
+                let st = sy_agents::daemon::uninstall_daemon()?;
+                out(json, &st, || println!("✓ service {} désinstallé ({})", st.platform, st.service_path));
+            }
+            Some(DaemonCmd::Status) => {
+                let st = sy_agents::daemon::daemon_status()?;
+                out(json, &st, || {
+                    println!(
+                        "service {} : {}, {} ({})",
+                        st.platform,
+                        if st.installed { "installé" } else { "absent" },
+                        if st.running { "actif" } else { "inactif" },
+                        st.service_path
+                    );
+                });
+            }
+        },
         Cmd::Thermal { mode } => {
             let status = match mode {
                 Some(m) => {

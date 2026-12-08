@@ -893,6 +893,10 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       w.profile = next;
       return diff;
     },
+    setLaunchAtLogin: async (enabled) => {
+      w.profile = { ...w.profile, app: { ...w.profile.app, launch_at_login: enabled } };
+      return enabled;
+    },
     onEvent: async (cb) => {
       listeners.push(cb);
       if (!timer && spec.live) timer = setInterval(tick, 2200);

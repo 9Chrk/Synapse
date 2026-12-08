@@ -1277,6 +1277,15 @@ impl Engine {
         LlmDetection { ollama, agents }
     }
 
+    /// Persiste l'option « lancer au démarrage (minimisé dans la barre de menus) » dans `app.launch_at_login`.
+    pub fn set_launch_at_login(&self, enabled: bool) -> SyResult<()> {
+        self.update_profile_retrying(|p| {
+            p.app.launch_at_login = enabled;
+            Ok(())
+        })?;
+        Ok(())
+    }
+
     pub fn status(&self) -> SyResult<Status> {
         let p = self.profile();
         let (pending_jobs, pending_tokens) = self.queue.pending_estimate()?;

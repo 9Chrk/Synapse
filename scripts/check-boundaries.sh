@@ -50,7 +50,7 @@ fi
 # 5. CSP stricte et aucune permission réseau / shell exposée au front.
 if [ -f app/src-tauri/tauri.conf.json ]; then
   grep -q "connect-src ipc: http://ipc.localhost" app/src-tauri/tauri.conf.json || err "CSP connect-src non conforme"
-  grep -rn -E '"(http|shell|updater|opener):' app/src-tauri/capabilities && err "permission http/shell/updater exposée au front"
+  grep -rn -E '"(http|shell|updater|opener|autostart):' app/src-tauri/capabilities && err "permission http/shell/updater/autostart exposée au front"
 fi
 
 # 6. Aucun secret commité.

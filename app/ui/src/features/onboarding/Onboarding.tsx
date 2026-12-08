@@ -126,6 +126,7 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
   const [done, setDone] = useState<string | null | undefined>(undefined);
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
   const [busy, setBusy] = useState(false);
+  const [launchAtLogin, setLaunchAtLogin] = useState(false);
   const [brain, setBrain] = useState<BrainImportPreview | null>(null);
   const [useBrain, setUseBrain] = useState(false);
 
@@ -179,6 +180,13 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
     setBusy(true);
     try {
       const custom = await (useBrain ? b!.finishOnboarding(a, true) : b!.finishOnboarding(a));
+      if (launchAtLogin && b?.setLaunchAtLogin) {
+        try {
+          await b.setLaunchAtLogin(true);
+        } catch (err) {
+          toast(`Démarrage automatique non activé : ${String(err)}`, "warn");
+        }
+      }
       setDone(custom);
       toast("Configuration enregistrée", "ok");
       refresh();
@@ -188,7 +196,7 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
     } finally {
       setBusy(false);
     }
-  }, [cur, busy, live, qs, b, toast, refresh, useBrain]);
+  }, [cur, busy, live, qs, b, toast, refresh, launchAtLogin, useBrain]);
 
   const back = useCallback(() => {
     if (!history.length) return;
@@ -431,6 +439,20 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
             ))}
           {cur.id === "vault_path" && typeof draft === "string" && <VaultPicker value={draft} onPick={setDraft} />}
           {cur.kind === "path" && <p className="hint">Chemin absolu ou commençant par « ~ ».</p>}
+          {isLast && (
+            <label className={`onb-opt ${launchAtLogin ? "on" : ""}`} style={{ marginTop: 8 }}>
+              <input
+                type="checkbox"
+                checked={launchAtLogin}
+                aria-label="Lancer au démarrage (minimisé dans la barre de menus)"
+                onChange={(e) => setLaunchAtLogin(e.target.checked)}
+              />
+              <span className="onb-label">Lancer au démarrage (minimisé dans la barre de menus)</span>
+              <span className="onb-check" aria-hidden="true">
+                {launchAtLogin ? "✓" : "□"}
+              </span>
+            </label>
+          )}
           <div className="onb-actions">
             {history.length > 0 && (
               <button type="button" className="btn btn-ghost btn-lg" onClick={back}>

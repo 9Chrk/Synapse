@@ -14,6 +14,8 @@
 
 **Thermique (E1)** : `app.thermal_mode` (`ThermalMode` de `sy-types`, défaut `balanced`, `#[serde(default)]` : un ancien profil se charge sans le champ).
 
+**Démarrage** : `app.launch_at_login` (`bool`, défaut `false`, `#[serde(default)]`).
+
 **Tests** : `cargo test -p sy-config`
 
 **Routage par contenu (D2)** : `llm_route.rs` — `[llm.classifier]`, `[[llm.routes]]` (`LlmRoute`, `RouteWhen`, `OneOrMany`, `RouteReview`), `write_action` sur watchers/règles ; validé par `validate_llm_routes`.
