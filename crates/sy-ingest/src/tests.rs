@@ -112,6 +112,54 @@ fn html_strips_scripts_and_never_fetches() {
 }
 
 #[test]
+fn t012_html_extracts_clean_article_and_web_metadata() {
+    let html = r#"<!-- source_url: https://example.com/posts/rust-ssrf -->
+<html>
+  <head>
+    <title>Guide SSRF &amp; Sécurité | MonBlog</title>
+    <meta property="og:title" content="Guide SSRF &amp; Sécurité">
+    <meta name="author" content="Alice Martin">
+    <meta property="article:published_time" content="2026-12-01">
+    <style>.banner { display: none; }</style>
+    <script>console.log("tracker")</script>
+  </head>
+  <body>
+    <header><nav><a href="/accueil">Accueil Menu</a></nav></header>
+    <aside>Publicité latérale</aside>
+    <main>
+      <article>
+        <h1>Guide SSRF</h1>
+        <p>Première section utile de l'article.</p>
+        <p>Deuxième paragraphe technique.</p>
+      </article>
+    </main>
+    <footer>Mentions légales</footer>
+  </body>
+</html>"#;
+    let d = docs(Registry::default().convert("guide.html", html.as_bytes()).unwrap().1);
+    let doc = &d[0];
+    assert_eq!(doc.title, "Guide SSRF & Sécurité");
+    assert!(doc.text.contains("Première section utile"));
+    assert!(doc.text.contains("Deuxième paragraphe technique"));
+    assert!(!doc.text.contains("Accueil Menu"));
+    assert!(!doc.text.contains("Publicité latérale"));
+    assert!(!doc.text.contains("Mentions légales"));
+    assert!(!doc.text.contains("tracker"));
+    assert!(!doc.text.contains("display: none"));
+    assert!(doc.meta.iter().any(|(k, v)| k == "source_url" && v == "https://example.com/posts/rust-ssrf"));
+    assert!(doc.meta.iter().any(|(k, v)| k == "author" && v == "Alice Martin"));
+    assert!(doc.meta.iter().any(|(k, v)| k == "published" && v == "2026-12-01"));
+
+    // Sans <article>/<main> explicite : repli propre sans nav/footer + canonical link.
+    let fallback_html = r#"<html><head><link href="https://example.com/canon" rel="canonical"></head><body><nav>SkipNav</nav><h1>Note brute</h1><p>Contenu principal</p><footer>SkipFoot</footer></body></html>"#;
+    let d2 = docs(Registry::default().convert("fallback.html", fallback_html.as_bytes()).unwrap().1);
+    assert_eq!(d2[0].title, "Note brute");
+    assert!(d2[0].text.contains("Contenu principal"));
+    assert!(!d2[0].text.contains("SkipNav") && !d2[0].text.contains("SkipFoot"));
+    assert!(d2[0].meta.iter().any(|(k, v)| k == "source_url" && v == "https://example.com/canon"));
+}
+
+#[test]
 fn csv_to_markdown_table() {
     let d = docs(Registry::default().convert("t.csv", b"a,b\n1,2|3\n").unwrap().1);
     assert_eq!(d[0].text, "| a | b |\n|---|---|\n| 1 | 2\\|3 |");
@@ -333,4 +381,63 @@ fn xlsx_and_ods_decode_xml_entities_and_preserve_empty_ods_cells() {
     let ods = make_zip(&[("content.xml", ods_xml)]);
     let d = docs(reg.convert("budget.ods", &ods).unwrap().1);
     assert!(d[0].text.contains("| A & B |  | C |"), "{}", d[0].text);
+}
+
+#[test]
+fn notion_zip_cleans_uuids_links_and_converts_csv() {
+    let md = "\
+# Projet Alpha\n\n\
+Voir [Base Tâches](Projet%20Alpha%20a1b2c3d4e5f678901234567890abcdef/Taches%200123456789abcdef0123456789abcdef_all.csv)\n\
+![Schéma](Projet%20Alpha%20a1b2c3d4e5f678901234567890abcdef/schema.png)\n\
+Référence externe : [Docs](https://example.com/feedfacecafebeef0123456789abcdef)\n";
+    let csv = "Nom,Statut\nMigration,Fait\nTests,En cours\n";
+    let zip_bytes = make_zip(&[
+        ("Export/Projet Alpha a1b2c3d4e5f678901234567890abcdef.md", md),
+        ("Export/Projet Alpha a1b2c3d4e5f678901234567890abcdef/Taches 0123456789abcdef0123456789abcdef_all.csv", csv),
+        ("Export/Projet Alpha a1b2c3d4e5f678901234567890abcdef/schema.png", "PNG"),
+        ("__MACOSX/._ignore.md", "bruit"),
+    ]);
+
+    let (kind, converted) = Registry::default().convert("notion-export.zip", &zip_bytes).unwrap();
+    assert_eq!(kind, FileKind::ChatExport);
+    let list = docs(converted);
+    assert_eq!(list.len(), 2, "2 documents attendus (.md + .csv) : {list:?}");
+
+    let page = list.iter().find(|d| d.title == "Projet Alpha").expect("note Notion nettoyée");
+    assert!(!page.text.contains("a1b2c3d4e5f678901234567890abcdef"), "UUID Notion restant : {}", page.text);
+    assert!(!page.text.contains("0123456789abcdef0123456789abcdef"), "UUID CSV restant : {}", page.text);
+    assert!(page.text.contains("[Base Tâches](Projet%20Alpha/Taches.csv)"), "{}", page.text);
+    assert!(page.text.contains("![Schéma](Projet%20Alpha/schema.png)"), "{}", page.text);
+    assert!(page.text.contains("https://example.com/feedfacecafebeef0123456789abcdef"), "URL externe altérée : {}", page.text);
+    assert!(page.meta.iter().any(|(k, v)| k == "format" && v == "notion-export"));
+    assert!(page.meta.iter().any(|(k, v)| k == "source_path" && v == "Export/Projet Alpha.md"));
+    assert!(page.meta.iter().any(|(k, _)| k == "item_sha256"));
+    assert!(page.meta.iter().any(|(k, v)| k == "notion_media" && v.contains("Export/Projet Alpha/schema.png")));
+
+    let db = list.iter().find(|d| d.title == "Taches").expect("table CSV Notion nettoyée");
+    assert!(db.text.contains("| Nom | Statut |"), "{}", db.text);
+    assert!(db.text.contains("| Migration | Fait |"), "{}", db.text);
+    assert!(db.meta.iter().any(|(k, v)| k == "source_path" && v == "Export/Projet Alpha/Taches.csv"));
+}
+
+#[test]
+fn chatgpt_zip_deduplicates_duplicate_conversation_ids_across_shards() {
+    let conv1 = serde_json::json!({
+        "id": "conv-1",
+        "title": "Première",
+        "mapping": {"a": {"message": {"author": {"role": "user"}, "content": {"parts": ["Bonjour"]}}}}
+    });
+    let conv2 = serde_json::json!({
+        "id": "conv-2",
+        "title": "Seconde",
+        "mapping": {"a": {"message": {"author": {"role": "user"}, "content": {"parts": ["Salut"]}}}}
+    });
+    let shard1 = serde_json::to_string(&vec![&conv1]).unwrap();
+    let shard2 = serde_json::to_string(&vec![&conv1, &conv2]).unwrap();
+    let archive = make_zip(&[("conversations-001.json", &shard1), ("conversations-002.json", &shard2)]);
+    let list = docs(Registry::default().convert("export.zip", &archive).unwrap().1);
+    assert_eq!(list.len(), 2);
+    assert_eq!(list.iter().map(|d| d.title.as_str()).collect::<Vec<_>>(), ["Première", "Seconde"]);
+    assert!(list[0].meta.iter().any(|(k, v)| k == "item_id" && v == "conv-1"));
+    assert!(list[0].meta.iter().any(|(k, _)| k == "item_sha256"));
 }

@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 
 pub mod actions;
+pub mod brain;
 pub mod capture;
 pub mod classify;
 pub mod detect;
@@ -17,6 +18,7 @@ pub mod provider;
 pub use detect::{DetectedAgent, LlmDetection, OllamaProbe};
 pub mod system;
 pub mod vault_scan;
+pub use brain::{BrainImportPreview, BrainVaultPreview, BrainVaultRole};
 pub use capture::{CaptureOutput, CapturedFact, FactKind, FactStatus, SessionRecap};
 pub use distill::{DistillLink, DistillOutput};
 pub use preset::{PresetDiff, PresetInfo, PresetRuleBrief};
@@ -287,6 +289,24 @@ pub enum WriteOp {
         path: String,
         reason: String,
     },
+    /// Remplace uniquement le contenu strictement compris entre deux marqueurs HTML commentés.
+    ReplaceMarkedBlock {
+        path: String,
+        start_marker: String,
+        end_marker: String,
+        body: String,
+    },
+    /// Retire uniquement des puces exactes (`- ` ou `* `) identifiées comme quasi-doublons.
+    PruneBullets {
+        path: String,
+        bullets: Vec<String>,
+    },
+    /// Archive une section datée déjà copiée dans `archive_path` et ajoute `[[archive_path]]` sous `## Archives`.
+    ArchiveSection {
+        path: String,
+        heading: String,
+        archive_path: String,
+    },
 }
 
 impl WriteOp {
@@ -296,7 +316,10 @@ impl WriteOp {
             WriteOp::CreateNote { path, .. }
             | WriteOp::AppendSection { path, .. }
             | WriteOp::AppendBullet { path, .. }
-            | WriteOp::MoveToInbox { path, .. } => path,
+            | WriteOp::MoveToInbox { path, .. }
+            | WriteOp::ReplaceMarkedBlock { path, .. }
+            | WriteOp::PruneBullets { path, .. }
+            | WriteOp::ArchiveSection { path, .. } => path,
             WriteOp::AddLink { from, .. } => from,
         }
     }
@@ -307,6 +330,9 @@ impl WriteOp {
             WriteOp::AppendBullet { .. } => "append_bullet",
             WriteOp::AddLink { .. } => "add_link",
             WriteOp::MoveToInbox { .. } => "move_to_inbox",
+            WriteOp::ReplaceMarkedBlock { .. } => "replace_marked_block",
+            WriteOp::PruneBullets { .. } => "prune_bullets",
+            WriteOp::ArchiveSection { .. } => "archive_section",
         }
     }
 }
@@ -426,6 +452,67 @@ pub struct UndoReport {
     pub errors: Vec<String>,
 }
 
+/// Description d'un plugin WASM découvert (intégré ou `<config>/plugins/`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct PluginInfo {
+    pub name: String,
+    pub version: String,
+    pub description: String,
+    pub stage: String,
+    pub permissions: Vec<String>,
+    pub path: String,
+    pub user_installed: bool,
+    pub enabled: bool,
+    pub pipelines: Vec<String>,
+    pub error: Option<String>,
+}
+
+/// Résultat d'un essai en bac à sable d'un plugin WASM sur un échantillon de texte.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct PluginTestResult {
+    pub plugin: String,
+    pub output: String,
+    pub duration_ms: u64,
+    pub changed: bool,
+}
+
+/// État global des plugins WASM et des pipelines disponibles pour les activer.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct PluginsOverview {
+    pub plugins: Vec<PluginInfo>,
+    pub pipelines: Vec<String>,
+}
+
+/// Action appliquée en lot lors de la revue de plusieurs `WritePlan`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub enum ReviewAction {
+    Approve,
+    Reject,
+    SendToInbox,
+}
+
+/// Échec non conflictuel sur un job lors d'une revue par lots.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct BatchReviewItemError {
+    pub job_id: String,
+    pub reason: String,
+}
+
+/// Bilan structuré d'une revue par lots (`Engine::batch_review`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct BatchReviewReport {
+    pub succeeded: Vec<String>,
+    pub conflicts: Vec<String>,
+    pub errors: Vec<BatchReviewItemError>,
+}
+
 // ------------------------------------------------------------------ LLM
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -448,6 +535,46 @@ impl Usage {
     pub fn total_tokens(&self) -> u64 {
         self.input_tokens + self.output_tokens
     }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct UsageDay {
+    pub day: String,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cached_tokens: u64,
+    pub tokens: u64,
+    pub cost_usd: f64,
+    pub calls: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct UsageBucket {
+    pub key: String,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cached_tokens: u64,
+    pub tokens: u64,
+    pub cost_usd: f64,
+    pub calls: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct UsageBreakdown {
+    pub window_days: u32,
+    pub month: String,
+    pub day_of_month: u32,
+    pub days_in_month: u32,
+    pub month_tokens: u64,
+    pub month_cost_usd: f64,
+    pub projected_month_cost_usd: f64,
+    pub projected_month_tokens: u64,
+    pub by_day: Vec<UsageDay>,
+    pub by_provider: Vec<UsageBucket>,
+    pub by_pipeline: Vec<UsageBucket>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -577,6 +704,11 @@ pub enum Event {
     },
     SystemChanged {
         status: system::ThermalStatus,
+    },
+    /// Alerte douce (non bloquante) dès que la dépense franchit 80 % d'un budget configuré.
+    BudgetWarning {
+        scope: String,
+        ratio: f64,
     },
 }
 

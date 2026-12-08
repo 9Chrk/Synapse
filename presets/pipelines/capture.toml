@@ -6,3 +6,4 @@ output = "capture"
 prompt = "capture"
 max_input_chars = 20000
 max_output_tokens = 3000
+auto_apply = true

@@ -93,7 +93,66 @@ impl Engine {
         // SY-22 : supprime la réservation, insère l'usage (avec `cloud`) et met à jour l'artefact `usage` en une transaction.
         self.queue.settle_budget_with_cloud(&reservation, Some(&usage), cloud)?;
         self.hub.emit(Event::UsageRecorded { usage: usage.clone() });
+        self.maybe_emit_budget_warnings(&profile, provider.id(), cloud, &day, budget_cfg, global_limit);
         Ok((value, usage))
+    }
+
+    fn maybe_emit_budget_warnings(
+        &self,
+        profile: &sy_config::Profile,
+        provider_id: &str,
+        cloud: bool,
+        day: &str,
+        budget_cfg: Option<&sy_config::BudgetCfg>,
+        global_limit: Option<f64>,
+    ) {
+        let month = &day[..7];
+        if let Some(budget) = budget_cfg {
+            if let Some(max) = budget.daily_tokens.filter(|m| *m > 0) {
+                if let Ok(totals) = self.queue.usage_since(provider_id, day) {
+                    let ratio = (totals.tokens as f64) / (max as f64);
+                    if ratio >= 0.80 {
+                        self.emit_budget_warning_once(
+                            &format!("budget_warn:provider:{provider_id}:daily_tokens:{day}"),
+                            format!("provider:{provider_id}:daily_tokens"),
+                            ratio,
+                        );
+                    }
+                }
+            }
+            if let Some(max) = budget.monthly_cost.filter(|m| *m > 0.0) {
+                if let Ok(totals) = self.queue.usage_since(provider_id, month) {
+                    let ratio = totals.cost / max;
+                    if ratio >= 0.80 {
+                        self.emit_budget_warning_once(
+                            &format!("budget_warn:provider:{provider_id}:monthly_cost:{month}"),
+                            format!("provider:{provider_id}:monthly_cost"),
+                            ratio,
+                        );
+                    }
+                }
+            }
+        }
+        if cloud {
+            if let Some(max) = global_limit.filter(|m| *m > 0.0) {
+                let cloud_providers: Vec<&str> =
+                    profile.providers.iter().filter(|p| p.kind != ProviderKind::Local).map(|p| p.id.as_str()).collect();
+                if let Ok(spent) = self.queue.cloud_cost_for_month(month, &cloud_providers) {
+                    let ratio = spent / max;
+                    if ratio >= 0.80 {
+                        self.emit_budget_warning_once(&format!("budget_warn:global:{month}"), "global:monthly_budget".to_string(), ratio);
+                    }
+                }
+            }
+        }
+    }
+
+    fn emit_budget_warning_once(&self, meta_key: &str, scope: String, ratio: f64) {
+        if let Ok(None) = self.queue.get_meta(meta_key) {
+            if self.queue.set_meta(meta_key, &format!("{ratio:.4}")).is_ok() {
+                self.hub.emit(Event::BudgetWarning { scope, ratio });
+            }
+        }
     }
 }
 
@@ -391,5 +450,64 @@ policy = "cloud_first"
 
         let events: Vec<Event> = rx.try_iter().collect();
         assert!(events.iter().any(|e| matches!(e, Event::UsageRecorded { usage } if usage.job_id.as_deref() == Some(job.id.as_str()))));
+    }
+
+    #[test]
+    fn budget_warning_emitted_once_per_period_at_80_percent() {
+        let (_dir, engine, _) = budget_engine();
+        let mut p = engine.profile();
+        p.llm.monthly_budget = Some(1.50);
+        p.providers[0].budget = Some(BudgetCfg { daily_tokens: Some(1_000), monthly_cost: Some(1.0), mode: BudgetMode::Soft });
+        engine.set_profile(p).unwrap();
+
+        let rx = engine.subscribe();
+        let cancel = CancelToken::new();
+        let schema = serde_json::json!({});
+
+        // Appel 1 : 850 tokens / 1000 (85 %) et 0.85 $ / 1.00 $ (85 %), global = 0.85 / 1.50 (56.7 %).
+        let mut c1 = DummyCloud::new("cloud-a", "paid-cloud");
+        c1.actual_in = 800;
+        c1.actual_out = 50;
+        c1.explicit_cost = 0.85;
+        engine.call_budgeted(&c1, &req(50, None), &schema, &cancel).unwrap();
+
+        let evs1: Vec<Event> = rx.try_iter().collect();
+        assert!(
+            evs1.iter()
+                .any(|e| matches!(e, Event::BudgetWarning { scope, ratio } if scope == "provider:cloud-a:daily_tokens" && *ratio >= 0.80)),
+            "{evs1:?}"
+        );
+        assert!(
+            evs1.iter()
+                .any(|e| matches!(e, Event::BudgetWarning { scope, ratio } if scope == "provider:cloud-a:monthly_cost" && *ratio >= 0.80)),
+            "{evs1:?}"
+        );
+        assert!(!evs1.iter().any(|e| matches!(e, Event::BudgetWarning { scope, .. } if scope == "global:monthly_budget")));
+
+        // Appel 2 : franchit 80 % du budget global (0.85 + 0.40 = 1.25 / 1.50 = 83.3 %) sans réémettre les alertes déjà émises.
+        let mut c2 = DummyCloud::new("cloud-a", "paid-cloud");
+        c2.actual_in = 40;
+        c2.actual_out = 10;
+        c2.explicit_cost = 0.40;
+        engine.call_budgeted(&c2, &req(10, None), &schema, &cancel).unwrap();
+
+        let evs2: Vec<Event> = rx.try_iter().collect();
+        let warnings2: Vec<_> = evs2
+            .iter()
+            .filter_map(|e| match e {
+                Event::BudgetWarning { scope, .. } => Some(scope.as_str()),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(warnings2, vec!["global:monthly_budget"]);
+
+        // Appel 3 : ne réémet pas non plus `global:monthly_budget`.
+        let mut cb = DummyCloud::new("cloud-b", "paid-cloud");
+        cb.actual_in = 10;
+        cb.actual_out = 10;
+        cb.explicit_cost = 0.05;
+        engine.call_budgeted(&cb, &req(10, None), &schema, &cancel).unwrap();
+        let evs3: Vec<Event> = rx.try_iter().collect();
+        assert!(!evs3.iter().any(|e| matches!(e, Event::BudgetWarning { .. })), "{evs3:?}");
     }
 }

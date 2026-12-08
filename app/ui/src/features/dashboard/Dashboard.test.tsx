@@ -36,6 +36,7 @@ describe("Dashboard (SY-03, SY-04, SY-08)", () => {
       watcher_errors: { scans: "permission denied", downloads: "notify backend limit" },
       audit_errors: 3,
       tool_missing: 2,
+      usage_breakdown: { window_days: 30, month: "2026-12", day_of_month: 8, days_in_month: 31, month_tokens: 0, month_cost_usd: 0, projected_month_cost_usd: 0, projected_month_tokens: 0, by_day: [], by_provider: [], by_pipeline: [] },
     };
     const thermal: ThermalStatus = {
       mode: "balanced",

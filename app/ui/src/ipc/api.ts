@@ -32,11 +32,26 @@ import type { FoundVault } from "./generated/FoundVault";
 import type { RouteExplanation } from "./generated/RouteExplanation";
 import type { ThermalMode } from "./generated/ThermalMode";
 import type { ThermalStatus } from "./generated/ThermalStatus";
+import type { PluginInfo } from "./generated/PluginInfo";
+import type { PluginTestResult } from "./generated/PluginTestResult";
+import type { PluginsOverview } from "./generated/PluginsOverview";
+import type { BatchReviewItemError } from "./generated/BatchReviewItemError";
+import type { BatchReviewReport } from "./generated/BatchReviewReport";
+import type { ReviewAction } from "./generated/ReviewAction";
+
+export type { PluginInfo, PluginTestResult, PluginsOverview, BatchReviewItemError, BatchReviewReport, ReviewAction };
 import type { CortexGraphData } from "./generated/CortexGraphData";
 import type { CortexVaultInfo } from "./generated/CortexVaultInfo";
 import type { CortexNoteNode } from "./generated/CortexNoteNode";
 import type { CortexNoteEdge } from "./generated/CortexNoteEdge";
+import type { BrainImportPreview } from "./generated/BrainImportPreview";
+import type { BrainVaultPreview } from "./generated/BrainVaultPreview";
+import type { BrainVaultRole } from "./generated/BrainVaultRole";
 import type { IpcError } from "./generated/IpcError";
+import type { PricingFile } from "./generated/PricingFile";
+import type { UsageBreakdown } from "./generated/UsageBreakdown";
+import type { UsageBucket } from "./generated/UsageBucket";
+import type { UsageDay } from "./generated/UsageDay";
 
 export type {
   DropRejection,
@@ -50,11 +65,15 @@ export type {
   JobState,
   OpPreview,
   EgressRecord,
+  PricingFile,
   ProviderStatus,
   PurgeReport,
   Status,
   UndoReport,
   Usage,
+  UsageBreakdown,
+  UsageBucket,
+  UsageDay,
   VaultBackup,
   WritePlan,
   PauseScope,
@@ -72,6 +91,9 @@ export type {
   CortexVaultInfo,
   CortexNoteNode,
   CortexNoteEdge,
+  BrainImportPreview,
+  BrainVaultPreview,
+  BrainVaultRole,
   IpcError,
 };
 
@@ -240,7 +262,17 @@ export interface ProfileJson {
   llm: { policy: LlmPolicy; routing: Record<string, string>; local_fallback: boolean; monthly_budget?: number; routes?: LlmRouteJson[] };
   routing: { rules: RoutingRule[] };
   redact: { extra_patterns: string[]; entropy: boolean };
-  app: { ascii_background: boolean; updates: boolean; language: string; default_pipeline: string; preview_prompts: boolean; thermal_mode: ThermalMode };
+  app: {
+    ascii_background: boolean;
+    updates: boolean;
+    language: string;
+    default_pipeline: string;
+    preview_prompts: boolean;
+    thermal_mode: ThermalMode;
+    allow_url_fetch?: boolean;
+    auto_sync_remote?: boolean;
+    launch_at_login?: boolean;
+  };
 }
 
 export interface QuestionOption {
@@ -275,6 +307,8 @@ export interface Backend {
   approve(job: string, plan?: WritePlan, expectedRevision?: string): Promise<Job>;
   reject(job: string): Promise<void>;
   sendToInbox(job: string, expectedRevision?: string): Promise<Job>;
+  previewEdited(job: string, plan: WritePlan): Promise<OpPreview[]>;
+  batchReview(jobIds: string[], action: ReviewAction): Promise<BatchReviewReport>;
   retry(job: string): Promise<void>;
   /** Relance tous les jobs échoués (et ignorés faute d'outil local) ; renvoie leur nombre. */
   retryFailed(): Promise<number>;
@@ -327,7 +361,12 @@ export interface Backend {
   deleteSecret(provider: string): Promise<void>;
   testProvider(id: string): Promise<Usage>;
   recentUsage(limit: number): Promise<Usage[]>;
+  usageBreakdown(days?: number): Promise<UsageBreakdown>;
+  pricingToml(): Promise<PricingFile>;
+  savePricingToml(toml: string): Promise<string>;
   audit(limit: number, offset?: number): Promise<EgressRecord[]>;
+  exportAudit(format: "csv" | "json", limit?: number): Promise<string | null>;
+  exportUsage(format: "csv" | "json", limit?: number): Promise<string | null>;
   lint(vault: string): Promise<LintReport>;
   garden(vault: string): Promise<number>;
   routeTest(name: string, content: string): Promise<RouteDecision>;
@@ -339,26 +378,41 @@ export interface Backend {
   readNote(vault: string, path: string): Promise<string>;
   /** Capture Web opt-in (HTTPS uniquement, nécessite app.allow_url_fetch = true). */
   clipUrl(url: string, vault?: string): Promise<Job>;
-  /** Sauvegarde Git locale des coffres. */
-  backupVaults(vault?: string): Promise<VaultBackup[]>;
+  /** Active ou désactive la capture Web opt-in (`app.allow_url_fetch`). */
+  setAllowUrlFetch?(enabled: boolean): Promise<boolean>;
+  /** Sauvegarde Git locale ou distante des coffres. */
+  backupVaults(vault?: string, push?: boolean): Promise<VaultBackup[]>;
+  /** Exporte le profil courant (sans secret) via sélecteur OS. */
+  exportProfile?(): Promise<string | null>;
+  /** Importe un profil TOML via sélecteur OS. */
+  importProfile?(): Promise<string | null>;
   /** Réindexe un coffre (ou tous) ; renvoie le nombre de notes mises à jour. */
   reindexNotes(vault?: string): Promise<number>;
   /** Graphe réel des coffres pour le Cortex (Option A). */
   cortexGraph(maxNodes?: number): Promise<CortexGraphData>;
   questionnaire(): Promise<Question[]>;
-  finishOnboarding(answers: Record<string, Answer>): Promise<string | null>;
+  detectAgentBrain?(): Promise<BrainImportPreview | null>;
+  finishOnboarding(answers: Record<string, Answer>, fromBrain?: boolean): Promise<string | null>;
   /** Règles préfaites par usage (étudiant, dev, journal…) et leur état dans le profil courant. */
   listPresets(): Promise<PresetInfo[]>;
   /** Ce que l'ajout d'un preset changerait (aucune écriture). */
   previewPreset(id: string): Promise<PresetDiff>;
   /** Ajoute un preset au profil : idempotent, n'écrase rien. */
   applyPreset(id: string): Promise<PresetDiff>;
+  /** Plugins WASM découverts et pipelines disponibles. */
+  listPlugins(): Promise<PluginsOverview>;
+  /** Active ou désactive un plugin WASM sur un pipeline. */
+  togglePlugin(name: string, pipeline: string, enabled: boolean): Promise<PluginsOverview>;
+  /** Teste un plugin WASM en bac à sable sans modifier de fichier. */
+  testPlugin(name: string, sampleText: string): Promise<PluginTestResult>;
   /** Sélecteur natif OS de fichiers (multi-sélection). */
   pickFiles?(): Promise<string[]>;
   /** Sélecteur natif OS d'un dossier. */
   pickFolder?(): Promise<string | null>;
   /** Sélecteur natif OS d'un dossier retournant ses fichiers réguliers. */
   pickFolderFiles?(): Promise<string[]>;
+  /** Active ou désactive le lancement au démarrage de session (minimisé dans la barre de menus). */
+  setLaunchAtLogin?(enabled: boolean): Promise<boolean>;
   onEvent(cb: (e: Event) => void): Promise<() => void>;
 }
 
@@ -378,6 +432,8 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     approve: (job, plan, expectedRevision) => invoke("approve", { job, plan: plan ?? null, expectedRevision: expectedRevision ?? null }),
     reject: (job) => invoke("reject", { job }),
     sendToInbox: (job, expectedRevision) => invoke("send_to_inbox", { job, expectedRevision: expectedRevision ?? null }),
+    previewEdited: (job, plan) => invoke("preview_edited", { job, plan }),
+    batchReview: (jobIds, action) => invoke("batch_review", { jobIds, action }),
     retry: (job) => invoke("retry", { job }),
     retryFailed: () => invoke("retry_failed"),
     ackJobs: (ids, acked) => invoke("ack_jobs", { ids, acked }),
@@ -416,7 +472,12 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     deleteSecret: (provider) => invoke("delete_secret", { provider }),
     testProvider: (id) => invoke("test_provider", { id }),
     recentUsage: (limit) => invoke("recent_usage", { limit }),
+    usageBreakdown: (days) => invoke("usage_breakdown", { days: days ?? null }),
+    pricingToml: () => invoke("pricing_toml"),
+    savePricingToml: (toml) => invoke("save_pricing_toml", { toml }),
     audit: (limit, offset = 0) => invoke("audit", { limit, offset }),
+    exportAudit: (format, limit) => invoke("export_audit", { format, limit: limit ?? null }),
+    exportUsage: (format, limit) => invoke("export_usage", { format, limit: limit ?? null }),
     lint: (vault) => invoke("lint", { vault }),
     garden: (vault) => invoke("garden", { vault }),
     routeTest: (name, content) => invoke("route_test", { name, content }),
@@ -424,17 +485,25 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     openNote: (vault, path) => invoke("open_note", { vault, path }),
     readNote: (vault, path) => invoke("read_note", { vault, path }),
     clipUrl: (url, vault) => invoke("clip_url", { url, vault: vault ?? null }),
-    backupVaults: (vault) => invoke("backup_vaults", { vault: vault ?? null }),
+    setAllowUrlFetch: (enabled) => invoke("set_allow_url_fetch", { enabled }),
+    backupVaults: (vault, push) => invoke("backup_vaults", { vault: vault ?? null, push: push ?? false }),
+    exportProfile: () => invoke("export_profile"),
+    importProfile: () => invoke("import_profile"),
     reindexNotes: (vault) => invoke("reindex_notes", { vault: vault ?? null }),
     cortexGraph: (maxNodes) => invoke("cortex_graph", { maxNodes: maxNodes ?? 260 }),
     questionnaire: () => invoke("questionnaire"),
-    finishOnboarding: (answers) => invoke("finish_onboarding", { answers }),
+    detectAgentBrain: () => invoke("detect_agent_brain"),
+    finishOnboarding: (answers, fromBrain) => invoke("finish_onboarding", { answers, fromBrain: fromBrain ?? false }),
     listPresets: () => invoke("list_presets"),
     previewPreset: (id) => invoke("preview_preset", { id }),
     applyPreset: (id) => invoke("apply_preset", { id }),
+    listPlugins: () => invoke("list_plugins"),
+    togglePlugin: (name, pipeline, enabled) => invoke("toggle_plugin", { name, pipeline, enabled }),
+    testPlugin: (name, sampleText) => invoke("test_plugin", { name, sampleText }),
     pickFiles: () => invoke("pick_files"),
     pickFolder: () => invoke("pick_folder"),
     pickFolderFiles: () => invoke("pick_folder_files"),
+    setLaunchAtLogin: (enabled) => invoke("set_launch_at_login", { enabled }),
     onEvent: listen,
   };
 }

@@ -1,7 +1,7 @@
 // Backend simulé : développement de l'UI dans un navigateur et tests.
 // Aucune donnée réelle, aucun réseau.
 
-import type { Backend, ProfileJson, Question, RouteDecision, VaultCandidate, VaultCfg, VaultDetection } from "./api";
+import type { Backend, PricingFile, ProfileJson, Question, RouteDecision, UsageBreakdown, VaultCandidate, VaultCfg, VaultDetection } from "./api";
 import { refsOf } from "../features/vaults/model";
 import { MOCK_QUESTIONNAIRE } from "./mock-questionnaire";
 import type { Event } from "./generated/Event";
@@ -16,6 +16,54 @@ import { MOCK_PRESETS, applyMockPreset, presetDiff, presetInfo, presetOf } from 
 import { failureCount, makeFailedJobs, makeLiveOcrFailure } from "./fixtures/failures";
 
 const now = () => new Date().toISOString();
+
+function mockUsageBreakdown(days = 30): UsageBreakdown {
+  const wdays = Math.max(1, Math.min(365, days));
+  const end = new Date();
+  const y = end.getUTCFullYear();
+  const m = end.getUTCMonth() + 1;
+  const dom = Math.max(1, end.getUTCDate());
+  const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const month = `${y}-${String(m).padStart(2, "0")}`;
+  const byDay = Array.from({ length: wdays }, (_, i) => {
+    const dt = new Date(end.getTime() - (wdays - 1 - i) * 86_400_000);
+    const active = i >= wdays - 7;
+    const tokens = active ? 8_000 + (i % 5) * 3_500 : 0;
+    const cost_usd = active ? Number((0.04 + (i % 4) * 0.02).toFixed(3)) : 0;
+    return {
+      day: dt.toISOString().slice(0, 10),
+      input_tokens: Math.round(tokens * 0.8),
+      output_tokens: Math.round(tokens * 0.2),
+      cached_tokens: 0,
+      tokens,
+      cost_usd,
+      calls: active ? 2 + (i % 3) : 0,
+    };
+  });
+  const month_tokens = 291_000;
+  const month_cost_usd = 0.41;
+  const factor = dim / dom;
+  return {
+    window_days: wdays,
+    month,
+    day_of_month: dom,
+    days_in_month: dim,
+    month_tokens,
+    month_cost_usd,
+    projected_month_cost_usd: Number((month_cost_usd * factor).toFixed(3)),
+    projected_month_tokens: Math.round(month_tokens * factor),
+    by_day: byDay,
+    by_provider: [
+      { key: "anthropic", input_tokens: 48_000, output_tokens: 13_000, cached_tokens: 0, tokens: 61_000, cost_usd: 0.41, calls: 14 },
+      { key: "ollama", input_tokens: 185_000, output_tokens: 45_000, cached_tokens: 0, tokens: 230_000, cost_usd: 0, calls: 38 },
+    ],
+    by_pipeline: [
+      { key: "ingest", input_tokens: 150_000, output_tokens: 36_000, cached_tokens: 0, tokens: 186_000, cost_usd: 0.27, calls: 32 },
+      { key: "capture", input_tokens: 68_000, output_tokens: 17_000, cached_tokens: 0, tokens: 85_000, cost_usd: 0.11, calls: 15 },
+      { key: "garden", input_tokens: 15_000, output_tokens: 5_000, cached_tokens: 0, tokens: 20_000, cost_usd: 0.03, calls: 5 },
+    ],
+  };
+}
 
 function job(id: string, name: string, state: Job["state"], stage: Stage, err: string | null = null): Job {
   return {
@@ -69,7 +117,7 @@ export function mockBackend(): Backend {
     llm: { policy: "local_first", routing: { classify: "ollama", distill: "anthropic" }, local_fallback: true, monthly_budget: 5 },
     routing: { rules: [{ pattern: "facture", on: "name", action: "route", vault: "perso", folder: "04-Administratif" }] },
     redact: { extra_patterns: [], entropy: true },
-    app: { ascii_background: true, updates: false, language: "fr", default_pipeline: "ingest-default", preview_prompts: true, thermal_mode: "balanced" },
+    app: { ascii_background: true, updates: false, language: "fr", default_pipeline: "ingest-default", preview_prompts: true, thermal_mode: "balanced", allow_url_fetch: false },
   };
   // Même règle que le cœur : un job qui quitte `failed` perd son acquittement.
   const emit = (e: Event) => {
@@ -155,6 +203,7 @@ export function mockBackend(): Backend {
     watcher_errors: {},
     audit_errors: 0,
     tool_missing: 0,
+    usage_breakdown: mockUsageBreakdown(30),
     ...notifCounts(),
   });
   const notifCounts = () => {
@@ -217,6 +266,88 @@ export function mockBackend(): Backend {
       if (j) j.state = "cancelled";
     },
     sendToInbox: async (id, _expectedRevision) => b.approve(id),
+    previewEdited: async (id, plan) => {
+      if (!plan.ops.length) throw new Error("Le plan édité ne contient aucune opération.");
+      const j = jobs.find((x) => x.id === id);
+      const vault = profile.vaults.find((v) => v.id === (plan.vault || j?.vault));
+      const allowed = new Set([...Object.keys(vault?.folders ?? {}), vault?.inbox_dir ?? "00-Inbox"]);
+      return plan.ops.map((op) => {
+        if ("path" in op) {
+          const norm = op.path.trim().replace(/\\/g, "/");
+          if (!norm || norm.startsWith("/") || norm.split("/").some((s) => !s || s === "." || s === "..")) {
+            throw new Error(`Chemin interdit hors du coffre : ${op.path}`);
+          }
+          const top = norm.split("/")[0];
+          if (vault && allowed.size > 0 && !allowed.has(top)) {
+            throw new Error(`Dossier non autorisé pour ce coffre : ${top}`);
+          }
+          const stem = norm.split("/").pop()?.replace(/\.md$/i, "").trim() ?? "";
+          if (!stem) throw new Error("Le nom de la note ne peut pas être vide.");
+        }
+        if (op.op === "create_note") {
+          const titleEntry = op.frontmatter.find(([k]) => k === "title");
+          if (titleEntry && !titleEntry[1].trim()) {
+            throw new Error("Le titre de la note ne peut pas être vide.");
+          }
+          const fm = op.frontmatter.map(([k, v]) => `${k}: ${v}`).join("\n");
+          return {
+            op: "create_note",
+            path: op.path,
+            before: null,
+            after: `---\n${fm}\n---\n\n${op.body}`,
+          };
+        }
+        if (op.op === "append_section") {
+          return { op: "append_section", path: op.path, before: null, after: `## ${op.heading}\n\n${op.body}` };
+        }
+        if (op.op === "append_bullet") {
+          return { op: "append_bullet", path: op.path, before: null, after: `## ${op.section}\n- ${op.bullet}` };
+        }
+        if (op.op === "add_link") {
+          return { op: "add_link", path: op.from, before: null, after: `[[${op.to}|${op.label}]]` };
+        }
+        if (op.op === "replace_marked_block") {
+          return { op: "replace_marked_block", path: op.path, before: null, after: `${op.start_marker}\n${op.body}\n${op.end_marker}` };
+        }
+        if (op.op === "prune_bullets") {
+          return { op: "prune_bullets", path: op.path, before: op.bullets.map((x) => `- ${x}`).join("\n"), after: "" };
+        }
+        if (op.op === "archive_section") {
+          return { op: "archive_section", path: op.path, before: `## ${op.heading}`, after: `→ ${op.archive_path}` };
+        }
+        return { op: `move_to_inbox (${op.reason})`, path: `${vault?.inbox_dir ?? "00-Inbox"}/${op.path.split("/").pop() ?? "note.md"}`, before: null, after: "" };
+      });
+    },
+    batchReview: async (jobIds, action) => {
+      const seen = new Set<string>();
+      const succeeded: string[] = [];
+      const conflicts: string[] = [];
+      const errors: { job_id: string; reason: string }[] = [];
+      for (const id of jobIds) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const j = jobs.find((x) => x.id === id);
+        if (!j) {
+          errors.push({ job_id: id, reason: `job ${id} introuvable` });
+          continue;
+        }
+        if (j.state !== "needs_review") {
+          errors.push({ job_id: id, reason: `job ${id} n'est plus en revue (${j.state})` });
+          continue;
+        }
+        try {
+          if (action === "approve") await b.approve(id);
+          else if (action === "send_to_inbox") await b.sendToInbox(id);
+          else await b.reject(id);
+          succeeded.push(id);
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : String(err);
+          if (/conflit|conflict|modifié depuis/i.test(reason)) conflicts.push(id);
+          else errors.push({ job_id: id, reason });
+        }
+      }
+      return { succeeded, conflicts, errors };
+    },
     retry: async () => {},
     ackJobs: async (ids, acked) => {
       const set = new Set(ids);
@@ -360,10 +491,19 @@ export function mockBackend(): Backend {
     deleteSecret: async () => {},
     testProvider: async (id) => ({ provider: id, model: "m", input_tokens: 12, output_tokens: 3, cached_tokens: 0, cost_estimate: 0, measured: true, job_id: null, at: now(), latency_ms: 240 }),
     recentUsage: async () => [],
+    usageBreakdown: async (days = 30) => mockUsageBreakdown(days),
+    pricingToml: async (): Promise<PricingFile> => ({
+      content: `[models."claude-haiku-4-5"]\ninput_per_mtok = 1.0\noutput_per_mtok = 5.0\n`,
+      path: "~/.config/synapse/presets/pricing.toml",
+      is_override: false,
+    }),
+    savePricingToml: async () => "~/.config/synapse/presets/pricing.toml",
     audit: async (limit = 50, offset = 0) =>
       [
         { at: now(), provider: "anthropic", host: "api.anthropic.com", bytes_out: 8123, bytes_in: 2310, tokens: 0, payload_sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", allowed: true, reason: "ok" },
       ].slice(offset, offset + limit),
+    exportAudit: async (format) => `~/Downloads/synapse-audit.${format}`,
+    exportUsage: async (format) => `~/Downloads/synapse-usage.${format}`,
     lint: async () => ({ notes: 128, missing_fields: [["01-Cours/X", ["tags"]]], broken_links: [], orphans: ["00-Inbox/brouillon"], outside_allowed: [] }),
     garden: async () => 4,
     routeTest: async (name): Promise<RouteDecision> =>
@@ -394,12 +534,28 @@ export function mockBackend(): Backend {
       acked_at: null,
       last_error: null,
     }),
-    backupVaults: async (vault) => [
-      { vault: vault ?? "perso", files: 2, committed: true, skipped_no_repo: false, pushed: null, error: null },
+    setAllowUrlFetch: async (enabled) => {
+      profile = { ...profile, app: { ...profile.app, allow_url_fetch: enabled } };
+      return enabled;
+    },
+    backupVaults: async (vault, push) => [
+      {
+        vault: vault ?? "perso",
+        files: 2,
+        committed: true,
+        pulled: 0,
+        conflict: false,
+        skipped_no_repo: false,
+        pushed: push ? true : null,
+        error: null,
+      },
     ],
+    exportProfile: async () => "/tmp/synapse-profile.toml",
+    importProfile: async () => "/tmp/synapse-profile.toml",
     reindexNotes: async () => MOCK_NOTE_COUNT,
     cortexGraph: async () => ({ vaults: [], nodes: [], edges: [], total_notes: 0, truncated: false, ambiguous_links: 0, unresolved_links: 0 }),
     questionnaire: async () => questions,
+    detectAgentBrain: async () => null,
     finishOnboarding: async () => null,
     scanVaultPath: async (path) => {
       const p = path.trim().replace(/[\\/]+$/, "");
@@ -419,12 +575,129 @@ export function mockBackend(): Backend {
       profile = next;
       return diff;
     },
+    listPlugins: async () => mockPluginsOverview(),
+    togglePlugin: async (name, pipeline, enabled) => {
+      const p = mockPluginsState.find((x) => x.name === name);
+      if (!p) throw new Error(`plugin introuvable : ${name}`);
+      if (!mockPipelinesList.includes(pipeline)) throw new Error(`pipeline introuvable : ${pipeline}`);
+      if (enabled && !p.pipelines.includes(pipeline)) p.pipelines.push(pipeline);
+      if (!enabled) p.pipelines = p.pipelines.filter((x) => x !== pipeline);
+      return mockPluginsOverview();
+    },
+    testPlugin: async (name, sampleText) => mockRunPluginTest(name, sampleText),
+    setLaunchAtLogin: async (enabled) => {
+      profile = { ...profile, app: { ...profile.app, launch_at_login: enabled } };
+      return enabled;
+    },
     onEvent: async (cb) => {
       listeners.push(cb);
       return () => listeners.splice(listeners.indexOf(cb), 1);
     },
   };
   return b;
+}
+
+const mockPipelinesList = ["ingest-default", "cours-pdf", "cours-sync", "transcript", "capture", "archive-only"];
+const mockPluginsState = [
+  {
+    name: "espaces",
+    version: "0.1.0",
+    description: "Exemple : fusionne les espaces consécutifs et retire les espaces de fin de ligne.",
+    stage: "redact",
+    permissions: ["text"],
+    path: "plugins/espaces",
+    user_installed: false,
+    pipelines: [] as string[],
+  },
+  {
+    name: "majuscules",
+    version: "0.1.0",
+    description: "Exemple : convertit les lettres ASCII en majuscules.",
+    stage: "redact",
+    permissions: ["text"],
+    path: "plugins/majuscules",
+    user_installed: false,
+    pipelines: [] as string[],
+  },
+  {
+    name: "nettoyer-transcript",
+    version: "0.1.0",
+    description: "Supprime les timestamps bruts (Whisper, SRT, VTT) et les hésitations orales avant la distillation.",
+    stage: "redact",
+    permissions: ["text"],
+    path: "plugins/nettoyer-transcript",
+    user_installed: false,
+    pipelines: [] as string[],
+  },
+  {
+    name: "normaliser-frontmatter",
+    version: "0.1.0",
+    description: "Normalise les tags du frontmatter YAML (minuscules, sans accents ni espaces), les trie et les déduplique.",
+    stage: "redact",
+    permissions: ["text"],
+    path: "plugins/normaliser-frontmatter",
+    user_installed: false,
+    pipelines: [] as string[],
+  },
+];
+
+function mockPluginsOverview() {
+  return {
+    pipelines: [...mockPipelinesList],
+    plugins: mockPluginsState.map((p) => ({
+      ...p,
+      permissions: [...p.permissions],
+      pipelines: [...p.pipelines],
+      enabled: p.pipelines.length > 0,
+      error: null,
+    })),
+  };
+}
+
+function mockRunPluginTest(name: string, sampleText: string) {
+  const exists = mockPluginsState.some((p) => p.name === name);
+  if (!exists) throw new Error(`plugin introuvable : ${name}`);
+  let output = sampleText;
+  if (name === "majuscules") {
+    output = sampleText.replace(/[a-z]/g, (c) => c.toUpperCase());
+  } else if (name === "espaces") {
+    output = sampleText.replace(/ +/g, " ").replace(/ +\n/g, "\n");
+  } else if (name === "nettoyer-transcript") {
+    output = sampleText
+      .replace(/^WEBVTT.*$/gm, "")
+      .replace(/^\d+\n(?=\d{1,2}:\d{2}.*-->)/gm, "")
+      .replace(/^\d{1,2}:\d{2}.*-->.*$/gm, "")
+      .replace(/\[[0-9:.,\-\s>]+\]/g, "")
+      .replace(/\b(?:euh+|heu+|hm+|mm+|uh+|um+|bah+)\b[,]?(?:\.{2,})?\s*/gi, "")
+      .replace(/ +([,.;:!?])/g, "$1")
+      .replace(/ {2,}/g, " ")
+      .replace(/\n{3,}/g, "\n\n")
+      .trimStart();
+  } else if (name === "normaliser-frontmatter") {
+    output = sampleText.replace(/^(---\r?\n[\s\S]*?\r?\n---)/, (fm) =>
+      fm.replace(/^tags:[ \t]*\[([^\]]*)\]/m, (_m, raw) => {
+        const items = Array.from(
+          new Set(
+            raw
+              .split(",")
+              .map((t: string) =>
+                t
+                  .trim()
+                  .replace(/^["'#]+|["']+$/g, "")
+                  .normalize("NFD")
+                  .replace(/[\u0300-\u036f]/g, "")
+                  .toLowerCase()
+                  .replace(/[^a-z0-9]+/g, "-")
+                  .replace(/^-+|-+$/g, ""),
+              )
+              .filter(Boolean),
+          ),
+        ).sort();
+        return `tags: [${items.join(", ")}]`;
+      }),
+    );
+  }
+  return { plugin: name, output, duration_ms: 2, changed: output !== sampleText };
 }
 
 function mockVault(

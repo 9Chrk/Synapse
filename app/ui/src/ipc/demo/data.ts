@@ -143,7 +143,7 @@ export function buildProfile(spec: ScenarioSpec, choice: ScenarioChoice): Profil
           ],
     },
     redact: { extra_patterns: spec.empty ? [] : ["BE\\d{2}( ?\\d{4}){3}", "\\b\\d{2}\\.\\d{2}\\.\\d{2}-\\d{3}\\.\\d{2}\\b"], entropy: true },
-    app: { ascii_background: true, updates: false, language: "fr", default_pipeline: "ingest-default", preview_prompts: true, thermal_mode: "balanced" },
+    app: { ascii_background: true, updates: false, language: "fr", default_pipeline: "ingest-default", preview_prompts: true, thermal_mode: "balanced", allow_url_fetch: false },
   };
 }
 
@@ -525,6 +525,15 @@ export function applyOp(before: string | null, op: WriteOp): string {
       return `${(before ?? "").trimEnd()}\n\nVoir aussi [[${op.label}]]\n`;
     case "move_to_inbox":
       return `---\nstatut: à trier\nmotif: ${op.reason}\n---\n${before ?? "(contenu converti du document)"}\n`;
+    case "replace_marked_block":
+      return `${before ?? ""}\n${op.start_marker}\n${op.body}\n${op.end_marker}\n`;
+    case "prune_bullets":
+      return (before ?? "")
+        .split("\n")
+        .filter((line) => !op.bullets.includes(line.trim()))
+        .join("\n");
+    case "archive_section":
+      return `${(before ?? "").trimEnd()}\n\n## Archives\n- [[${op.archive_path.replace(/\.md$/i, "")}]]\n`;
   }
 }
 

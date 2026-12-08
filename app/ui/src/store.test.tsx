@@ -24,6 +24,7 @@ function makeStatus(pending = 1): Status {
     watcher_errors: {},
     audit_errors: 0,
     tool_missing: 0,
+    usage_breakdown: { window_days: 30, month: "2026-12", day_of_month: 8, days_in_month: 31, month_tokens: 0, month_cost_usd: 0, projected_month_cost_usd: 0, projected_month_tokens: 0, by_day: [], by_provider: [], by_pipeline: [] },
   };
 }
 
@@ -162,6 +163,47 @@ describe("SyProvider (SY-25 & SY-40)", () => {
       expect(snap!.syncError).toContain("sqlite busy");
       expect(snap!.startupError).toBeNull();
       expect(snap!.recovery).toEqual(recoveryObj);
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
+
+  it("enregistre une notice warn non bloquante lors d'un événement budget_warning", async () => {
+    let listener: ((e: unknown) => void) | null = null;
+    const backend = {
+      status: vi.fn().mockResolvedValue(makeStatus(0)),
+      listJobs: vi.fn().mockResolvedValue([]),
+      thermalStatus: vi.fn().mockResolvedValue(null),
+      recoveryStatus: vi.fn().mockResolvedValue(null),
+      onEvent: vi.fn().mockImplementation(async (cb: (e: unknown) => void) => {
+        listener = cb;
+        return () => {};
+      }),
+    } as unknown as Backend;
+    setBackend(backend);
+
+    let snap: ReturnType<typeof useSy> | null = null;
+    function Probe() {
+      snap = useSy();
+      return null;
+    }
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => {
+        root.render(
+          <SyProvider>
+            <Probe />
+          </SyProvider>,
+        );
+      });
+      await act(async () => {
+        listener?.({ type: "budget_warning", scope: "provider:anthropic:monthly_cost", ratio: 0.85 });
+      });
+      expect(snap!.feed.some((item) => item.level === "warn" && item.text.includes("anthropic") && item.text.includes("85 %"))).toBe(true);
     } finally {
       act(() => root.unmount());
       host.remove();

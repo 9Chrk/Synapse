@@ -1,0 +1,6 @@
+name = "normaliser-frontmatter"
+version = "0.1.0"
+description = "Normalise les tags du frontmatter YAML (minuscules, sans accents ni espaces), les trie et les déduplique."
+stage = "redact"
+permissions = ["text"]
+module = "normaliser-frontmatter.wat"
