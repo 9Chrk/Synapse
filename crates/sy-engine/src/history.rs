@@ -69,8 +69,13 @@ impl Engine {
 
     /// Jobs terminés (appliqués, échoués, annulés), plus récents d'abord, avec leurs fichiers écrits.
     pub fn history(&self, limit: usize) -> SyResult<Vec<HistoryEntry>> {
+        self.history_paged(limit, 0)
+    }
+
+    /// Jobs terminés paginés (`limit`, `offset`), plus récents d'abord, avec leurs fichiers écrits.
+    pub fn history_paged(&self, limit: usize, offset: usize) -> SyResult<Vec<HistoryEntry>> {
         let mut out = vec![];
-        for j in self.queue.list_states(&HISTORY_STATES, limit)? {
+        for j in self.queue.list_states_paged(&HISTORY_STATES, limit, offset)? {
             let mut files: Vec<HistoryFile> = vec![];
             for (reverted, u) in self.job_entries(&j.id)? {
                 if files.iter().any(|f| f.vault == u.vault && f.path == u.path) {

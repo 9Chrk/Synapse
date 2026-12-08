@@ -9,7 +9,8 @@
 - `reserve_budget` arbitre les appels LLM dans une transaction immédiate. `settle_budget` remplace la réservation par l'usage mesuré dans une seule transaction. `cloud_cost_for_month`, `usage_breakdown` / `usage_breakdown_at` et `recent_usage_with_pipeline` agrègent les coûts par jour, fournisseur et pipeline.
 - Déduplication par contenu (sha256) + coffre.
 
-- **Recherche** (`search.rs`) : FTS5 `notes_fts` + `notes_fts_meta` (empreintes) dans la base interne, jamais dans un coffre. API `index_note`, `remove_missing`, `indexed_count`, `search` ; `sanitize_fts_query` : saisie libre sans erreur de syntaxe. Score = -bm25 (grand = meilleur), titre x5, tags x2. Index reconstructible.
+- **Recherche** (`search.rs`) : FTS5 `notes_fts` + `notes_fts_meta` (empreintes) dans la base interne, jamais dans un coffre. API `index_note`, `vault_fingerprints`, `index_notes_batch` (transaction `IMMEDIATE` avec requêtes préparées), `remove_missing`, `indexed_count`, `search` ; `sanitize_fts_query` : saisie libre sans erreur de syntaxe. Score = -bm25 (grand = meilleur), titre x5, tags x2. Index reconstructible.
+- **Pagination & index (schéma v4)** : `list_paged`, `list_states_paged`, `list_egress_paged` avec index sur `jobs(state, updated_at DESC)`, `jobs(updated_at DESC)`, `audit(at DESC)`, `usage(at DESC, provider)` et `undo(job_id, id)`.
 
 **Étendre** : nouvelle table → `SCHEMA` (+ `SCHEMA_VERSION` si incompatible).
 

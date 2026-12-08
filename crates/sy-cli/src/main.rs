@@ -95,6 +95,8 @@ enum Cmd {
         state: Option<String>,
         #[arg(long, default_value_t = 50)]
         limit: usize,
+        #[arg(long, default_value_t = 0)]
+        offset: usize,
     },
     /// Revue des WritePlan.
     Review {
@@ -156,6 +158,8 @@ enum Cmd {
     Audit {
         #[arg(long, default_value_t = 50)]
         limit: usize,
+        #[arg(long, default_value_t = 0)]
+        offset: usize,
         /// Format de sortie : `table` (défaut), `csv` ou `json`.
         #[arg(long, value_parser = ["table", "csv", "json"])]
         format: Option<String>,
@@ -807,9 +811,9 @@ fn main() -> Result<()> {
             };
             println!("{}", serde_json::to_string_pretty(&status)?);
         }
-        Cmd::Queue { state, limit } => {
+        Cmd::Queue { state, limit, offset } => {
             let st = state.as_deref().map(|s| JobState::parse(s).with_context(|| format!("état inconnu {s}"))).transpose()?;
-            let jobs = e.queue.list(st, limit)?;
+            let jobs = e.queue.list_paged(st, limit, offset)?;
             out(json, &jobs, || jobs.iter().for_each(print_job));
         }
         Cmd::Review { action } => run_review_cmd(&e, action, json)?,
@@ -943,7 +947,7 @@ fn main() -> Result<()> {
                 }
             });
         }
-        Cmd::Audit { limit, format, export, usage } => {
+        Cmd::Audit { limit, offset, format, export, usage } => {
             let resolve_fmt = |path: Option<&Path>| -> ExportFormat {
                 match format.as_deref() {
                     Some("csv") => ExportFormat::Csv,
@@ -966,7 +970,7 @@ fn main() -> Result<()> {
                 let text = if usage { e.format_usage_export(fmt, limit)? } else { e.format_audit_export(fmt, limit)? };
                 println!("{text}");
             } else {
-                let r = e.queue.list_egress(limit)?;
+                let r = e.queue.list_egress_paged(limit, offset)?;
                 out(json, &r, || {
                     for x in &r {
                         println!(
@@ -1431,6 +1435,25 @@ mod tests {
         assert_eq!(bundle["db_integrity"]["ok"].as_bool(), Some(true));
         assert!(bundle["app_updates_notice"].as_str().unwrap().contains("GitHub Releases"));
         assert_eq!(bundle["hook_diagnostics"]["failure_count"].as_u64(), Some(1));
+    }
+
+    #[test]
+    fn cli_parses_pagination_offset_and_fast_guard() {
+        let q = Cli::try_parse_from(["sy", "queue", "--state", "queued", "--limit", "10", "--offset", "20"]).unwrap();
+        match q.cmd {
+            Cmd::Queue { state, limit, offset } => {
+                assert_eq!(state.as_deref(), Some("queued"));
+                assert_eq!((limit, offset), (10, 20));
+            }
+            _ => panic!("commande queue attendue"),
+        }
+        let a = Cli::try_parse_from(["sy", "audit", "--limit", "25", "--offset", "50"]).unwrap();
+        match a.cmd {
+            Cmd::Audit { limit, offset, .. } => assert_eq!((limit, offset), (25, 50)),
+            _ => panic!("commande audit attendue"),
+        }
+        let g = Cli::try_parse_from(["sy", "guard"]).unwrap();
+        assert!(matches!(g.cmd, Cmd::Guard));
     }
 
     #[test]

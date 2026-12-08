@@ -7,13 +7,15 @@
 use crate::Engine;
 use regex::Regex;
 use std::sync::OnceLock;
-use sy_queue::{NoteDoc, SearchHit};
+use sy_queue::{NoteDoc, OwnedNoteDoc, SearchHit};
 use sy_types::{PauseScope, SyResult};
 use sy_vault::render::extract_meta;
 use sy_vault::sha256_hex;
 
 /// Notes générées, jamais indexées (comme `00-Index/QUALITE` en Python).
 const SKIP_PREFIXES: &[&str] = &["00-Index/QUALITE", "00-Index/AUTO-INDEX"];
+/// Taille des lots SQLite lors de la réindexation de masse.
+const INDEX_BATCH_SIZE: usize = 500;
 
 trait EmbedBackend {
     fn embed(&self, provider: &str, base_url: &str, model: &str, text: &str) -> SyResult<Vec<f32>>;
@@ -161,8 +163,52 @@ impl Engine {
             }
             let v = self.open_vault(&id)?;
             let scan = v.scan_notes();
-            let mut keep = vec![];
+            let known_fps = self.queue.vault_fingerprints(&id)?;
+            let mut keep = Vec::with_capacity(scan.notes.len());
             let mut read_errors: Vec<String> = vec![];
+            let mut batch: Vec<OwnedNoteDoc> = Vec::with_capacity(INDEX_BATCH_SIZE);
+            let flush_batch = |batch: &mut Vec<OwnedNoteDoc>, embed_ok: &mut bool| -> SyResult<usize> {
+                if batch.is_empty() {
+                    return Ok(0);
+                }
+                let updated = self.queue.index_notes_batch(batch)?;
+                // Embeddings locaux opt-in après l'écriture FTS5 pour ne pas effacer les vecteurs insérés.
+                if *embed_ok {
+                    if let Some((prov_id, base, model, origin)) = &embed_ctx {
+                        for doc in batch.iter() {
+                            if !self.embed_allowed(prov_id, false) {
+                                *embed_ok = false;
+                                break;
+                            }
+                            if !self
+                                .queue
+                                .has_embedding_with_origin(&doc.vault, &doc.path, model, origin, &doc.fingerprint)
+                                .unwrap_or(false)
+                            {
+                                let sample = format!("{}\n{}\n{}", doc.title, doc.tags.join(" "), doc.body);
+                                match backend.embed(prov_id, base, model, &sample) {
+                                    Ok(vec) => {
+                                        let _ = self.queue.upsert_embedding_with_origin(
+                                            &doc.vault,
+                                            &doc.path,
+                                            model,
+                                            origin,
+                                            &vec,
+                                            &doc.fingerprint,
+                                        );
+                                    }
+                                    Err(_) => {
+                                        *embed_ok = false;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                batch.clear();
+                Ok(updated)
+            };
             for rel in scan.notes {
                 if SKIP_PREFIXES.iter().any(|p| rel.starts_with(p)) {
                     continue;
@@ -175,29 +221,37 @@ impl Engine {
                         continue;
                     }
                 };
-                let (title, tags, body) = extract(&rel, &text);
                 let fp = sha256_hex(text.as_bytes());
-                if self.queue.index_note(&NoteDoc { vault: &id, path: &rel, title: &title, tags: &tags, body: &body, fingerprint: &fp })? {
-                    changed += 1;
-                }
-                // Embeddings locaux opt-in (best-effort : si Ollama est éteint, on bascule sur FTS5 seul).
-                if embed_ok {
-                    if let Some((prov_id, base, model, origin)) = &embed_ctx {
-                        if !self.embed_allowed(prov_id, false) {
-                            embed_ok = false;
-                        } else if !self.queue.has_embedding_with_origin(&id, &rel, model, origin, &fp).unwrap_or(false) {
-                            let sample = format!("{title}\n{}\n{body}", tags.join(" "));
-                            match backend.embed(prov_id, base, model, &sample) {
-                                Ok(vec) => {
-                                    let _ = self.queue.upsert_embedding_with_origin(&id, &rel, model, origin, &vec, &fp);
+                let unchanged = known_fps.get(&rel).is_some_and(|k| k == &fp);
+                if unchanged {
+                    // Chemin rapide incrémental : évite l'extraction Markdown et toute écriture SQLite.
+                    if embed_ok {
+                        if let Some((prov_id, base, model, origin)) = &embed_ctx {
+                            if !self.embed_allowed(prov_id, false) {
+                                embed_ok = false;
+                            } else if !self.queue.has_embedding_with_origin(&id, &rel, model, origin, &fp).unwrap_or(false) {
+                                let (title, tags, body) = extract(&rel, &text);
+                                let sample = format!("{title}\n{}\n{body}", tags.join(" "));
+                                match backend.embed(prov_id, base, model, &sample) {
+                                    Ok(vec) => {
+                                        let _ = self.queue.upsert_embedding_with_origin(&id, &rel, model, origin, &vec, &fp);
+                                    }
+                                    Err(_) => embed_ok = false,
                                 }
-                                Err(_) => embed_ok = false,
                             }
                         }
                     }
+                    keep.push(rel);
+                    continue;
+                }
+                let (title, tags, body) = extract(&rel, &text);
+                batch.push(OwnedNoteDoc { vault: id.clone(), path: rel.clone(), title, tags, body, fingerprint: fp });
+                if batch.len() >= INDEX_BATCH_SIZE {
+                    changed += flush_batch(&mut batch, &mut embed_ok)?;
                 }
                 keep.push(rel);
             }
+            changed += flush_batch(&mut batch, &mut embed_ok)?;
             let root_changed = self.profile().vault(&id).is_none_or(|cfg| canonical_root(&cfg.root()) != v.root());
             if root_changed {
                 self.hub.log(

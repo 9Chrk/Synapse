@@ -163,7 +163,7 @@ impl Engine {
     /// Construit le graphe réel des coffres (Option A) : coffres → hémisphères, dossiers/MOC → pôles,
     /// notes réelles → neurones reliés par leurs vrais `[[wikilinks]]`. Lecture seule, borné à `max_nodes`.
     pub fn cortex_graph(&self, max_nodes: usize) -> SyResult<CortexGraphData> {
-        let cap = max_nodes.clamp(24, 600);
+        let cap = max_nodes.clamp(24, 1500);
         let profile = self.profile();
         let mut vaults_info = Vec::new();
         let mut raw_nodes: Vec<(CortexNoteNode, Vec<String>)> = Vec::new();

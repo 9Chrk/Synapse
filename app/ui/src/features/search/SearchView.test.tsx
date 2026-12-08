@@ -201,4 +201,52 @@ describe("Search (SY-59)", () => {
       host.remove();
     }
   });
+
+  it("garde moins de 100 résultats .hit dans le DOM et pagine sur un tour volumineux", async () => {
+    const manyHits = Array.from({ length: 120 }, (_, i) => hit("Personal", `NoteResult-${i}`, `01-Cours/NoteResult-${i}.md`));
+    const searchNotes = vi.fn(async () => manyHits);
+    state.store = {
+      status: { vaults: [["Personal", "/v/perso"]], allowed_hosts: [] },
+      toast: vi.fn(),
+      b: { searchNotes, openNote: vi.fn(), reindexNotes: vi.fn() },
+    };
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+
+    try {
+      await act(async () => {
+        root.render(<Search go={vi.fn()} ascii={false} setAscii={vi.fn()} />);
+      });
+      const textarea = host.querySelector<HTMLTextAreaElement>("#search-q")!;
+      await act(async () => {
+        setText(textarea, "note");
+      });
+      await act(async () => {
+        textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      });
+
+      const hits0 = host.querySelectorAll(".hit");
+      expect(hits0.length).toBe(15);
+      expect(hits0.length).toBeLessThan(100);
+      expect(host.textContent).toContain("NoteResult-0");
+      expect(host.textContent).not.toContain("NoteResult-15");
+
+      const nextBtn = Array.from(host.querySelectorAll<HTMLButtonElement>("nav[aria-label='Pagination des résultats'] button"))
+        .find((b) => b.textContent === "Suivant")!;
+      await act(async () => {
+        nextBtn.click();
+      });
+
+      const hits1 = host.querySelectorAll(".hit");
+      expect(hits1.length).toBe(15);
+      expect(hits1.length).toBeLessThan(100);
+      expect(host.textContent).toContain("NoteResult-15");
+      expect(host.textContent).not.toContain("NoteResult-0");
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
 });

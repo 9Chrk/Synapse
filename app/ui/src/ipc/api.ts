@@ -320,7 +320,7 @@ export interface Backend {
   markNotificationsSeen(at?: string): Promise<void>;
   cancel(job: string): Promise<void>;
   purge(job: string): Promise<PurgeReport>;
-  history(limit?: number): Promise<HistoryEntry[]>;
+  history(limit?: number, offset?: number): Promise<HistoryEntry[]>;
   historyDiff(job: string, path: string, vault?: string): Promise<HistoryDiff>;
   /** Ouvre la note dans Obsidian (le shell Rust valide le chemin et le schéma). */
   openInObsidian(job: string, path: string, vault?: string): Promise<void>;
@@ -364,7 +364,7 @@ export interface Backend {
   usageBreakdown(days?: number): Promise<UsageBreakdown>;
   pricingToml(): Promise<PricingFile>;
   savePricingToml(toml: string): Promise<string>;
-  audit(limit: number): Promise<EgressRecord[]>;
+  audit(limit: number, offset?: number): Promise<EgressRecord[]>;
   exportAudit(format: "csv" | "json", limit?: number): Promise<string | null>;
   exportUsage(format: "csv" | "json", limit?: number): Promise<string | null>;
   lint(vault: string): Promise<LintReport>;
@@ -441,7 +441,7 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     markNotificationsSeen: (at) => invoke("mark_notifications_seen", { at: at ?? null }),
     cancel: (job) => invoke("cancel", { job }),
     purge: (job) => invoke("purge", { job }),
-    history: (limit) => invoke("history", { limit: limit ?? 50 }),
+    history: (limit, offset = 0) => invoke("history", { limit: limit ?? 50, offset }),
     historyDiff: (job, path, vault) => invoke("history_diff", { job, path, vault: vault ?? null }),
     openInObsidian: (job, path, vault) => invoke("open_in_obsidian", { job, path, vault: vault ?? null }),
     setPriority: (job, priority) => invoke("set_priority", { job, priority }),
@@ -475,7 +475,7 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     usageBreakdown: (days) => invoke("usage_breakdown", { days: days ?? null }),
     pricingToml: () => invoke("pricing_toml"),
     savePricingToml: (toml) => invoke("save_pricing_toml", { toml }),
-    audit: (limit) => invoke("audit", { limit }),
+    audit: (limit, offset = 0) => invoke("audit", { limit, offset }),
     exportAudit: (format, limit) => invoke("export_audit", { format, limit: limit ?? null }),
     exportUsage: (format, limit) => invoke("export_usage", { format, limit: limit ?? null }),
     lint: (vault) => invoke("lint", { vault }),

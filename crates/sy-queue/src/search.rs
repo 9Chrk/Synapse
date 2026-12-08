@@ -9,7 +9,7 @@
 
 use super::{e, sha256_hex, Queue};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use sy_types::{SyError, SyResult};
 
 pub(crate) const SEARCH_SCHEMA: &str = r#"
@@ -55,6 +55,17 @@ pub struct NoteDoc<'a> {
     pub body: &'a str,
     /// Empreinte du contenu (sha256) : identique ⇒ note ignorée.
     pub fingerprint: &'a str,
+}
+
+/// Variante propriétaire de [`NoteDoc`] utilisée pour l'indexation par lots.
+#[derive(Debug, Clone)]
+pub struct OwnedNoteDoc {
+    pub vault: String,
+    pub path: String,
+    pub title: String,
+    pub tags: Vec<String>,
+    pub body: String,
+    pub fingerprint: String,
 }
 
 /// Un résultat de recherche.
@@ -103,6 +114,63 @@ fn remove_row(conn: &Connection, vault: &str, path: &str) -> SyResult<bool> {
 }
 
 impl Queue {
+    /// Empreintes connues pour toutes les notes indexées d'un coffre (`path -> fingerprint`).
+    pub fn vault_fingerprints(&self, vault: &str) -> SyResult<HashMap<String, String>> {
+        let c = self.c();
+        let mut st = c.prepare("SELECT path, fingerprint FROM notes_fts_meta WHERE vault=?1").map_err(e)?;
+        let rows = st.query_map([vault], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))).map_err(e)?;
+        let mut out = HashMap::new();
+        for row in rows {
+            let (p, fp) = row.map_err(e)?;
+            out.insert(p, fp);
+        }
+        Ok(out)
+    }
+
+    /// Indexe (ou met à jour) un lot de notes en une seule transaction avec requêtes préparées.
+    /// Les notes dont l'empreinte correspond déjà sont ignorées. Retourne le nombre de notes modifiées.
+    pub fn index_notes_batch(&self, notes: &[OwnedNoteDoc]) -> SyResult<usize> {
+        if notes.is_empty() {
+            return Ok(0);
+        }
+        let mut c = self.c();
+        let tx = c.transaction_with_behavior(TransactionBehavior::Immediate).map_err(e)?;
+        let mut changed = 0usize;
+        {
+            let mut st_meta = tx.prepare("SELECT fingerprint, fts_rowid FROM notes_fts_meta WHERE vault=?1 AND path=?2").map_err(e)?;
+            let mut st_del_emb = tx.prepare("DELETE FROM note_embeddings WHERE vault=?1 AND path=?2").map_err(e)?;
+            let mut st_del_fts = tx.prepare("DELETE FROM notes_fts WHERE rowid=?1").map_err(e)?;
+            let mut st_del_meta = tx.prepare("DELETE FROM notes_fts_meta WHERE vault=?1 AND path=?2").map_err(e)?;
+            let mut st_ins_fts = tx.prepare("INSERT INTO notes_fts(vault, path, title, tags, body) VALUES (?1,?2,?3,?4,?5)").map_err(e)?;
+            let mut st_ins_meta =
+                tx.prepare("INSERT INTO notes_fts_meta(vault, path, fingerprint, fts_rowid) VALUES (?1,?2,?3,?4)").map_err(e)?;
+
+            for n in notes {
+                let known: Option<(String, i64)> = st_meta
+                    .query_row(params![n.vault, n.path], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
+                    .optional()
+                    .map_err(e)?;
+                if let Some((fp, rowid)) = known {
+                    if fp == n.fingerprint {
+                        continue;
+                    }
+                    st_del_emb.execute(params![n.vault, n.path]).map_err(e)?;
+                    st_del_fts.execute([rowid]).map_err(e)?;
+                    st_del_meta.execute(params![n.vault, n.path]).map_err(e)?;
+                } else {
+                    st_del_emb.execute(params![n.vault, n.path]).map_err(e)?;
+                }
+                let tags_joined = n.tags.join(" ");
+                st_ins_fts.execute(params![n.vault, n.path, n.title, tags_joined, n.body]).map_err(e)?;
+                let rowid = tx.last_insert_rowid();
+                st_ins_meta.execute(params![n.vault, n.path, n.fingerprint, rowid]).map_err(e)?;
+                changed += 1;
+            }
+        }
+        tx.commit().map_err(e)?;
+        Ok(changed)
+    }
+
     /// Indexe (ou met à jour) une note. `Ok(false)` si l'empreinte est
     /// inchangée (rien n'est réécrit), `Ok(true)` si l'index a changé.
     pub fn index_note(&self, n: &NoteDoc<'_>) -> SyResult<bool> {
@@ -1133,5 +1201,51 @@ mod tests {
         assert!(matches_folders("Archive/Cours/C", &multi));
         assert!(!matches_folders("Archive/Autre/Cours/C", &multi));
         assert!(!matches_folders("Cours/Archive/C", &multi));
+    }
+
+    #[test]
+    fn batch_indexing_and_vault_fingerprints_skip_unchanged_and_update_modified() {
+        let q = Queue::open_in_memory().unwrap();
+        let batch1 = vec![
+            OwnedNoteDoc {
+                vault: "v".into(),
+                path: "01-Cours/n1".into(),
+                title: "Algèbre".into(),
+                tags: vec!["maths".into()],
+                body: "Anneaux et corps.".into(),
+                fingerprint: "fp1".into(),
+            },
+            OwnedNoteDoc {
+                vault: "v".into(),
+                path: "01-Cours/n2".into(),
+                title: "Topologie".into(),
+                tags: vec!["maths".into()],
+                body: "Espaces compacts.".into(),
+                fingerprint: "fp2".into(),
+            },
+        ];
+        assert_eq!(q.index_notes_batch(&batch1).unwrap(), 2);
+        assert_eq!(q.indexed_count(Some("v")).unwrap(), 2);
+        let fps = q.vault_fingerprints("v").unwrap();
+        assert_eq!(fps.get("01-Cours/n1").map(String::as_str), Some("fp1"));
+        assert_eq!(fps.get("01-Cours/n2").map(String::as_str), Some("fp2"));
+
+        // Même lot = 0 modification ; modification sélective de n2 uniquement = 1.
+        assert_eq!(q.index_notes_batch(&batch1).unwrap(), 0);
+        let batch2 = vec![
+            batch1[0].clone(),
+            OwnedNoteDoc {
+                vault: "v".into(),
+                path: "01-Cours/n2".into(),
+                title: "Topologie".into(),
+                tags: vec!["maths".into()],
+                body: "Espaces métriques complets.".into(),
+                fingerprint: "fp2b".into(),
+            },
+        ];
+        assert_eq!(q.index_notes_batch(&batch2).unwrap(), 1);
+        assert_eq!(q.search("compacts", Some("v"), 5).unwrap().len(), 0);
+        assert_eq!(q.search("metriques", Some("v"), 5).unwrap().len(), 1);
+        assert_eq!(q.search("anneaux", Some("v"), 5).unwrap().len(), 1);
     }
 }

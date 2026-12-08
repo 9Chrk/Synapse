@@ -10,6 +10,7 @@ import { NoteDrawer, type NoteTarget } from "../../components/NoteDrawer";
 import { STAGE_LABEL } from "../../components/ui";
 import type { ScreenProps } from "../../nav";
 import { cortexFromVaults, type CortexData } from "./cortex/graph";
+import { shouldPauseCortex } from "./cortex/power";
 import type { CortexHandle } from "./cortex/Cortex";
 import { DOTS, activityOrder, isInProgress, litDots, toneOf } from "./activity";
 import "./dashboard.css";
@@ -185,6 +186,7 @@ export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
       .then(() => refresh())
       .catch((e) => toast(String(e), "error"));
 
+  const cortexPower = shouldPauseCortex(thermalInfo);
   const alertCount =
     (workerError ? 1 : 0) +
     watcherErrors.length +
@@ -200,6 +202,8 @@ export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
           realGraph={realGraph}
           jobs={jobs}
           active={active}
+          powerSave={cortexPower.paused}
+          powerReason={cortexPower.reason}
           onInspector={onInspector}
           onSize={onSize}
           onOpenNote={onOpenNote}

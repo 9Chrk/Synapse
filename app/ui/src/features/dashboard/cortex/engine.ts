@@ -38,6 +38,7 @@ export interface Overlay {
 export interface CortexOptions {
   reducedMotion: boolean;
   active?: boolean;
+  powerSave?: boolean;
   view?: CortexView;
   focus?: number;
   settings?: { mode: CortexMode; crosshair: boolean; rotate: boolean };
@@ -64,6 +65,8 @@ export interface CortexEngine {
   setReducedMotion(on: boolean): void;
   /** Met en pause / reprend le rendu sans perdre la position ni recharger la scène WebGL. */
   setActive(active: boolean): void;
+  /** Mode sobriété (batterie critique / régime thermique restreint) : coupe la boucle RAF. */
+  setPowerSave(on: boolean): void;
   /** Redemande une image (ex. : réserves de l'hôte modifiées). */
   kick(): void;
   dispose(): void;
@@ -71,6 +74,25 @@ export interface CortexEngine {
 
 const FRAME_MS = 1000 / 30;
 const MAX_DPR = 1.5;
+
+function disposeMaterial(mat: THREE.Material, disposedTextures: Set<THREE.Texture>) {
+  const disposeTex = (val: unknown) => {
+    if (val instanceof THREE.Texture && !disposedTextures.has(val)) {
+      disposedTextures.add(val);
+      val.dispose();
+    }
+  };
+  for (const val of Object.values(mat as unknown as Record<string, unknown>)) {
+    disposeTex(val);
+  }
+  if ("uniforms" in mat && mat.uniforms && typeof mat.uniforms === "object") {
+    for (const u of Object.values(mat.uniforms as Record<string, THREE.IUniform>)) {
+      if (Array.isArray(u?.value)) u.value.forEach(disposeTex);
+      else disposeTex(u?.value);
+    }
+  }
+  mat.dispose();
+}
 
 function modeMix(mode: CortexMode) {
   if (mode === "graphe") return { brain: 0.36, graph: 1, iso: 0 };
@@ -275,6 +297,7 @@ function buildOccluders(group: THREE.Group) {
 export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCloud, ov: Overlay, opts: CortexOptions): CortexEngine {
   const rng = mulberry32(7);
   let reduced = opts.reducedMotion;
+  let powerSave = opts.powerSave ?? false;
   const mode = opts.settings?.mode ?? "cortex";
   const target = modeMix(mode);
   const st = {
@@ -299,7 +322,7 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
   camera.position.copy(HOME_POS);
   if (opts.view) camera.position.fromArray(opts.view.position);
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
-  const dpr = () => Math.min(window.devicePixelRatio || 1, MAX_DPR);
+  const dpr = () => (powerSave ? 1 : Math.min(window.devicePixelRatio || 1, MAX_DPR));
   renderer.setClearColor(0x000000, 0);
   renderer.setPixelRatio(dpr());
   renderer.setSize(W0, H0);
@@ -320,15 +343,18 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
 
   const spring = { on: false, pos: HOME_POS.clone(), target: HOME_TARGET.clone(), vPos: new THREE.Vector3(), vTarget: new THREE.Vector3() };
   let dragging = false;
-  controls.addEventListener("start", () => {
+  const onControlsStart = () => {
     spring.on = false;
     dragging = true;
     kick();
-  });
-  controls.addEventListener("end", () => {
+  };
+  const onControlsEnd = () => {
     dragging = false;
-  });
-  controls.addEventListener("change", () => kick());
+  };
+  const onControlsChange = () => kick();
+  controls.addEventListener("start", onControlsStart);
+  controls.addEventListener("end", onControlsEnd);
+  controls.addEventListener("change", onControlsChange);
 
   const brain = new THREE.Group();
   brain.position.set(0, 0.06, 0);
@@ -476,6 +502,7 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
     });
     return b;
   };
+  let overlayMeasureRaf = 0;
   const rebuildOverlay = (focus: number) => {
     clear(ov.neighborLayer);
     clear(ov.connectors);
@@ -494,7 +521,10 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
       ov.connectors.append(line, dot);
       return { node: i, el, line, dot, w: 84, h: 24 };
     });
-    requestAnimationFrame(() => {
+    cancelAnimationFrame(overlayMeasureRaf);
+    overlayMeasureRaf = requestAnimationFrame(() => {
+      overlayMeasureRaf = 0;
+      if (disposed) return;
       const pr = ov.primaryTag.getBoundingClientRect();
       primarySize.w = pr.width || 210;
       primarySize.h = pr.height || 30;
@@ -800,8 +830,8 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
         spring.vTarget.set(0, 0, 0);
       } else busy = true;
     }
-    controls.autoRotate = st.autoRotate && !reduced && !dragging && !spring.on;
-    if (!reduced && (controls.autoRotate || busy || dragging)) {
+    controls.autoRotate = st.autoRotate && !reduced && !powerSave && !dragging && !spring.on;
+    if (!reduced && !powerSave && (controls.autoRotate || busy || dragging)) {
       updatePearls(dt, 1 + st.ripple.strength * 1.6);
     }
     controls.update();
@@ -832,17 +862,23 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
     clearTimeout(fallback);
     fallback = 0;
   };
+  const pauseImmediate = () => {
+    unschedule();
+    cancelAnimationFrame(moveFrame);
+    moveFrame = 0;
+  };
   let last = 0;
   let acc = 0;
   let active = opts.active ?? true;
   let visible = true;
   let disposed = false;
   let inFrame = false;
+  const canAnimate = () => !disposed && active && visible && !document.hidden && !powerSave;
   const frame = (now: number) => {
     raf = 0;
     clearTimeout(fallback);
     fallback = 0;
-    if (disposed || !active || !visible || document.hidden) return;
+    if (!canAnimate()) return;
     const elapsed = last ? now - last : FRAME_MS;
     last = now;
     acc += elapsed;
@@ -871,7 +907,11 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
   let pending = false;
   /** Demande au moins une image (et relance la boucle si l'animation n'est pas finie). */
   function kick() {
-    if (disposed || !active) return;
+    if (disposed || !active || !visible || document.hidden) return;
+    if (powerSave) {
+      if (!inFrame && !raf) renderNow();
+      return;
+    }
     if (inFrame) {
       pending = true;
       return;
@@ -894,9 +934,10 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
     camera.aspect = w / h;
     reframe(0);
     if (resized) {
-      renderer.setPixelRatio(dpr());
+      const nextDpr = dpr();
+      renderer.setPixelRatio(nextDpr);
       renderer.setSize(w, h);
-      for (const u of [dustU, nodeU, pearlMat.back.uniforms, pearlMat.front.uniforms]) u.uPixelRatio.value = dpr();
+      for (const u of [dustU, nodeU, pearlMat.back.uniforms, pearlMat.front.uniforms]) u.uPixelRatio.value = nextDpr;
     }
     return true;
   };
@@ -922,21 +963,41 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
     if (!active) return;
     if (!syncLayout()) return;
     renderNow();
-    kick();
+    if (canAnimate()) kick();
   });
   ro.observe(host);
   const io = new IntersectionObserver(([e]) => {
     visible = e.isIntersecting;
-    if (visible && active) kick();
+    if (!visible) pauseImmediate();
+    else if (canAnimate()) kick();
   });
   io.observe(host);
   const onVis = () => {
-    if (!document.hidden && active) {
+    if (document.hidden) {
+      pauseImmediate();
+      return;
+    }
+    if (canAnimate()) {
       last = 0;
       kick();
     }
   };
+  const onPageHide = () => pauseImmediate();
+  const onPageShow = () => {
+    if (canAnimate()) {
+      last = 0;
+      kick();
+    }
+  };
+  const onBlur = () => {
+    if (document.hidden || window.outerWidth === 0 || window.outerHeight === 0 || host.clientWidth === 0 || host.clientHeight === 0) {
+      pauseImmediate();
+    }
+  };
   document.addEventListener("visibilitychange", onVis);
+  window.addEventListener("pagehide", onPageHide);
+  window.addEventListener("pageshow", onPageShow);
+  window.addEventListener("blur", onBlur);
 
   const api: CortexEngine = {
     focus(index, animate = true) {
@@ -1017,35 +1078,78 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
       last = 0;
       acc = 0;
       if (!active) {
-        unschedule();
-        cancelAnimationFrame(moveFrame);
-        moveFrame = 0;
+        pauseImmediate();
         return;
       }
       visible = true;
       syncLayout();
       renderNow();
-      kick();
+      if (canAnimate()) kick();
+    },
+    setPowerSave(next) {
+      if (powerSave === next) return;
+      powerSave = next;
+      last = 0;
+      acc = 0;
+      const nextDpr = dpr();
+      renderer.setPixelRatio(nextDpr);
+      for (const u of [dustU, nodeU, pearlMat.back.uniforms, pearlMat.front.uniforms]) u.uPixelRatio.value = nextDpr;
+      if (powerSave) {
+        pauseImmediate();
+        controls.autoRotate = false;
+        if (active && visible && !document.hidden) renderNow();
+        return;
+      }
+      if (canAnimate()) {
+        syncLayout();
+        renderNow();
+        kick();
+      }
     },
     kick,
     dispose() {
       disposed = true;
-      unschedule();
-      cancelAnimationFrame(moveFrame);
+      pauseImmediate();
+      cancelAnimationFrame(overlayMeasureRaf);
+      overlayMeasureRaf = 0;
       ro.disconnect();
       io.disconnect();
       document.removeEventListener("visibilitychange", onVis);
+      window.removeEventListener("pagehide", onPageHide);
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("blur", onBlur);
       cv.removeEventListener("pointermove", onMove);
       cv.removeEventListener("pointerleave", onLeave);
       cv.removeEventListener("pointerdown", onDown);
       cv.removeEventListener("pointerup", onUp);
+      controls.removeEventListener("start", onControlsStart);
+      controls.removeEventListener("end", onControlsEnd);
+      controls.removeEventListener("change", onControlsChange);
       controls.dispose();
+
+      const geos = new Set<THREE.BufferGeometry>([dustGeo, nodeGeo, edgeGeo, pearlGeo]);
+      const mats = new Set<THREE.Material>([
+        dustMat.back,
+        dustMat.front,
+        nodeMat.back,
+        nodeMat.front,
+        edgeMat.back,
+        edgeMat.front,
+        pearlMat.back,
+        pearlMat.front,
+      ]);
       scene.traverse((o) => {
-        const m = o as THREE.Mesh;
-        m.geometry?.dispose();
-        const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
-        mats.forEach((x) => x.dispose());
+        const obj = o as { geometry?: THREE.BufferGeometry; material?: THREE.Material | THREE.Material[] };
+        if (obj.geometry) geos.add(obj.geometry);
+        if (Array.isArray(obj.material)) obj.material.forEach((m) => mats.add(m));
+        else if (obj.material) mats.add(obj.material);
       });
+      geos.forEach((g) => g.dispose());
+      const disposedTextures = new Set<THREE.Texture>();
+      mats.forEach((m) => disposeMaterial(m, disposedTextures));
+      scene.clear();
+
+      renderer.renderLists?.dispose?.();
       renderer.dispose();
       renderer.forceContextLoss();
       cv.remove();
@@ -1058,7 +1162,7 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
   if (active) {
     syncLayout();
     renderNow();
-    kick();
+    if (canAnimate()) kick();
   }
   return api;
 }

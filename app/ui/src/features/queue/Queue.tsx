@@ -3,6 +3,7 @@ import { STATE_LABEL, fmtTokens, type Job, type JobState } from "../../ipc/api";
 import { useSy } from "../../store";
 import { isPurged, purgeMessage } from "./purge";
 import { Empty, Panel, StageBar, StateTag } from "../../components/ui";
+import { Pager } from "../../components/Pager";
 import { Icon } from "../../components/Icon";
 import type { ScreenProps } from "../../nav";
 
@@ -28,7 +29,7 @@ const STAGE_LABEL: Record<Job["stage"], string> = {
 export function Queue({ go }: ScreenProps) {
   const { b, jobs, status, lastSyncedAt, toast, refresh } = useSy();
   const [f, setF] = useState<JobState | "all">("all");
-  const [limit, setLimit] = useState(PAGE);
+  const [page, setPage] = useState(0);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [scopedJobs, setScopedJobs] = useState<Job[] | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -37,13 +38,13 @@ export function Queue({ go }: ScreenProps) {
   const hasByStates = typeof b?.listJobsByStates === "function";
 
   useEffect(() => {
-    setLimit(PAGE);
+    setPage(0);
   }, [f]);
 
   useEffect(() => {
     if (!b || !hasByStates) return;
     let cancelled = false;
-    b.listJobsByStates(scope, limit, 0)
+    b.listJobsByStates(scope, PAGE, page * PAGE)
       .then((rows) => {
         if (!cancelled) setScopedJobs(rows);
       })
@@ -53,7 +54,7 @@ export function Queue({ go }: ScreenProps) {
     return () => {
       cancelled = true;
     };
-  }, [b, hasByStates, scope, limit, lastSyncedAt, reloadTick, toast]);
+  }, [b, hasByStates, scope, page, lastSyncedAt, reloadTick, toast]);
 
   useEffect(() => {
     if (!b || !hasByStates || typeof b.onEvent !== "function") return;
@@ -80,7 +81,8 @@ export function Queue({ go }: ScreenProps) {
     [jobs, scope],
   );
   const list = hasByStates && scopedJobs !== null ? scopedJobs : fallbackList;
-  const shown = list.slice(0, limit);
+  const usingServerPage = hasByStates && scopedJobs !== null && scopedJobs.length <= PAGE;
+  const shown = usingServerPage ? list : list.slice(page * PAGE, (page + 1) * PAGE);
   const totalActive = status ? ACTIVE.reduce((acc, s) => acc + (status.counts[s] ?? 0), 0) : jobs.filter((j) => ACTIVE.includes(j.state)).length;
   const totalForScope = status ? scope.reduce((acc, s) => acc + (status.counts[s] ?? 0), 0) : list.length;
   const toReview = status ? (status.counts.needs_review ?? 0) : jobs.filter((j) => j.state === "needs_review").length;
@@ -126,7 +128,11 @@ export function Queue({ go }: ScreenProps) {
       toast(String(e), "error");
     }
   };
-  const remaining = Math.max(0, totalForScope - shown.length);
+  const hasNext = usingServerPage
+    ? totalForScope > 0
+      ? (page + 1) * PAGE < totalForScope
+      : list.length >= PAGE
+    : (page + 1) * PAGE < list.length;
   return (
     <Panel
       plain
@@ -246,16 +252,15 @@ export function Queue({ go }: ScreenProps) {
               </tbody>
             </table>
           </div>
-          {(remaining > 0 || list.length > limit) && (
-            <div className="row" style={{ marginTop: 12, justifyContent: "space-between" }}>
-              <span className="muted">
-                {shown.length} affichés sur {Math.max(totalForScope, list.length)}
-              </span>
-              <button className="btn btn-sm" onClick={() => setLimit((n) => n + PAGE)}>
-                Afficher {Math.min(PAGE, Math.max(remaining, list.length - limit))} de plus
-              </button>
-            </div>
-          )}
+          <Pager
+            page={page}
+            pageSize={PAGE}
+            count={shown.length}
+            total={usingServerPage && totalForScope > 0 ? totalForScope : !usingServerPage ? list.length : undefined}
+            hasNext={hasNext}
+            onPage={setPage}
+            label="Pagination des jobs"
+          />
         </>
       )}
     </Panel>

@@ -519,8 +519,8 @@ flowchart LR
 ---
 
 ### T-020 · Performance sur gros coffres (10 000+ notes), Cortex 3D adaptatif & sobriété énergétique
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-020-perf-10k-notes-cortex-lod-power
 - dépend de : —
 - phase : 6
 - critère de fin : l’indexation, la recherche et la navigation UI restent fluides sur un coffre synthétique de 10 000 notes ; les listes longues (**Historique**, **File**, **Recherche**, **Audit**) sont virtualisées/paginées ; le Cortex 3D applique un LOD automatique, se met en pause quand la fenêtre est masquée ou en mode batterie critique, et libère proprement ses ressources WebGL ; temps de démarrage `sy` < 30 ms vérifié

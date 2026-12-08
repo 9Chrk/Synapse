@@ -4,10 +4,13 @@ import type { ScreenProps } from "../../nav";
 import { useSy } from "../../store";
 import { EngravingBackground, type Tint } from "./EngravingBackground";
 import { Icon } from "../../components/Icon";
+import { Pager } from "../../components/Pager";
 import { Decode } from "../../components/Decode";
 import { NoteDrawer, type NoteTarget } from "../../components/NoteDrawer";
 import { filterHits, highlight, parseSnippet, pushRecent, queryTerms, relevance, splitPath, stepIndex, vaultCounts, vaultOptions, type Segment } from "./logic";
 import "./search.css";
+
+const HITS_PER_PAGE = 15;
 
 interface Turn {
   id: number;
@@ -405,6 +408,11 @@ const TurnView = memo(function TurnView({
 }) {
   const terms = useMemo(() => queryTerms(t.query), [t.query]);
   const shown = t.hits ? filterHits(t.hits, sel) : [];
+  const [page, setPage] = useState(0);
+  useEffect(() => {
+    setPage(0);
+  }, [t.id, sel]);
+  const pageHits = shown.slice(page * HITS_PER_PAGE, (page + 1) * HITS_PER_PAGE);
   const best = t.hits?.[0]?.score ?? 0;
   const counts = t.hits ? vaultCounts(t.hits) : [];
   return (
@@ -445,48 +453,58 @@ const TurnView = memo(function TurnView({
             {shown.length === 0 ? (
               <p className="no-hit">Rien trouvé. Essaie un mot plus court (la recherche fonctionne par préfixe), un autre coffre, ou réindexe si la note est récente.</p>
             ) : (
-              <ol className="hits">
-                {shown.map((h, i) => {
-                  const { folder, name } = splitPath(h.path);
-                  return (
-                    <li key={`${h.vault}/${h.path}`} className="hit" style={{ animationDelay: `${Math.min(i, 10) * 35}ms` }}>
-                      <div className="hit-head">
-                        <h3>
-                          <button type="button" className="hit-open" onClick={() => onPreview(h)} title="Lire l'aperçu (Entrée)">
-                            <Marked segs={highlight(h.title || name, terms)} />
+              <>
+                <ol className="hits">
+                  {pageHits.map((h, i) => {
+                    const { folder, name } = splitPath(h.path);
+                    return (
+                      <li key={`${h.vault}/${h.path}`} className="hit" style={{ animationDelay: `${Math.min(i, 10) * 35}ms` }}>
+                        <div className="hit-head">
+                          <h3>
+                            <button type="button" className="hit-open" onClick={() => onPreview(h)} title="Lire l'aperçu (Entrée)">
+                              <Marked segs={highlight(h.title || name, terms)} />
+                            </button>
+                          </h3>
+                          <span className="rel" title={`Pertinence ${h.score.toFixed(2)}`} aria-hidden="true">
+                            <i style={{ transform: `scaleX(${relevance(h.score, best)})` }} />
+                          </span>
+                        </div>
+                        <div className="hit-meta">
+                          <span className="vault-tag">{h.vault}</span>
+                          <span className="path">
+                            <Marked segs={highlight(folder ? `${folder}/${name}` : name, terms)} />
+                          </span>
+                        </div>
+                        <p className="snippet">
+                          <Marked segs={parseSnippet(h.snippet)} />
+                        </p>
+                        <div className="hit-actions">
+                          <button type="button" className="btn btn-sm" onClick={() => onPreview(h)}>
+                            <Icon name="search" size={14} />
+                            Aperçu
                           </button>
-                        </h3>
-                        <span className="rel" title={`Pertinence ${h.score.toFixed(2)}`} aria-hidden="true">
-                          <i style={{ transform: `scaleX(${relevance(h.score, best)})` }} />
-                        </span>
-                      </div>
-                      <div className="hit-meta">
-                        <span className="vault-tag">{h.vault}</span>
-                        <span className="path">
-                          <Marked segs={highlight(folder ? `${folder}/${name}` : name, terms)} />
-                        </span>
-                      </div>
-                      <p className="snippet">
-                        <Marked segs={parseSnippet(h.snippet)} />
-                      </p>
-                      <div className="hit-actions">
-                        <button type="button" className="btn btn-sm" onClick={() => onPreview(h)}>
-                          <Icon name="search" size={14} />
-                          Aperçu
-                        </button>
-                        <button type="button" className="btn btn-sm" onClick={() => onOpen(h)}>
-                          <Icon name="open" size={14} />
-                          Ouvrir dans Obsidian
-                        </button>
-                        <button type="button" className="btn btn-sm" onClick={() => onCopy(h)}>
-                          <Icon name="link" size={14} />
-                          Copier le lien
-                        </button>
-                      </div>
-                    </li>
-                  );
-                })}
-              </ol>
+                          <button type="button" className="btn btn-sm" onClick={() => onOpen(h)}>
+                            <Icon name="open" size={14} />
+                            Ouvrir dans Obsidian
+                          </button>
+                          <button type="button" className="btn btn-sm" onClick={() => onCopy(h)}>
+                            <Icon name="link" size={14} />
+                            Copier le lien
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+                <Pager
+                  page={page}
+                  pageSize={HITS_PER_PAGE}
+                  count={pageHits.length}
+                  total={shown.length}
+                  onPage={setPage}
+                  label="Pagination des résultats"
+                />
+              </>
             )}
           </>
         )}

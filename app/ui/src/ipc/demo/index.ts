@@ -796,7 +796,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       touch(j);
       return { reverted: Math.max(0, reverted - kept.length), kept, archive_removed: kept.length === 0, archive_note: kept.length ? "fichiers modifiés depuis : archive conservée" : null, errors: [] };
     },
-    history: async (limit = 50) => w.history.slice(0, limit).map((h) => ({ ...h, files: h.files.map((f) => ({ ...f })) })),
+    history: async (limit = 50, offset = 0) => w.history.slice(offset, offset + limit).map((h) => ({ ...h, files: h.files.map((f) => ({ ...f })) })),
     historyDiff: async (id, path, vault): Promise<HistoryDiff> => {
       const h = w.history.find((x) => x.job_id === id);
       const f = h?.files.find((x) => x.path === path && (!vault || x.vault === vault));
@@ -954,7 +954,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       demoPricingOverride = true;
       return "~/.config/synapse/presets/pricing.toml";
     },
-    audit: async (limit) => w.egress.slice(0, limit),
+    audit: async (limit, offset = 0) => w.egress.slice(offset, offset + limit),
     exportAudit: async (format) => `~/Downloads/synapse-audit-demo.${format}`,
     exportUsage: async (format) => `~/Downloads/synapse-usage-demo.${format}`,
     lint: async (vault) => lintWorld(w, vault),

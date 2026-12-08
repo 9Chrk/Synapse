@@ -39,6 +39,9 @@ export interface CortexData {
   demo: boolean;
 }
 
+export const MAX_CORTEX_NODES = 1500;
+export const MAX_CORTEX_EDGES = 3600;
+
 export interface CortexNode {
   index: number;
   id: string;
@@ -65,6 +68,9 @@ export interface CortexNode {
   folder?: string;
   words?: number;
   real?: boolean;
+  /** Nœud synthétique issu de l'agrégation LOD par dossier au-delà du seuil d'affichage. */
+  isCluster?: boolean;
+  clusterCount?: number;
 }
 
 export type EdgeKind = "spoke" | "hub" | "bridge" | "local";
@@ -80,6 +86,8 @@ export interface CortexGraph {
   hubById: Map<string, CortexNode>;
   domainHubs: Map<string, CortexNode[]>;
   focus: number;
+  lodApplied?: boolean;
+  originalNodeCount?: number;
 }
 
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
@@ -454,30 +462,275 @@ export function cortexActivity(
   return realActivitySpark(dates, now);
 }
 
+export interface GraphLodResult {
+  data: CortexGraphData;
+  clusterCounts: Map<string, number>;
+  lodApplied: boolean;
+}
+
+function summarizeClusterNode(
+  id: string,
+  vault: string,
+  folder: string,
+  path: string,
+  title: string,
+  items: CortexGraphData["nodes"],
+): CortexGraphData["nodes"][number] {
+  const tagFreq = new Map<string, number>();
+  let words = 0;
+  let inLinks = 0;
+  let outLinks = 0;
+  let latest = "";
+  for (const n of items) {
+    words += n.words;
+    inLinks += n.in_links;
+    outLinks += n.out_links;
+    if (n.updated_at && n.updated_at > latest) latest = n.updated_at;
+    for (const t of n.tags) tagFreq.set(t, (tagFreq.get(t) ?? 0) + 1);
+  }
+  const tags = Array.from(tagFreq.entries())
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 5)
+    .map(([t]) => t);
+  return {
+    id,
+    vault,
+    path,
+    title,
+    folder,
+    tags,
+    excerpt: `${items.length} notes regroupées dans ${folder} (LOD automatique)`,
+    in_links: inLinks,
+    out_links: outLinks,
+    words,
+    updated_at: latest,
+    is_hub: false,
+  };
+}
+
+/**
+ * Niveau de détail automatique (LOD) : au-delà de `maxNodes`, conserve les pôles de dossiers
+ * et les notes les plus connectées, puis agrège le surplus par dossier dans des nœuds clusters
+ * tout en remappant et plafonnant les arêtes.
+ */
+export function applyGraphLod(
+  data: CortexGraphData,
+  maxNodes = MAX_CORTEX_NODES,
+  maxEdges = MAX_CORTEX_EDGES,
+): GraphLodResult {
+  const cap = Math.max(1, Math.floor(maxNodes));
+  const edgeCap = Math.max(0, Math.floor(maxEdges));
+  if (data.nodes.length <= cap && data.edges.length <= edgeCap) {
+    return { data, clusterCounts: new Map(), lodApplied: false };
+  }
+  if (data.nodes.length <= cap) {
+    return {
+      data: { ...data, edges: data.edges.slice(0, edgeCap), truncated: true },
+      clusterCounts: new Map(),
+      lodApplied: true,
+    };
+  }
+
+  const byFolder = new Map<string, CortexGraphData["nodes"]>();
+  for (const n of data.nodes) {
+    const key = `${n.vault}::${n.folder}`;
+    const list = byFolder.get(key) ?? [];
+    list.push(n);
+    byFolder.set(key, list);
+  }
+
+  const scoreNote = (n: CortexGraphData["nodes"][number]) =>
+    (n.is_hub ? 1_000_000 : 0) + (n.in_links + n.out_links) * 1000 + Math.min(n.words, 999);
+
+  interface Bucket {
+    key: string;
+    vault: string;
+    folder: string;
+    notes: CortexGraphData["nodes"];
+    keep: number;
+  }
+
+  const buckets: Bucket[] = Array.from(byFolder.entries())
+    .map(([key, notes]) => {
+      const sorted = [...notes].sort((a, b) => scoreNote(b) - scoreNote(a) || a.id.localeCompare(b.id));
+      return { key, vault: sorted[0].vault, folder: sorted[0].folder, notes: sorted, keep: 1 };
+    })
+    .sort((a, b) => b.notes.length - a.notes.length || a.key.localeCompare(b.key));
+
+  // Cas extrême : plus de dossiers que de budget — garde les principaux dossiers et fusionne les plus petits par coffre.
+  const keptBuckets: Bucket[] = [];
+  const overflowByVault = new Map<string, CortexGraphData["nodes"]>();
+  const vaultReserve = Math.min(buckets.length, new Set(buckets.map((b) => b.vault)).size);
+  const maxFolderCount = Math.max(1, cap - vaultReserve);
+  if (buckets.length > maxFolderCount) {
+    for (let i = 0; i < buckets.length; i++) {
+      if (i < maxFolderCount) keptBuckets.push(buckets[i]);
+      else {
+        const prev = overflowByVault.get(buckets[i].vault) ?? [];
+        prev.push(...buckets[i].notes);
+        overflowByVault.set(buckets[i].vault, prev);
+      }
+    }
+  } else {
+    keptBuckets.push(...buckets);
+  }
+
+  // Chaque dossier qui ne garde pas toutes ses notes consomme 1 nœud cluster (sauf s'il ne lui reste qu'1 note en trop,
+  // auquel cas garder cette note ou un cluster consomme 1 emplacement identique : on préfère donc la note réelle).
+  const vaultClusterCount = overflowByVault.size;
+  const fixedClusters = keptBuckets.filter((b) => b.notes.length > 2).length;
+  let extraSlots = Math.max(0, cap - vaultClusterCount - keptBuckets.length - fixedClusters);
+
+  if (extraSlots > 0) {
+    const excessTotal = keptBuckets.reduce((acc, b) => acc + Math.max(0, b.notes.length - 1), 0);
+    if (excessTotal > 0) {
+      for (const b of keptBuckets) {
+        const excess = Math.max(0, b.notes.length - 1);
+        if (excess === 0 || extraSlots <= 0) continue;
+        const share = Math.min(excess, Math.floor((extraSlots * excess) / excessTotal));
+        b.keep += share;
+        extraSlots -= share;
+      }
+      // Distribue le reliquat un par un sur les dossiers ayant le plus de notes restantes.
+      let progress = true;
+      while (extraSlots > 0 && progress) {
+        progress = false;
+        for (const b of keptBuckets) {
+          if (extraSlots <= 0) break;
+          if (b.keep < b.notes.length) {
+            b.keep++;
+            extraSlots--;
+            progress = true;
+          }
+        }
+      }
+    }
+  }
+
+  // Si un dossier a exactement 1 note en excès (keep === length - 1), la promouvoir évite un cluster d'1 note sans changer le total.
+  for (const b of keptBuckets) {
+    if (b.keep === b.notes.length - 1) b.keep = b.notes.length;
+  }
+
+  const outNodes: CortexGraphData["nodes"] = [];
+  const remap = new Map<string, string>();
+  const clusterCounts = new Map<string, number>();
+
+  for (const b of keptBuckets) {
+    // Respecte strictement `cap` si `keptBuckets.length + clusters` approche `cap`.
+    const remainingBudget = Math.max(0, cap - vaultClusterCount - outNodes.length);
+    if (remainingBudget === 0) break;
+    const keepCount = Math.min(b.keep, b.notes.length, remainingBudget);
+    const willCluster = keepCount < b.notes.length && remainingBudget >= 2;
+    const actualKeep = willCluster ? Math.min(keepCount, remainingBudget - 1) : keepCount;
+
+    for (let i = 0; i < actualKeep; i++) {
+      const n = b.notes[i];
+      outNodes.push(n);
+      remap.set(n.id, n.id);
+    }
+    if (actualKeep < b.notes.length) {
+      const overflow = b.notes.slice(actualKeep);
+      const cid = `cluster:${b.vault}:${b.folder}`;
+      for (const n of overflow) remap.set(n.id, cid);
+      if (outNodes.length < cap - vaultClusterCount) {
+        outNodes.push(
+          summarizeClusterNode(
+            cid,
+            b.vault,
+            b.folder,
+            `${b.folder} (cluster)`,
+            `+${overflow.length} notes (${b.folder})`,
+            overflow,
+          ),
+        );
+        clusterCounts.set(cid, overflow.length);
+      } else if (actualKeep > 0) {
+        const hubId = b.notes[0].id;
+        for (const n of overflow) remap.set(n.id, hubId);
+      }
+    }
+  }
+
+  for (const [vault, items] of overflowByVault) {
+    if (outNodes.length >= cap) break;
+    const cid = `cluster:${vault}:__autres__`;
+    for (const n of items) remap.set(n.id, cid);
+    outNodes.push(
+      summarizeClusterNode(
+        cid,
+        vault,
+        "Autres dossiers",
+        "Autres dossiers (cluster)",
+        `+${items.length} notes (autres dossiers)`,
+        items,
+      ),
+    );
+    clusterCounts.set(cid, items.length);
+  }
+
+  const seenEdge = new Set<string>();
+  const outEdges: CortexGraphData["edges"] = [];
+  for (const e of data.edges) {
+    if (outEdges.length >= edgeCap) break;
+    const from = remap.get(e.from);
+    const to = remap.get(e.to);
+    if (!from || !to || from === to) continue;
+    const a = from < to ? from : to;
+    const b = from < to ? to : from;
+    const k = `${a}->${b}`;
+    if (seenEdge.has(k)) continue;
+    seenEdge.add(k);
+    outEdges.push({ from, to, kind: e.kind });
+  }
+
+  return {
+    data: {
+      ...data,
+      nodes: outNodes,
+      edges: outEdges,
+      truncated: true,
+    },
+    clusterCounts,
+    lodApplied: true,
+  };
+}
+
 /**
  * Construit le graphe Option A depuis le vrai graphe des coffres (`Engine::cortex_graph`) :
  * - conserve une représentation cérébrale riche et symétrique (hémisphères gauche/droit + cervelet),
  * - place chaque dossier comme pôle cortical et chaque note réelle comme neurone autour de son dossier,
+ * - applique un LOD automatique au-delà de `maxNodes` (défaut 1 500) avec agrégation par dossier,
  * - relie les notes par leurs vrais `[[wikilinks]]` + rayons de dossier + ponts inter-lobes,
  * - zéro métrique fabriquée : vrais compteurs de liens, vrais mots, vraies dates et activité 14 j réelle.
  */
-export function buildGraphFromReal(data: CortexGraphData, jobs: Job[], now = Date.now(), seed = 20261126): CortexGraph {
+export function buildGraphFromReal(
+  data: CortexGraphData,
+  jobs: Job[],
+  now = Date.now(),
+  seed = 20261126,
+  maxNodes = MAX_CORTEX_NODES,
+  maxEdges = MAX_CORTEX_EDGES,
+): CortexGraph {
+  const originalNodeCount = data.nodes.length;
+  const lod = applyGraphLod(data, maxNodes, maxEdges);
+  const srcData = lod.data;
   const rng = mulberry32(seed ^ 0x5bd1e995);
   const nodes: CortexNode[] = [];
   const hubById = new Map<string, CortexNode>();
   const domainHubs = new Map<string, CortexNode[]>();
   const indexById = new Map<string, number>();
 
-  const vaultOrder = data.vaults.length
-    ? data.vaults
-    : Array.from(new Set(data.nodes.map((n) => n.vault))).map((id) => ({ id, name: id, path: id, note_count: 0 }));
+  const vaultOrder = srcData.vaults.length
+    ? srcData.vaults
+    : Array.from(new Set(srcData.nodes.map((n) => n.vault))).map((id) => ({ id, name: id, path: id, note_count: 0 }));
   const vaultIndex = new Map(vaultOrder.map((v, i) => [v.id, i]));
   const vaultNameById = new Map(vaultOrder.map((v) => [v.id, v.name || v.id]));
   const singleVault = vaultOrder.length <= 1;
 
   // Groupe les notes par (coffre, dossier) afin de répartir les lobes harmonieusement sur les 2 hémisphères.
-  const folderGroups = new Map<string, typeof data.nodes>();
-  for (const n of data.nodes) {
+  const folderGroups = new Map<string, typeof srcData.nodes>();
+  for (const n of srcData.nodes) {
     const key = `${n.vault}::${n.folder}`;
     const list = folderGroups.get(key) ?? [];
     list.push(n);
@@ -488,7 +741,7 @@ export function buildGraphFromReal(data: CortexGraphData, jobs: Job[], now = Dat
 
   // Activité 14 jours réelle par (coffre, dossier) + jobs du coffre.
   const folderDates = new Map<string, string[]>();
-  for (const n of data.nodes) {
+  for (const n of srcData.nodes) {
     if (!n.updated_at) continue;
     const k = `${n.vault}::${n.folder}`;
     const arr = folderDates.get(k) ?? [];
@@ -518,6 +771,7 @@ export function buildGraphFromReal(data: CortexGraphData, jobs: Job[], now = Dat
 
     // Choisit le pôle principal du dossier (is_hub en tête).
     const hubSrc = group.find((n) => n.is_hub) ?? group[0];
+    const clusterCount = lod.clusterCounts.get(hubSrc.id);
     const spark = realActivitySpark(folderDates.get(fk) ?? [], now);
     const hubIdx = nodes.length;
     const hubPos = projectDirection(dir, part === "cortex" ? side : 0, part, 0.975);
@@ -534,7 +788,7 @@ export function buildGraphFromReal(data: CortexGraphData, jobs: Job[], now = Dat
       excerpt: hubSrc.excerpt,
       tags: hubSrc.tags,
       sync: hubSrc.updated_at ? ago(hubSrc.updated_at, now) : "—",
-      edits: `${hubSrc.words} mots`,
+      edits: clusterCount ? `${clusterCount} notes` : `${hubSrc.words} mots`,
       neighbors: new Set(),
       inCount: hubSrc.in_links,
       outCount: hubSrc.out_links,
@@ -544,6 +798,7 @@ export function buildGraphFromReal(data: CortexGraphData, jobs: Job[], now = Dat
       folder: hubSrc.folder,
       words: hubSrc.words,
       real: true,
+      ...(clusterCount ? { isCluster: true, clusterCount } : {}),
     };
     nodes.push(hubNode);
     hubById.set(hubNode.id, hubNode);
@@ -562,6 +817,7 @@ export function buildGraphFromReal(data: CortexGraphData, jobs: Job[], now = Dat
     const spark = realActivitySpark(folderDates.get(fk) ?? [], now);
     for (const src of group) {
       if (indexById.has(src.id)) continue;
+      const clusterCount = lod.clusterCounts.get(src.id);
       const jitter: [number, number, number] = [
         anchor.dir[0] + (rng() - 0.5) * 0.62,
         anchor.dir[1] + (rng() - 0.5) * 0.58,
@@ -588,7 +844,7 @@ export function buildGraphFromReal(data: CortexGraphData, jobs: Job[], now = Dat
         excerpt: src.excerpt,
         tags: src.tags,
         sync: src.updated_at ? ago(src.updated_at, now) : "—",
-        edits: `${src.words} mots`,
+        edits: clusterCount ? `${clusterCount} notes` : `${src.words} mots`,
         neighbors: new Set(),
         inCount: src.in_links,
         outCount: src.out_links,
@@ -598,6 +854,7 @@ export function buildGraphFromReal(data: CortexGraphData, jobs: Job[], now = Dat
         folder: src.folder,
         words: src.words,
         real: true,
+        ...(clusterCount ? { isCluster: true, clusterCount } : {}),
       };
       nodes.push(node);
       indexById.set(node.id, idx);
@@ -614,8 +871,9 @@ export function buildGraphFromReal(data: CortexGraphData, jobs: Job[], now = Dat
   //    (les compteurs `inCount`/`outCount` restent strictement les vrais wikilinks du coffre).
   const edges: CortexEdge[] = [];
   const seen = new Set<string>();
+  const visualEdgeCap = Math.max(maxEdges, nodes.length * 2);
   const linkVisual = (from: number, to: number, kind: EdgeKind) => {
-    if (from === to) return;
+    if (from === to || edges.length >= visualEdgeCap) return;
     const a = Math.min(from, to);
     const b = Math.max(from, to);
     const key = `${a}:${b}`;
@@ -626,7 +884,7 @@ export function buildGraphFromReal(data: CortexGraphData, jobs: Job[], now = Dat
     nodes[b].neighbors.add(a);
   };
 
-  for (const e of data.edges) {
+  for (const e of srcData.edges) {
     const a = indexById.get(e.from);
     const b = indexById.get(e.to);
     if (a === undefined || b === undefined) continue;
@@ -645,5 +903,13 @@ export function buildGraphFromReal(data: CortexGraphData, jobs: Job[], now = Dat
     linkVisual(hubs[0].index, hubs[i].index, sameVault ? "hub" : "bridge");
   }
 
-  return { nodes, edges, hubById, domainHubs, focus: 0 };
+  return {
+    nodes,
+    edges,
+    hubById,
+    domainHubs,
+    focus: 0,
+    lodApplied: lod.lodApplied,
+    originalNodeCount,
+  };
 }

@@ -50,6 +50,8 @@ CREATE TABLE IF NOT EXISTS jobs (
   run_id INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS jobs_state ON jobs(state, priority DESC, created_at);
+CREATE INDEX IF NOT EXISTS jobs_state_updated ON jobs(state, updated_at DESC);
+CREATE INDEX IF NOT EXISTS jobs_updated ON jobs(updated_at DESC);
 CREATE INDEX IF NOT EXISTS jobs_sha ON jobs(sha256);
 CREATE TABLE IF NOT EXISTS artifacts (
   job_id TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
@@ -66,6 +68,7 @@ CREATE TABLE IF NOT EXISTS usage (
   cloud INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS usage_at ON usage(provider, at);
+CREATE INDEX IF NOT EXISTS usage_at_provider ON usage(at DESC, provider);
 CREATE TABLE IF NOT EXISTS usage_reservations (
   id TEXT PRIMARY KEY, provider TEXT NOT NULL, cloud INTEGER NOT NULL,
   tokens INTEGER NOT NULL, cost REAL NOT NULL, expires_at INTEGER NOT NULL
@@ -76,12 +79,14 @@ CREATE TABLE IF NOT EXISTS undo (
   applied_at TEXT NOT NULL, reverted INTEGER NOT NULL DEFAULT 0,
   reverting INTEGER NOT NULL DEFAULT 0
 );
+CREATE INDEX IF NOT EXISTS undo_job_id ON undo(job_id, id);
 CREATE TABLE IF NOT EXISTS audit (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   at TEXT NOT NULL, provider TEXT NOT NULL, host TEXT NOT NULL,
   bytes_out INTEGER NOT NULL, bytes_in INTEGER NOT NULL, tokens INTEGER NOT NULL,
   payload_sha256 TEXT NOT NULL, allowed INTEGER NOT NULL, reason TEXT NOT NULL
 );
+CREATE INDEX IF NOT EXISTS audit_at ON audit(at DESC);
 CREATE TABLE IF NOT EXISTS purges (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   at TEXT NOT NULL, job_id TEXT NOT NULL, vault TEXT,
@@ -91,9 +96,9 @@ CREATE TABLE IF NOT EXISTS purges (
 
 pub mod search;
 pub use budget::{BudgetEstimate, BudgetUsage};
-pub use search::{sanitize_fts_query, NoteDoc, SearchHit};
+pub use search::{sanitize_fts_query, NoteDoc, OwnedNoteDoc, SearchHit};
 
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
 
 const HIGH_PRIO_STREAK_LIMIT: u32 = 4;
 
@@ -184,9 +189,9 @@ fn has_column(conn: &Connection, table: &str, col: &str) -> SyResult<bool> {
     Ok(false)
 }
 
-/// Migration transactionnelle (`IMMEDIATE`) et idempotente vers le schéma courant (v3) :
+/// Migration transactionnelle (`IMMEDIATE`) et idempotente vers le schéma courant (v4) :
 /// ré-examine la version et l'état réel des tables/colonnes sous verrou d'écriture avant
-/// d'appliquer v1→v2 puis v2→v3, et synchronise `meta.schema` et `PRAGMA user_version`.
+/// d'appliquer v1→v2, v2→v3 puis v3→v4, et synchronise `meta.schema` et `PRAGMA user_version`.
 fn migrate(conn: &mut Connection) -> SyResult<()> {
     let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(e)?;
     let (uv, meta_v, has_meta) = read_schema_version(&tx)?;
@@ -229,6 +234,16 @@ fn migrate(conn: &mut Connection) -> SyResult<()> {
     if !has_column(&tx, "note_embeddings", "origin")? {
         tx.execute("ALTER TABLE note_embeddings ADD COLUMN origin TEXT NOT NULL DEFAULT ''", []).map_err(e)?;
     }
+
+    // v3 -> v4 : index de performance pour la pagination, l'historique, l'audit et l'usage.
+    tx.execute_batch(
+        "CREATE INDEX IF NOT EXISTS jobs_state_updated ON jobs(state, updated_at DESC);
+         CREATE INDEX IF NOT EXISTS jobs_updated ON jobs(updated_at DESC);
+         CREATE INDEX IF NOT EXISTS audit_at ON audit(at DESC);
+         CREATE INDEX IF NOT EXISTS usage_at_provider ON usage(at DESC, provider);
+         CREATE INDEX IF NOT EXISTS undo_job_id ON undo(job_id, id);",
+    )
+    .map_err(e)?;
 
     tx.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('schema',?1)", [SCHEMA_VERSION.to_string()]).map_err(e)?;
     tx.pragma_update(None, "user_version", SCHEMA_VERSION).map_err(e)?;
@@ -515,10 +530,30 @@ impl Queue {
     }
 
     pub fn list(&self, state: Option<JobState>, limit: usize) -> SyResult<Vec<Job>> {
+        self.list_paged(state, limit, 0)
+    }
+
+    /// Jobs paginés (`limit`, `offset`), plus récents d'abord.
+    pub fn list_paged(&self, state: Option<JobState>, limit: usize, offset: usize) -> SyResult<Vec<Job>> {
+        if limit == 0 {
+            return Ok(vec![]);
+        }
         let c = self.c();
-        let (sql, p): (&str, Vec<String>) = match state {
-            Some(s) => ("SELECT * FROM jobs WHERE state=?1 ORDER BY updated_at DESC LIMIT ?2", vec![s.as_str().into(), limit.to_string()]),
-            None => ("SELECT * FROM jobs ORDER BY updated_at DESC LIMIT ?1", vec![limit.to_string()]),
+        let lim = limit.min(10_000) as i64;
+        let off = offset.min(i64::MAX as usize) as i64;
+        let (sql, p): (&str, Vec<rusqlite::types::Value>) = match state {
+            Some(s) => (
+                "SELECT * FROM jobs WHERE state=?1 ORDER BY updated_at DESC, rowid DESC LIMIT ?2 OFFSET ?3",
+                vec![
+                    rusqlite::types::Value::Text(s.as_str().into()),
+                    rusqlite::types::Value::Integer(lim),
+                    rusqlite::types::Value::Integer(off),
+                ],
+            ),
+            None => (
+                "SELECT * FROM jobs ORDER BY updated_at DESC, rowid DESC LIMIT ?1 OFFSET ?2",
+                vec![rusqlite::types::Value::Integer(lim), rusqlite::types::Value::Integer(off)],
+            ),
         };
         let mut st = c.prepare(sql).map_err(e)?;
         let rows = st.query_map(rusqlite::params_from_iter(p.iter()), row_to_job).map_err(e)?;
@@ -1707,12 +1742,22 @@ impl Queue {
     }
 
     pub fn list_egress(&self, limit: usize) -> SyResult<Vec<EgressRecord>> {
+        self.list_egress_paged(limit, 0)
+    }
+
+    /// Entrées du journal d'audit réseau paginées (`limit`, `offset`), plus récentes d'abord.
+    pub fn list_egress_paged(&self, limit: usize, offset: usize) -> SyResult<Vec<EgressRecord>> {
+        if limit == 0 {
+            return Ok(vec![]);
+        }
         let c = self.c();
+        let lim = limit.min(10_000) as i64;
+        let off = offset.min(i64::MAX as usize) as i64;
         let mut st = c
-            .prepare("SELECT at,provider,host,bytes_out,bytes_in,tokens,payload_sha256,allowed,reason FROM audit ORDER BY id DESC LIMIT ?1")
+            .prepare("SELECT at,provider,host,bytes_out,bytes_in,tokens,payload_sha256,allowed,reason FROM audit ORDER BY id DESC LIMIT ?1 OFFSET ?2")
             .map_err(e)?;
         let rows = st
-            .query_map([limit as i64], |r| {
+            .query_map(params![lim, off], |r| {
                 Ok(EgressRecord {
                     at: r.get(0)?,
                     provider: r.get(1)?,
@@ -2445,6 +2490,141 @@ mod tests {
         let p4 = q.list_states_paged(&[JobState::Queued], 2, 10).unwrap();
         assert_eq!((p1.len(), p2.len(), p3.len(), p4.len()), (2, 2, 1, 0));
         assert_ne!(p1[0].id, p2[0].id);
+    }
+
+    #[test]
+    fn v3_to_v4_migration_creates_performance_indexes() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("v3.db");
+        {
+            let c = Connection::open(&path).unwrap();
+            c.execute_batch(
+                "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 CREATE TABLE jobs (id TEXT PRIMARY KEY, kind TEXT NOT NULL, source TEXT NOT NULL, sha256 TEXT NOT NULL,
+                  state TEXT NOT NULL, stage TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, priority INTEGER NOT NULL DEFAULT 0,
+                  est_tokens INTEGER NOT NULL DEFAULT 0, vault TEXT, pipeline TEXT NOT NULL, last_error TEXT,
+                  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, acked_at TEXT,
+                  crash_recoveries INTEGER NOT NULL DEFAULT 0, crash_stage TEXT, run_id INTEGER NOT NULL DEFAULT 0);
+                 CREATE TABLE artifacts (job_id TEXT NOT NULL, key TEXT NOT NULL, value BLOB NOT NULL, PRIMARY KEY (job_id, key));
+                 CREATE TABLE pauses (scope TEXT PRIMARY KEY, paused INTEGER NOT NULL, updated_at TEXT NOT NULL);
+                 CREATE TABLE usage (id INTEGER PRIMARY KEY AUTOINCREMENT, provider TEXT NOT NULL, model TEXT NOT NULL,
+                  input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL, cached_tokens INTEGER NOT NULL,
+                  cost REAL NOT NULL, measured INTEGER NOT NULL, job_id TEXT, at TEXT NOT NULL, latency_ms INTEGER NOT NULL,
+                  cloud INTEGER NOT NULL DEFAULT 0);
+                 CREATE TABLE usage_reservations (id TEXT PRIMARY KEY, provider TEXT NOT NULL, cloud INTEGER NOT NULL,
+                  tokens INTEGER NOT NULL, cost REAL NOT NULL, expires_at INTEGER NOT NULL);
+                 CREATE TABLE undo (id INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT NOT NULL, vault TEXT NOT NULL,
+                  entry TEXT NOT NULL, applied_at TEXT NOT NULL, reverted INTEGER NOT NULL DEFAULT 0,
+                  reverting INTEGER NOT NULL DEFAULT 0);
+                 CREATE TABLE audit (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, provider TEXT NOT NULL, host TEXT NOT NULL,
+                  bytes_out INTEGER NOT NULL, bytes_in INTEGER NOT NULL, tokens INTEGER NOT NULL,
+                  payload_sha256 TEXT NOT NULL, allowed INTEGER NOT NULL, reason TEXT NOT NULL);
+                 CREATE TABLE purges (id INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, job_id TEXT NOT NULL, vault TEXT,
+                  reverted INTEGER NOT NULL, kept INTEGER NOT NULL, archive_removed INTEGER NOT NULL);
+                 INSERT INTO meta VALUES('schema','3');",
+            )
+            .unwrap();
+            c.pragma_update(None, "user_version", 3).unwrap();
+        }
+        let q = Queue::open(&path).unwrap();
+        let c = q.c();
+        let uv: i64 = c.pragma_query_value(None, "user_version", |r| r.get(0)).unwrap();
+        assert_eq!(uv, SCHEMA_VERSION);
+        let indexes: Vec<String> = {
+            let mut st = c.prepare("SELECT name FROM sqlite_master WHERE type='index'").unwrap();
+            st.query_map([], |r| r.get(0)).unwrap().collect::<Result<_, _>>().unwrap()
+        };
+        for expected in ["jobs_state_updated", "jobs_updated", "audit_at", "usage_at_provider", "undo_job_id"] {
+            assert!(indexes.iter().any(|n| n == expected), "index manquant après migration v3->v4 : {expected} (trouvés: {indexes:?})");
+        }
+    }
+
+    #[test]
+    fn query_plans_use_performance_indexes() {
+        let q = Queue::open_in_memory().unwrap();
+        let (j, _) = q.enqueue(JobKind::Ingest, src("qp1"), "p", Some("main"), 0, 1).unwrap();
+        q.set_state(&j.id, JobState::Applied, None).unwrap();
+        q.record_undo(&j.id, "main", &[serde_json::json!({"vault":"main","path":"n.md"})]).unwrap();
+        q.record_egress(&EgressRecord {
+            at: "2026-12-01T10:00:00Z".into(),
+            provider: "anthropic".into(),
+            host: "api.anthropic.com".into(),
+            bytes_out: 100,
+            bytes_in: 50,
+            tokens: 10,
+            payload_sha256: "abc".into(),
+            allowed: true,
+            reason: "ok".into(),
+        })
+        .unwrap();
+        q.record_usage(&Usage {
+            provider: "anthropic".into(),
+            model: "sonnet".into(),
+            input_tokens: 10,
+            output_tokens: 5,
+            cached_tokens: 0,
+            cost_estimate: 0.01,
+            measured: true,
+            job_id: Some(j.id.clone()),
+            at: "2026-12-01T10:00:00Z".into(),
+            latency_ms: 120,
+        })
+        .unwrap();
+
+        let explain = |sql: &str| -> String {
+            let c = q.c();
+            let mut st = c.prepare(&format!("EXPLAIN QUERY PLAN {sql}")).unwrap();
+            let details: Vec<String> = st.query_map([], |r| r.get::<_, String>(3)).unwrap().collect::<Result<_, _>>().unwrap();
+            details.join(" | ")
+        };
+
+        let jobs_plan = explain("SELECT * FROM jobs WHERE state='applied' ORDER BY updated_at DESC LIMIT 50 OFFSET 0");
+        assert!(jobs_plan.contains("jobs_state_updated"), "plan jobs inattendu: {jobs_plan}");
+
+        let audit_plan = explain("SELECT * FROM audit WHERE at >= '2026-01-01' ORDER BY at DESC LIMIT 50");
+        assert!(audit_plan.contains("audit_at"), "plan audit inattendu: {audit_plan}");
+
+        let usage_plan = explain("SELECT * FROM usage WHERE at >= '2026-01-01' AND provider = 'anthropic'");
+        assert!(usage_plan.contains("usage_at_provider") || usage_plan.contains("usage_at"), "plan usage inattendu: {usage_plan}");
+
+        let undo_plan = explain("SELECT id,vault,entry,reverted FROM undo WHERE job_id='j1' ORDER BY id ASC");
+        assert!(undo_plan.contains("undo_job_id"), "plan undo inattendu: {undo_plan}");
+    }
+
+    #[test]
+    fn list_paged_and_list_egress_paged_paginate_disjoint_windows() {
+        let q = Queue::open_in_memory().unwrap();
+        for i in 0..75 {
+            let s = src(&format!("pg-all-{i:03}"));
+            q.enqueue(JobKind::Ingest, s, "p", Some("main"), 0, 1).unwrap();
+            q.record_egress(&EgressRecord {
+                at: format!("2026-12-01T10:00:{i:02}Z"),
+                provider: "anthropic".into(),
+                host: "api.anthropic.com".into(),
+                bytes_out: i as u64,
+                bytes_in: 1,
+                tokens: 1,
+                payload_sha256: format!("hash-{i:03}"),
+                allowed: true,
+                reason: "ok".into(),
+            })
+            .unwrap();
+        }
+        let j0 = q.list_paged(Some(JobState::Queued), 50, 0).unwrap();
+        let j1 = q.list_paged(Some(JobState::Queued), 50, 50).unwrap();
+        let j2 = q.list_paged(Some(JobState::Queued), 50, 100).unwrap();
+        assert_eq!((j0.len(), j1.len(), j2.len()), (50, 25, 0));
+        let j_ids: std::collections::HashSet<String> = j0.iter().chain(j1.iter()).map(|j| j.id.clone()).collect();
+        assert_eq!(j_ids.len(), 75);
+
+        let a0 = q.list_egress_paged(50, 0).unwrap();
+        let a1 = q.list_egress_paged(50, 50).unwrap();
+        let a2 = q.list_egress_paged(50, 100).unwrap();
+        assert_eq!((a0.len(), a1.len(), a2.len()), (50, 25, 0));
+        assert_eq!(a0[0].payload_sha256, "hash-074");
+        assert_eq!(a1[24].payload_sha256, "hash-000");
+        let a_hashes: std::collections::HashSet<String> = a0.iter().chain(a1.iter()).map(|r| r.payload_sha256.clone()).collect();
+        assert_eq!(a_hashes.len(), 75);
     }
 
     #[test]

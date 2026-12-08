@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { EgressRecord } from "../../ipc/api";
 import { useSy } from "../../store";
 import { Empty, Panel } from "../../components/ui";
+import { Pager } from "../../components/Pager";
 import type { ScreenProps } from "../../nav";
 
 const PAGE = 50;
@@ -12,14 +13,18 @@ export function Audit({ go }: ScreenProps) {
   const [rows, setRows] = useState<EgressRecord[]>([]);
   const [updates, setUpdates] = useState(false);
   const [filter, setFilter] = useState<"all" | "ok" | "denied">("all");
-  const [limit, setLimit] = useState(PAGE);
+  const [page, setPage] = useState(0);
   const [exporting, setExporting] = useState<string | null>(null);
+  const hasFilter = filter !== "all";
   useEffect(() => {
-    b?.audit(500).then(setRows);
+    const req = hasFilter ? b?.audit(500, 0) : b?.audit(PAGE, page * PAGE);
+    req?.then(setRows);
     b?.profileJson().then((p) => setUpdates(p.app.updates));
-  }, [b, status]);
+  }, [b, status, hasFilter, page]);
   const filtered = rows.filter((r) => (filter === "all" ? true : filter === "ok" ? r.allowed : !r.allowed));
-  const shown = filtered.slice(0, limit);
+  const serverPaged = !hasFilter && rows.length <= PAGE;
+  const shown = serverPaged ? filtered : filtered.slice(page * PAGE, (page + 1) * PAGE);
+  const hasNext = serverPaged ? rows.length >= PAGE : (page + 1) * PAGE < filtered.length;
   const doExport = async (fmt: "csv" | "json") => {
     if (!b || typeof b.exportAudit !== "function" || exporting) return;
     setExporting(fmt);
@@ -81,7 +86,7 @@ export function Audit({ go }: ScreenProps) {
                   className={`chip ${filter === id ? "on" : ""}`}
                   onClick={() => {
                     setFilter(id);
-                    setLimit(PAGE);
+                    setPage(0);
                   }}
                 >
                   {label}
@@ -117,7 +122,7 @@ export function Audit({ go }: ScreenProps) {
                 </thead>
                 <tbody>
                   {shown.map((r, i) => (
-                    <tr key={i} className={r.allowed ? "" : "row-danger"}>
+                    <tr key={`${r.at}-${r.payload_sha256}-${i}`} className={r.allowed ? "" : "row-danger"}>
                       <td>{r.at}</td>
                       <td>
                         <span className={`tag ${r.allowed ? "tag-ok" : "tag-danger"}`}>{r.allowed ? "OK" : "REFUS"}</span>
@@ -135,16 +140,15 @@ export function Audit({ go }: ScreenProps) {
                 </tbody>
               </table>
             </div>
-            {filtered.length > limit && (
-              <div className="row" style={{ marginTop: 12, justifyContent: "space-between" }}>
-                <span className="muted">
-                  {shown.length} affichées sur {filtered.length}
-                </span>
-                <button className="btn btn-sm" onClick={() => setLimit((n) => n + PAGE)}>
-                  Afficher {Math.min(PAGE, filtered.length - limit)} de plus
-                </button>
-              </div>
-            )}
+            <Pager
+              page={page}
+              pageSize={PAGE}
+              count={shown.length}
+              total={!serverPaged ? filtered.length : undefined}
+              hasNext={hasNext}
+              onPage={setPage}
+              label="Pagination de l'audit réseau"
+            />
           </>
         )}
       </Panel>
