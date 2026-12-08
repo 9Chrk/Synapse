@@ -244,8 +244,8 @@ flowchart LR
 ---
 
 ### T-007 · Enrichir `sy context --hook` pour un vrai briefing mémoire au `SessionStart`
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-007-enriched-context
 - dépend de : —
 - phase : 6
 - critère de fin : `sy context --hook` injecte un briefing compact et borné (≤ 4 500 caractères par défaut) combinant fiche projet, dernier récap de session, jusqu’à 3 notes liées (`03-Debug-Runbooks/`, `02-Architecture/`, `04-APIs/`), préférences techniques durables et fallback `docs/plan/` (`phases.md`, `a-faire.md`, `constats.md`) ; tests unitaires complets verts

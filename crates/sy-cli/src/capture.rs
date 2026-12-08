@@ -55,6 +55,9 @@ pub struct ContextArgs {
     pub hook: bool,
     #[arg(long)]
     pub cwd: Option<String>,
+    /// Force le nom du projet ciblé au lieu de le déduire de `cwd`.
+    #[arg(long)]
+    pub project: Option<String>,
 }
 
 /// Résumé des anomalies de `<sy_home>/hook-diagnostics.log` (statuts autres que `queued` / `skipped`).
@@ -396,59 +399,8 @@ pub fn run_capture_hook(json: bool, a: &CaptureArgs) -> i32 {
     run_capture_hook_with_io(&paths, &stdin, json, a, env_client.as_deref(), || crate::engine_for(paths.clone()))
 }
 
-fn norm(s: &str) -> String {
-    let l: String = s.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
-    l.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-")
-}
-
-/// Texte du hook SessionStart (pur, testable).
-/// `note` = (nom, contenu) de la fiche projet ; sinon première ligne des fichiers de suivi de `cwd`.
-pub fn render_context(project: &str, note: Option<(&str, &str)>, cwd: &Path) -> String {
-    let mut lines = vec![format!("=== MÉMOIRE (projet: {}) ===", if project.is_empty() { "aucun" } else { project })];
-    if let Some((name, content)) = note {
-        let body = strip_frontmatter(content);
-        lines.push(format!("--- Fiche projet ({name}) ---"));
-        lines.push(body.lines().take(25).collect::<Vec<_>>().join("\n"));
-    } else {
-        for track in ["task_plan.md", "findings.md", "progress.md"] {
-            if let Ok(t) = std::fs::read_to_string(cwd.join(track)) {
-                let first: String = t.lines().next().unwrap_or("").trim().chars().take(100).collect();
-                lines.push(format!("[{track}] {first}"));
-            }
-        }
-    }
-    lines.push("\n> Pour retrouver une décision ou un correctif : utilise `sy search \"<mots-clés>\"`".into());
-    lines.join("\n")
-}
-
-fn strip_frontmatter(c: &str) -> String {
-    let c = c.replace("\r\n", "\n");
-    if let Some(rest) = c.strip_prefix("---\n") {
-        if let Some(i) = rest.find("\n---") {
-            let after = &rest[i + 4..];
-            return after.trim_start_matches('\n').trim().to_string();
-        }
-    }
-    c.trim().to_string()
-}
-
-pub fn cmd_context(e: &Engine, cwd: &str) -> Result<String> {
-    let project = sy_ingest::capture::project_of(cwd);
-    let cfg = e.profile().capture;
-    let mut note = None;
-    if let (Some(vid), false) = (cfg.vault.as_deref(), project.is_empty()) {
-        let vault = e.open_vault(vid)?;
-        let prefix = format!("{}/", cfg.projects_dir);
-        let want = norm(&project);
-        let found = vault.iter_notes().into_iter().find(|n| n.strip_prefix(&prefix).is_some_and(|r| !r.contains('/') && norm(r) == want));
-        if let Some(n) = found {
-            if let Ok(Some(text)) = vault.read(&format!("{n}.md")) {
-                let name = n.rsplit('/').next().unwrap_or(&n).to_string();
-                note = Some((name, text));
-            }
-        }
-    }
-    Ok(render_context(&project, note.as_ref().map(|(a, b)| (a.as_str(), b.as_str())), Path::new(cwd)))
+pub fn cmd_context(e: &Engine, cwd: &str, project: Option<&str>) -> Result<String> {
+    Ok(e.project_context(cwd, project)?)
 }
 
 fn cwd_or_current(c: Option<&str>) -> String {
@@ -466,7 +418,7 @@ pub fn run_context(a: &ContextArgs, engine: Option<&Engine>) -> Result<()> {
         }
     }
     let Some(e) = engine else { return Ok(()) };
-    println!("{}", cmd_context(e, &cwd)?);
+    println!("{}", cmd_context(e, &cwd, a.project.as_deref())?);
     Ok(())
 }
 
@@ -734,6 +686,16 @@ mod tests {
         assert_eq!(summary.total_lines, HOOK_DIAG_MAX_LINES);
         assert_eq!(summary.failure_count, 20);
         assert_eq!(summary.by_status.get("engine_unavailable"), Some(&20));
+    }
+
+    fn render_context(project: &str, note: Option<(&str, &str)>, cwd: &Path) -> String {
+        let data = sy_engine::context::ContextData {
+            project: project.to_string(),
+            project_note: note.map(|(n, c)| (n.to_string(), c.to_string())),
+            local_plan: if note.is_none() { sy_engine::context::read_local_plan(cwd) } else { None },
+            ..Default::default()
+        };
+        sy_engine::context::render_briefing(&data, sy_engine::context::DEFAULT_CONTEXT_MAX_CHARS)
     }
 
     #[test]

@@ -10,6 +10,7 @@ pub mod backup;
 pub mod budget;
 pub mod capture;
 pub mod classify;
+pub mod context;
 pub mod courses;
 pub mod graph;
 pub mod history;

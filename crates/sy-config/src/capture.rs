@@ -24,6 +24,8 @@ pub struct CaptureCfg {
     pub milestone_patterns: Vec<String>,
     /// Taille max (caractères) de l'extrait de transcript envoyé au LLM.
     pub max_transcript_chars: usize,
+    /// Budget maximal (caractères) du briefing renvoyé par `sy context --hook`.
+    pub context_max_chars: usize,
     /// Coffre de mémoire des agents (ex. `AgentMemory`). `None` ⇒ capture désactivée.
     pub vault: Option<String>,
     /// Coffre des préférences personnelles (ex. `PersonalVault`).
@@ -46,6 +48,7 @@ impl Default for CaptureCfg {
             min_confidence: 0.7,
             milestone_patterns: ["git commit", "gh pr create", "git push", "vercel deploy", "npm publish"].map(String::from).to_vec(),
             max_transcript_chars: 15000,
+            context_max_chars: 4500,
             vault: None,
             prefs_vault: None,
             prefs_note: "03-Ressources/profil-et-preferences".into(),
@@ -105,6 +108,9 @@ impl CaptureCfg {
         }
         if self.max_transcript_chars < 500 {
             e.push("capture.max_transcript_chars trop petit (< 500)".into());
+        }
+        if self.context_max_chars < 500 {
+            e.push("capture.context_max_chars trop petit (< 500)".into());
         }
         e
     }

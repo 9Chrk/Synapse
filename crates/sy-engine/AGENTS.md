@@ -17,6 +17,7 @@
 - Tray (Lot E2, `tray.rs`) : `tray_summary()` (lecture seule : jobs `Running`/`Queued` limités à 5 + total, tokens du jour tous fournisseurs, mode/régime, pauses globale / par fournisseur / thermique, dernier résultat Applied/NeedsReview/Failed) et fonctions pures `tray_title`, `stage_label`, `mode_label`, `regime_label`, `format_tokens`. Le shell Tauri ne contient aucune logique.
 
 - **Recherche** (`search.rs`) : `reindex(vault?)` incrémental (sha256, notes supprimées retirées, lecture seule du coffre), `search(query, vault?, limit)` avec indexation paresseuse si vide ; index mis à jour après `Apply` (best effort).
+- **Briefing mémoire** (`context.rs`) : `Engine::project_context(cwd, project_override?)` assemble sans LLM ni réseau (lecture seule du coffre + FTS5 local + fallback `docs/plan/{phases,a-faire,constats}.md` / suivi legacy) fiche projet, dernier récapitulatif, max 3 notes liées (`03-Debug-Runbooks/`, `02-Architecture/`, `04-APIs/`), et préférences durables masquées via `Redactor`, dans le budget `capture.context_max_chars` (défaut `4500`).
 
 **Sauvegarde** : `Engine::backup(vault, push)` (`backup.rs`) : coffres `git_backup`, push seulement si `git_push` et si le périmètre ne contient aucune source marquée `secret`. L'envoi est tracé dans l'audit réseau. Le démon planifie uniquement les sauvegardes locales.
 

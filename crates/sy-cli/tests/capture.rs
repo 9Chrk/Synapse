@@ -139,3 +139,49 @@ fn codex_hook_and_doctor_surface_diagnostics_storage_and_updates_notice() {
     assert!(v["app_updates_notice"].as_str().unwrap().contains("GitHub Releases"));
     assert_eq!(v["hook_diagnostics"]["failure_count"].as_u64(), Some(1));
 }
+
+#[test]
+fn context_enriched_briefing_combines_vault_and_docs_plan() {
+    let d = tempfile::tempdir().unwrap();
+    let (home, vault) = setup(d.path());
+    let prefs = d.path().join("Personal");
+    for sub in ["01-Projets", "02-Architecture", "03-Debug-Runbooks", "04-APIs", "05-Sessions/2026-12"] {
+        std::fs::create_dir_all(vault.join(sub)).unwrap();
+    }
+    std::fs::create_dir_all(prefs.join("03-Ressources")).unwrap();
+
+    let proj_dir = d.path().join("mon-api");
+    std::fs::create_dir_all(proj_dir.join("docs/plan")).unwrap();
+    std::fs::write(proj_dir.join("docs/plan/phases.md"), "---\nphase: 2\nnom: API\n---\n").unwrap();
+    std::fs::write(proj_dir.join("docs/plan/a-faire.md"), "### T-01 · Router\n- statut : en cours\n").unwrap();
+    std::fs::write(proj_dir.join("docs/plan/constats.md"), "## Ouverts\n### C-01 · Cache lent\n").unwrap();
+
+    std::fs::write(vault.join("01-Projets/mon-api.md"), "---\ntitle: mon-api\n---\n# mon-api\n- Toujours valider les entrées.\n").unwrap();
+    std::fs::write(
+        vault.join("05-Sessions/2026-12/2026-12-07-sync.md"),
+        "---\ntitle: Session Sync\ntags: [session, mon-api]\n---\n# Session Sync\n- [ ] Publier la route v2.\n",
+    )
+    .unwrap();
+    std::fs::write(vault.join("03-Debug-Runbooks/db-lock.md"), "# Lock SQLite\nConcerne [[mon-api]] en WAL.\n").unwrap();
+    std::fs::write(prefs.join("03-Ressources/profil-et-preferences.md"), "# Prefs\n- Code en anglais, docs en français.\n").unwrap();
+
+    std::fs::write(
+        home.join("config/profile.toml"),
+        format!(
+            "version = 2\n[[vaults]]\nid='mem'\npath='{}'\n[[vaults]]\nid='prefs'\npath='{}'\n[capture]\nvault='mem'\nprefs_vault='prefs'\ncontext_max_chars=2400\n",
+            vault.display(),
+            prefs.display()
+        ),
+    )
+    .unwrap();
+
+    let (code, out, err) = sy(&home, &["context", "--hook", "--project", "mon-api"], &serde_json::json!({"cwd": proj_dir}).to_string());
+    assert_eq!(code, Some(0), "{err}");
+    assert!(out.contains("Toujours valider les entrées"), "{out}");
+    assert!(out.contains("Publier la route v2"), "{out}");
+    assert!(out.contains("Lock SQLite"), "{out}");
+    assert!(out.contains("Code en anglais"), "{out}");
+    assert!(out.contains("Phase : 2 (API)") && out.contains("T-01") && out.contains("C-01"), "{out}");
+    assert!(out.contains("search_memory"), "{out}");
+    assert!(out.chars().count() <= 2400);
+}
