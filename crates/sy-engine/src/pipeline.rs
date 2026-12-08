@@ -653,18 +653,59 @@ impl Engine {
                 if docs.is_empty() || docs.iter().all(|d| d.text.trim().is_empty()) {
                     return Ok(Flow::Stop(JobState::Skipped, Some("document vide".into())));
                 }
-                // Un export de conversations produit plusieurs documents : un job par conversation.
-                if docs.len() > 1 {
+                let has_item_sha = docs.iter().any(|d| d.meta.iter().any(|(k, _)| k == "item_sha256"));
+                let d = if has_item_sha {
                     if self.queue.job_run_id(&id)? != Some(run_id) {
                         return Err(SyError::Cancelled);
                     }
-                    for d in docs.drain(1..) {
+                    let mut seen_in_job = std::collections::HashSet::new();
+                    let mut kept = Vec::with_capacity(docs.len());
+                    for d in docs {
+                        let sha = d.meta.iter().find(|(k, _)| k == "item_sha256").map(|(_, v)| v.clone());
+                        if let Some(ref s) = sha {
+                            if !seen_in_job.insert(s.clone()) {
+                                continue;
+                            }
+                            let key = format!("export_item:{s}");
+                            if let Some(prev_id) = self.queue.get_meta(&key)? {
+                                if prev_id != id && self.queue.get(&prev_id)?.is_some_and(|j| j.state != JobState::Cancelled) {
+                                    continue;
+                                }
+                            }
+                        }
+                        kept.push((d, sha));
+                    }
+                    if kept.is_empty() {
+                        return Ok(Flow::Stop(JobState::Skipped, Some("tous les éléments de l'export ont déjà été importés".into())));
+                    }
+                    let (first, first_sha) = kept.remove(0);
+                    if let Some(s) = first_sha {
+                        self.queue.set_meta(&format!("export_item:{s}"), &id)?;
+                    }
+                    for (d, sha) in kept {
                         let body = format!("# {}\n\n{}", d.title, d.text);
                         let name = format!("{}.md", sy_vault::render::slugify(&d.title, 80));
-                        self.submit_bytes(&name, None, body.into_bytes(), job.source.origin.clone(), job.vault.as_deref())?;
+                        let (child, _) =
+                            self.submit_bytes(&name, None, body.into_bytes(), job.source.origin.clone(), job.vault.as_deref())?;
+                        if let Some(s) = sha {
+                            self.queue.set_meta(&format!("export_item:{s}"), &child.id)?;
+                        }
                     }
-                }
-                let d = docs.remove(0);
+                    first
+                } else {
+                    // Un export de conversations produit plusieurs documents : un job par conversation.
+                    if docs.len() > 1 {
+                        if self.queue.job_run_id(&id)? != Some(run_id) {
+                            return Err(SyError::Cancelled);
+                        }
+                        for d in docs.drain(1..) {
+                            let body = format!("# {}\n\n{}", d.title, d.text);
+                            let name = format!("{}.md", sy_vault::render::slugify(&d.title, 80));
+                            self.submit_bytes(&name, None, body.into_bytes(), job.source.origin.clone(), job.vault.as_deref())?;
+                        }
+                    }
+                    docs.remove(0)
+                };
                 // SY-08 : met à jour l'estimation réelle après extraction (notamment pour les PDF/scans soumis à 0).
                 let classifier_chars = self.profile().llm.classifier.max_input_chars;
                 let doc_tokens = estimate_tokens(&d.text.chars().take(pipe.max_input_chars.max(classifier_chars)).collect::<String>());
