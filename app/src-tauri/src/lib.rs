@@ -720,14 +720,25 @@ fn questionnaire(s: State<'_, ManagedState>) -> R<Vec<sy_onboarding::Question>> 
     Ok(questionnaire_of(&app)?.questions)
 }
 
+/// Détecte un éventuel profil `agent-brain` (~/.config/agent-brain/profile.conf) pour pré-remplir l'onboarding.
+#[tauri::command]
+fn detect_agent_brain() -> Option<sy_types::BrainImportPreview> {
+    sy_onboarding::detect_agent_brain(None)
+}
+
 /// Construit et enregistre le profil ; renvoie le contenu de CUSTOM_NEEDS.md s'il y a lieu.
 #[tauri::command]
-fn finish_onboarding(s: State<'_, ManagedState>, answers: BTreeMap<String, Answer>) -> R<Option<String>> {
+fn finish_onboarding(s: State<'_, ManagedState>, answers: BTreeMap<String, Answer>, from_brain: Option<bool>) -> R<Option<String>> {
     let app = ready_engine(&s)?;
     let q = questionnaire_of(&app)?;
     let cur = app.engine.profile();
     let base = (!cur.vaults.is_empty()).then_some(&cur);
     let mut p = q.build_profile_with_user(Some(&app.engine.paths.user_presets()), &answers, &app.engine.presets_dir, base).map_err(e)?;
+    if from_brain.unwrap_or(false) {
+        if let Some(pv) = sy_onboarding::detect_agent_brain(None) {
+            sy_onboarding::apply_brain_preview(&mut p, &pv).map_err(e)?;
+        }
+    }
     sy_onboarding::detect_folders(&mut p);
     app.engine.set_profile(p.clone()).map_err(e)?;
     for v in &p.vaults {
@@ -1026,6 +1037,7 @@ pub fn run() {
             cortex_graph,
             route_test,
             questionnaire,
+            detect_agent_brain,
             finish_onboarding,
             list_presets,
             preview_preset,

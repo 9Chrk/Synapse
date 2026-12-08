@@ -14,3 +14,5 @@
 
 Après `sy run`, la CLI affiche les fournisseurs en pause et la commande
 `sy resume provider:<id>`. Le compteur inclut les réessais.
+
+`sy init --from-brain [--brain-profile <chemin>] [--force]` : importe coffres et `[capture]` depuis `~/.config/agent-brain/profile.conf` (test `tests/brain_bridge.rs`).

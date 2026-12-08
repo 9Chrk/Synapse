@@ -639,8 +639,12 @@ pub fn write_custom_needs(path: &Path, content: &str) -> SyResult<()> {
     std::fs::write(path, content).map_err(|e| SyError::Other(e.to_string()))
 }
 
+pub mod brain_bridge;
 pub mod presets;
 pub mod scan;
+pub use brain_bridge::{
+    apply_brain_preview, detect_agent_brain, detect_agent_brain_at, inspect_agent_brain, profile_from_brain, resolve_brain_profile_path,
+};
 pub use presets::{
     apply_usage_preset, apply_usage_preset_with_user, list_usage_presets, list_usage_presets_with_user, preview_usage_preset,
     preview_usage_preset_with_user,
