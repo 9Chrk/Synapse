@@ -19,6 +19,9 @@ use sy_types::{SyError, SyResult, WriteOp, WritePlan};
 use sy_vault::{render, Vault};
 use unicode_normalization::UnicodeNormalization;
 
+pub mod consolidate;
+pub use consolidate::{consolidate_plan, ConsolidatePlan, ConsolidateReport, MEMORY_END, MEMORY_START};
+
 /// Champs requis par type, valeurs intégrées (profil sans `note_types`).
 pub fn required_fields(note_type: &str) -> Vec<String> {
     sy_config::default_required_fields(note_type)
@@ -153,7 +156,7 @@ fn strip_code(body: &str) -> String {
 }
 
 /// Extrait les wikilinks d'une note : frontmatter YAML (tel quel) + corps hors code.
-fn note_wikilinks(text: &str) -> Vec<String> {
+pub(crate) fn note_wikilinks(text: &str) -> Vec<String> {
     let (_, raw, body) = render::split_frontmatter(text);
     let mut links = if raw.is_empty() { vec![] } else { wikilinks(raw) };
     links.extend(wikilinks(&strip_code(body)));
@@ -175,14 +178,18 @@ fn is_atx_heading(line: &str) -> bool {
     rest.as_bytes().get(hashes).is_none_or(|&b| b == b' ' || b == b'\t')
 }
 
-fn norm(s: &str) -> String {
+pub(crate) fn norm(s: &str) -> String {
     s.nfc().collect::<String>().to_lowercase()
 }
 
 /// Résout un lien Obsidian (chemin complet ou simple nom) vers une note existante.
 /// `by_path` : chemin normalisé → note (première occurrence), calculé une fois par lint
 /// (sinon O(liens × notes) normalisations : 23 s pour 5 000 notes au banc F4).
-fn resolve<'a>(link: &str, by_path: &BTreeMap<String, &'a String>, by_name: &'a BTreeMap<String, Vec<String>>) -> Option<&'a String> {
+pub(crate) fn resolve<'a>(
+    link: &str,
+    by_path: &BTreeMap<String, &'a String>,
+    by_name: &'a BTreeMap<String, Vec<String>>,
+) -> Option<&'a String> {
     let l = norm(link.trim_end_matches(".md"));
     by_path.get(&l).copied().or_else(|| by_name.get(&l).and_then(|v| v.first()))
 }

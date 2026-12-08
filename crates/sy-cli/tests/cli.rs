@@ -168,6 +168,78 @@ fn retry_exige_un_job_ou_le_drapeau_failed() {
 }
 
 #[test]
+fn t008_garden_consolidate_dry_run_apply_and_undo() {
+    let d = tempfile::tempdir().unwrap();
+    let home = d.path().join("home");
+    let vault = d.path().join("Coffre");
+    let answers = d.path().join("answers.json");
+    std::fs::write(
+        &answers,
+        serde_json::json!({
+            "vault_path": vault.display().to_string(),
+            "usage": ["dev"], "llm_mode": ["none"], "automation": ["review"]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let (ok, o) = sy(&home, &["init", "--answers", answers.to_str().unwrap()], None);
+    assert!(ok, "{o}");
+
+    // `00-Index` explicite + fiche projet contenant doublons et récap ancien (> 30 jours).
+    let prof_path = home.join("config/profile.toml");
+    let mut prof = std::fs::read_to_string(&prof_path).unwrap();
+    prof.push_str("\n  [vaults.folders.\"00-Index\"]\n");
+    std::fs::write(&prof_path, prof).unwrap();
+
+    std::fs::create_dir_all(vault.join("00-Index")).unwrap();
+    std::fs::create_dir_all(vault.join("01-Projets")).unwrap();
+    let proj_path = vault.join("01-Projets/apollo.md");
+    let initial = "\
+---
+title: Apollo
+type: projet
+tags: [project]
+created: 2025-01-01
+updated: 2025-01-01
+---
+# Apollo
+
+## Faits
+- Préférer SQLite WAL pour la file de jobs locale
+- preferer sqlite wal pour la file de jobs locale !
+
+## Récap 2024-01-10
+Vieille note de session à archiver.
+";
+    std::fs::write(&proj_path, initial).unwrap();
+
+    // 1) --dry-run : ne modifie rien.
+    let (ok, dry_out) = sy(&home, &["--json", "garden", "--consolidate", "--dry-run"], None);
+    assert!(ok, "{dry_out}");
+    let dry_v: serde_json::Value = serde_json::from_str(dry_out.trim()).unwrap();
+    assert_eq!(dry_v["dry_run"], true);
+    assert_eq!(dry_v["duplicates_pruned"], 1);
+    assert_eq!(dry_v["recaps_archived"], 1);
+    assert_eq!(std::fs::read_to_string(&proj_path).unwrap(), initial);
+
+    // 2) Application réelle : crée l'archive + déduplique + crée 00-Index/MEMORY.md.
+    let (ok, app_out) = sy(&home, &["--json", "garden", "--consolidate"], None);
+    assert!(ok, "{app_out}");
+    let app_v: serde_json::Value = serde_json::from_str(app_out.trim()).unwrap();
+    assert_eq!(app_v["dry_run"], false);
+    let job_id = app_v["job_id"].as_str().expect("job_id").to_string();
+    assert!(vault.join("01-Projets/Archives/apollo-2024.md").exists());
+    assert!(vault.join("00-Index/MEMORY.md").exists());
+
+    // 3) Annulation par `sy undo <job_id>` : restaure à l'octet près.
+    let (ok, undo_out) = sy(&home, &["undo", &job_id], None);
+    assert!(ok, "{undo_out}");
+    assert_eq!(std::fs::read_to_string(&proj_path).unwrap(), initial);
+    assert!(!vault.join("01-Projets/Archives/apollo-2024.md").exists());
+    assert!(!vault.join("00-Index/MEMORY.md").exists());
+}
+
+#[test]
 fn t012_add_url_requires_opt_in_and_logs_ssrf_refusals() {
     let d = tempfile::tempdir().unwrap();
     let home = d.path().join("home");

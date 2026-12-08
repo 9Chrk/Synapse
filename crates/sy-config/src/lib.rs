@@ -168,6 +168,28 @@ pub struct Profile {
     /// Clé `default` = repli ; absent = valeurs intégrées ([`default_required_fields`]).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub note_types: BTreeMap<String, NoteTypeCfg>,
+    /// Réglages d'hygiène et de consolidation mémoire (`sy garden --consolidate`).
+    #[serde(default, skip_serializing_if = "GardenCfg::is_default")]
+    pub garden: GardenCfg,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GardenCfg {
+    /// Déplace les récaps datés plus vieux que N jours vers `01-Projets/Archives/<projet>-YYYY.md` (défaut 30).
+    pub archive_recaps_after_days: u32,
+}
+
+impl Default for GardenCfg {
+    fn default() -> Self {
+        Self { archive_recaps_after_days: 30 }
+    }
+}
+
+impl GardenCfg {
+    pub fn is_default(&self) -> bool {
+        self == &Self::default()
+    }
 }
 
 impl Default for Profile {
@@ -185,6 +207,7 @@ impl Default for Profile {
             capture: CaptureCfg::default(),
             graph: GraphCfg::default(),
             note_types: BTreeMap::new(),
+            garden: GardenCfg::default(),
         }
     }
 }

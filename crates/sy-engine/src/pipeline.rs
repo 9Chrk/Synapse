@@ -31,6 +31,9 @@ pub struct PipelineCfg {
     /// Nature de la sortie du LLM : une note (défaut) ou des faits de capture de session.
     #[serde(default)]
     pub output: PipelineOutput,
+    /// Indique si ce pipeline privilégie l'application automatique fluide (ex. `capture.toml`).
+    #[serde(default)]
+    pub auto_apply: bool,
 }
 
 /// Contrat de sortie d'un pipeline. `Capture` : pas de routage, plans construits par `sy-plan::capture`.
@@ -442,6 +445,13 @@ impl Engine {
             _ => None,
         };
         let pol = w.and_then(|w| w.policy).or(v.map(|v| v.policy)).unwrap_or_default();
+        if job.pipeline == "capture"
+            && p.capture.auto_apply
+            && p.capture.vault.as_deref().is_some_and(|cv| job.vault.as_deref() == Some(cv))
+            && pol != ReviewPolicy::NeverLlm
+        {
+            return (ReviewPolicy::Auto, 0.0);
+        }
         (pol, v.map(|v| v.auto_threshold).unwrap_or(0.8))
     }
 

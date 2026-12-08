@@ -458,6 +458,9 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
             append_section: "Ajouter une section",
             add_link: "Ajouter un lien",
             move_to_inbox: "Envoyer en Inbox",
+            replace_marked_block: "Mettre à jour un bloc",
+            prune_bullets: "Fusionner des doublons",
+            archive_section: "Archiver une section",
           };
           const op = plan?.ops[i];
           const ed = edits[i] ?? {};

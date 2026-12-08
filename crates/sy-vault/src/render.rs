@@ -5,6 +5,7 @@
 
 use regex::Regex;
 use std::sync::OnceLock;
+use sy_types::{SyError, SyResult};
 use unicode_normalization::UnicodeNormalization;
 
 fn fm_re() -> &'static Regex {
@@ -483,6 +484,155 @@ pub fn slugify(text: &str, maxlen: usize) -> String {
     }
 }
 
+/// Remplace uniquement le contenu compris entre `start_marker` et `end_marker`.
+/// Retourne `Ok(None)` si les marqueurs encadrent déjà exactement `body`.
+/// Refuse (`Err Conflict`) si un seul marqueur est présent ou si leur ordre est inversé.
+pub fn replace_marked_block(current: &str, start_marker: &str, end_marker: &str, body: &str, today: &str) -> SyResult<Option<String>> {
+    let clean_body = body.trim();
+    match (current.find(start_marker), current.find(end_marker)) {
+        (Some(s), Some(e)) => {
+            let start_end = s + start_marker.len();
+            if e < start_end {
+                return Err(SyError::Conflict("ordre des marqueurs de bloc invalide".into()));
+            }
+            let inner = &current[start_end..e];
+            if inner.trim() == clean_body {
+                return Ok(None);
+            }
+            let prefix = current[..start_end].trim_end_matches(['\r', '\n']);
+            let suffix = current[e..].trim_start_matches(['\r', '\n']);
+            let updated = if clean_body.is_empty() { format!("{prefix}\n{suffix}") } else { format!("{prefix}\n{clean_body}\n{suffix}") };
+            Ok(Some(touch_updated(&updated, today)))
+        }
+        (None, None) => {
+            let trimmed = current.trim_end_matches(['\r', '\n']);
+            let added = if clean_body.is_empty() {
+                format!("{trimmed}\n\n{start_marker}\n{end_marker}\n")
+            } else {
+                format!("{trimmed}\n\n{start_marker}\n{clean_body}\n{end_marker}\n")
+            };
+            Ok(Some(touch_updated(&added, today)))
+        }
+        _ => Err(SyError::Conflict("marqueur de bloc incomplet : vérifiez le fichier manuellement".into())),
+    }
+}
+
+/// Retire uniquement les puces exactes demandées (en ignorant les blocs de code clôturés et le frontmatter).
+pub fn prune_bullets(current: &str, bullets: &[String], today: &str) -> SyResult<Option<String>> {
+    let mut targets: Vec<&str> = Vec::with_capacity(bullets.len());
+    for b in bullets {
+        let t = b.trim();
+        if !(t.starts_with("- ") || t.starts_with("* ")) {
+            return Err(SyError::InvalidOutput(format!("puce invalide pour prune_bullets : {t}")));
+        }
+        targets.push(t);
+    }
+    if targets.is_empty() {
+        return Ok(None);
+    }
+
+    let (_, raw_fm, body) = split_frontmatter(current);
+    let mut fence: Option<(char, usize)> = None;
+    let mut kept_lines: Vec<&str> = Vec::new();
+    let mut removed_any = false;
+
+    for line in body.split_inclusive('\n') {
+        let trimmed = line.trim_end_matches(['\r', '\n']);
+        if let Some((ch, min_len)) = fence {
+            if is_fence_close(trimmed, ch, min_len) {
+                fence = None;
+            }
+            kept_lines.push(line);
+            continue;
+        }
+        if let Some(open) = parse_fence_open(trimmed) {
+            fence = Some(open);
+            kept_lines.push(line);
+            continue;
+        }
+        let t = trimmed.trim();
+        if let Some(pos) = targets.iter().position(|want| *want == t) {
+            targets.swap_remove(pos);
+            removed_any = true;
+            continue;
+        }
+        kept_lines.push(line);
+    }
+
+    if !removed_any {
+        return Ok(None);
+    }
+    let next = format!("{raw_fm}{}", kept_lines.concat());
+    Ok(Some(touch_updated(&next, today)))
+}
+
+/// Retire une section ATX exacte (déjà copiée dans `archive_path`) et insère `[[archive_path]]`
+/// sous `## Archives`.
+pub fn archive_section(current: &str, heading: &str, archive_path: &str, today: &str) -> SyResult<Option<String>> {
+    let want_heading = heading.trim();
+    let Some(want_level) = atx_heading_level(want_heading) else {
+        return Err(SyError::InvalidOutput(format!("titre de section invalide pour archive_section : {want_heading}")));
+    };
+
+    let (_, raw_fm, body) = split_frontmatter(current);
+    let body_lines: Vec<&str> = body.split_inclusive('\n').collect();
+    let mut fence: Option<(char, usize)> = None;
+    let mut start_idx: Option<usize> = None;
+    let mut end_idx = body_lines.len();
+
+    for (idx, raw_line) in body_lines.iter().enumerate() {
+        let trimmed = raw_line.trim_end_matches(['\r', '\n']);
+        if let Some((ch, min_len)) = fence {
+            if is_fence_close(trimmed, ch, min_len) {
+                fence = None;
+            }
+            continue;
+        }
+        if let Some(open) = parse_fence_open(trimmed) {
+            fence = Some(open);
+            continue;
+        }
+        if let Some(lvl) = atx_heading_level(trimmed) {
+            if start_idx.is_none() {
+                if trimmed.trim() == want_heading {
+                    start_idx = Some(idx);
+                }
+            } else if lvl <= want_level {
+                end_idx = idx;
+                break;
+            }
+        }
+    }
+
+    let Some(s) = start_idx else {
+        return Ok(None);
+    };
+
+    let mut remaining = String::with_capacity(current.len());
+    remaining.push_str(raw_fm);
+    for raw_line in &body_lines[..s] {
+        remaining.push_str(raw_line);
+    }
+    // Évite les doubles lignes vides résiduelles à l'endroit de la coupe.
+    if end_idx < body_lines.len() {
+        let mut tail_slice = &body_lines[end_idx..];
+        while remaining.ends_with("\n\n") && tail_slice.first().is_some_and(|l| l.trim().is_empty()) {
+            tail_slice = &tail_slice[1..];
+        }
+        for raw_line in tail_slice {
+            remaining.push_str(raw_line);
+        }
+    }
+
+    let arch_no_md = archive_path.trim().trim_end_matches(".md");
+    let with_link = if remaining.contains(&format!("[[{arch_no_md}]]")) || remaining.contains(&format!("[[{arch_no_md}|")) {
+        remaining
+    } else {
+        insert_under(&remaining, "## Archives", &format!("- [[{arch_no_md}]]"))
+    };
+    Ok(Some(touch_updated(&with_link, today)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -690,5 +840,38 @@ fin
         assert_eq!(meta.note_type.as_deref(), Some("cours"));
         assert_eq!(meta.tags, vec!["maths", "algèbre", "algèbre/anneaux", "crypto"]);
         assert_eq!(meta.aliases, vec!["Groupes", "T.G."]);
+    }
+
+    #[test]
+    fn t008_surgical_render_ops_preserve_surrounding_content() {
+        let base = "---\ntitle: Mem\nupdated: 2026-01-01\n---\nAvant\n<!-- sy:memory:start -->\nOld\n<!-- sy:memory:end -->\nAprès\n";
+        let r =
+            replace_marked_block(base, "<!-- sy:memory:start -->", "<!-- sy:memory:end -->", "New block", "2026-12-07").unwrap().unwrap();
+        assert!(r.contains("Avant\n<!-- sy:memory:start -->\nNew block\n<!-- sy:memory:end -->\nAprès\n"));
+        assert!(r.contains("updated: 2026-12-07"));
+        assert!(replace_marked_block(&r, "<!-- sy:memory:start -->", "<!-- sy:memory:end -->", "New block", "2026-12-07")
+            .unwrap()
+            .is_none());
+        assert!(replace_marked_block(
+            "<!-- sy:memory:start --> seul",
+            "<!-- sy:memory:start -->",
+            "<!-- sy:memory:end -->",
+            "x",
+            "2026-12-07"
+        )
+        .is_err());
+
+        let with_dupes = "# Fiche\n```\n- keep in code\n```\n- keep a\n- drop me\n";
+        let pruned = prune_bullets(with_dupes, &["- drop me".into(), "- keep in code".into()], "2026-12-07").unwrap().unwrap();
+        assert!(pruned.contains("- keep in code"));
+        assert!(pruned.contains("- keep a"));
+        assert!(!pruned.contains("- drop me"));
+        assert!(prune_bullets(with_dupes, &["not a bullet".into()], "2026-12-07").is_err());
+
+        let with_recap = "# P\n\n## Récap 2025-01-01\nLigne 1\n\n## Actif\nToujours là\n";
+        let arch = archive_section(with_recap, "## Récap 2025-01-01", "01-Projets/Archives/p-2025.md", "2026-12-07").unwrap().unwrap();
+        assert!(!arch.contains("Ligne 1"));
+        assert!(arch.contains("## Actif\nToujours là"));
+        assert!(arch.contains("## Archives\n- [[01-Projets/Archives/p-2025]]"));
     }
 }

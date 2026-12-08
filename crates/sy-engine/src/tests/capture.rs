@@ -550,6 +550,43 @@ fn session_end_after_stops_recaps_whole_session_and_empty_force_recap_skips() {
 }
 
 #[test]
+fn t008_capture_auto_apply_only_for_memory_vault_preserves_review_elsewhere() {
+    // Les deux coffres `mem` et `prefs` sont configurés en politique `review`,
+    // et `capture.auto_apply = true` (valeur par défaut).
+    let c = cap_env("review");
+    let cloud = Mock::new("cloud", ProviderKind::Api, reply());
+    c.e.set_provider_override("cloud", cloud);
+    write_transcript(&c, &[]);
+
+    let r = c.e.capture(&request(&c, "SessionEnd")).unwrap();
+    let cap_id = r.queued.expect("capture en file");
+    c.e.run_until_idle(20).unwrap();
+
+    // 1) Le job de capture vers `mem` (`capture.vault`) est appliqué automatiquement (annulable par undo).
+    let cap_job = c.e.queue.get(&cap_id).unwrap().unwrap();
+    assert_eq!(cap_job.state, JobState::Applied, "{:?}", cap_job.last_error);
+    assert!(c.mem.join("03-Debug-Runbooks/Fuite du worker.md").exists());
+
+    // 2) Le job dérivé vers `prefs` (`prefs_vault`) reste en revue humaine (`NeedsReview`).
+    let derived: Vec<Job> = c.e.queue.list(None, 50).unwrap().into_iter().filter(|j| j.vault.as_deref() == Some("prefs")).collect();
+    assert_eq!(derived.len(), 1);
+    assert_eq!(derived[0].state, JobState::NeedsReview);
+
+    // 3) Un dépôt standard de fichier vers `mem` conserve la politique `review` du coffre.
+    c.e.set_provider_override("cloud", Mock::new("cloud", ProviderKind::Api, distill_reply("01-Projets")));
+    let drop_path = c._d.path().join("note-cours.md");
+    std::fs::write(&drop_path, "# Note manuelle\nContenu à valider.\n").unwrap();
+    let (drop_job, _) = c.e.submit_file(&drop_path, SourceKind::Drop, Some("mem")).unwrap();
+    c.e.run_until_idle(20).unwrap();
+    let dj = c.e.queue.get(&drop_job.id).unwrap().unwrap();
+    assert_eq!(dj.state, JobState::NeedsReview, "{:?}", dj.last_error);
+
+    // 4) Undo restaure le runbook appliqué automatiquement.
+    c.e.undo_job(&cap_id).unwrap();
+    assert!(!c.mem.join("03-Debug-Runbooks/Fuite du worker.md").exists());
+}
+
+#[test]
 fn capture_supports_gemini_cli_whole_json_and_generic_jsonl() {
     let c = cap_env("auto");
     let gem_path = c._d.path().join("gemini-session.json");

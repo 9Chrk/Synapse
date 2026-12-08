@@ -134,8 +134,16 @@ enum Cmd {
     TestProvider { id: String },
     /// Rapport qualité d'un coffre.
     Lint { vault: Option<String> },
-    /// Jardinage : liens automatiques + couleurs du graphe.
-    Garden { vault: Option<String> },
+    /// Jardinage : liens automatiques + couleurs du graphe (ou consolidation mémoire avec `--consolidate`).
+    Garden {
+        vault: Option<String>,
+        /// Fusionne les faits quasi-doublons, archive les récaps > N jours et met à jour `00-Index/MEMORY.md`.
+        #[arg(long)]
+        consolidate: bool,
+        /// Prévisualise les changements de `--consolidate` sans écrire dans le coffre.
+        #[arg(long)]
+        dry_run: bool,
+    },
     /// Sauvegarde git des coffres `git_backup = true` (push vers origin si `git_push = true`).
     Backup {
         #[arg(long)]
@@ -853,9 +861,34 @@ fn main() -> Result<()> {
                 }
             });
         }
-        Cmd::Garden { vault } => {
+        Cmd::Garden { vault, consolidate, dry_run } => {
             let v = vault_or_default(&e, vault)?;
-            println!("{} fichier(s) mis à jour (annulable : sy undo --hours 1)", e.garden(&v)?);
+            if consolidate {
+                let rep = e.garden_consolidate(&v, dry_run)?;
+                out(json, &rep, || {
+                    if rep.dry_run {
+                        println!(
+                            "Aperçu consolidation ({}) : {} doublon(s), {} récap(s) archivé(s), MEMORY.md {}",
+                            rep.vault,
+                            rep.duplicates_pruned,
+                            rep.recaps_archived,
+                            if rep.memory_index_updated { "à jour" } else { "inchangé" }
+                        );
+                    } else if let Some(jid) = &rep.job_id {
+                        println!(
+                            "Consolidation appliquée ({}) : {} doublon(s) fusionné(s), {} récap(s) archivé(s), {} fichier(s) (annulable : sy undo {jid})",
+                            rep.vault,
+                            rep.duplicates_pruned,
+                            rep.recaps_archived,
+                            rep.files_touched.len()
+                        );
+                    } else {
+                        println!("Rien à consolider dans {}.", rep.vault);
+                    }
+                });
+            } else {
+                println!("{} fichier(s) mis à jour (annulable : sy undo --hours 1)", e.garden(&v)?);
+            }
         }
         Cmd::Backup { vault, no_push } => {
             let r = e.backup(vault.as_deref(), !no_push)?;

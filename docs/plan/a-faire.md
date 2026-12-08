@@ -269,8 +269,8 @@ flowchart LR
 ---
 
 ### T-008 · Consolidation & hygiène mémoire dans `sy garden` + politique capture fluide
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-008-garden-consolidate
 - dépend de : —
 - phase : 6
 - critère de fin : `sy garden --consolidate` détecte et fusionne les faits quasi-doublons dans les fiches projet, archive/synthétise les récaps > 30 jours, met à jour `00-Index/MEMORY.md` proprement via `WritePlan` annulable (jamais d’écriture directe hors `sy-vault`) ; les presets de capture d’`AgentVault` appliquent les captures en `auto_apply` par défaut (annulables par `sy undo`) tout en gardant `PersonalVault` en `review` ; `just lint && just test` verts
