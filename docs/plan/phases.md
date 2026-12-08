@@ -28,7 +28,7 @@ timeline
 
 ## Vague 2 — Mémoire vivante, fiabilité & productivité (V2)
 
-- [ ] Serveur MCP natif `sy mcp` (remplace `npx mcp-obsidian`, zéro Node, écriture via `WritePlan`) — `T-006`
+- [x] Serveur MCP natif `sy mcp` (remplace `npx mcp-obsidian`, zéro Node, écriture via `WritePlan`) — `T-006`
 - [x] Briefing mémoire `sy context --hook` enrichi et aligné sur `docs/plan/` — `T-007` (PR #11)
 - [x] Consolidation mémoire & hygiène dans `sy garden` + politique capture fluide — `T-008` (PR #14)
 - [ ] Recherche hybride locale (FTS5 + embeddings sémantiques RRF) — `T-009`

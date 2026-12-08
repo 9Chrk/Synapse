@@ -1,5 +1,11 @@
 # Progression — Synapse
 
+## 2026-12-08 · `T-006` (Serveur MCP natif `sy mcp` sur stdio JSON-RPC 2.0)
+
+- **Fait** : ajout de la façade MCP dans `crates/sy-engine/src/mcp.rs` (`mcp_list_vaults`, `mcp_list_notes`, `mcp_read_note`, `mcp_propose_note`) et du serveur stdio borné dans `crates/sy-cli/src/mcp.rs` (`sy mcp` : `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call` pour `search_memory`, `get_project_context`, `list_vaults`, `list_notes`, `read_note`, `propose_note`). Application stricte via `WritePlan` + `sy-vault`, masquage des secrets (`scrub_secrets`), blocage `never_llm` / `SY_CHILD`, annulation `sy undo`, zéro réseau et zéro Node.
+- **Vérifié** : `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `./scripts/check-boundaries.sh`, `cargo test -p sy-engine`, `cargo test -p sy-cli` (`tests/mcp.rs` + `tests/zero_network.rs`).
+- **Suite** : enchaîner `agent-brain T-011` (`sy mcp` côté hooks/MCP), `T-009` (recherche hybride RRF) et `T-002` (`sy` bundlé).
+
 ## 2026-12-08 · Intégration et fusion de la vague 1 (PR #6 à #19)
 
 - **Fait** : intégration complète, résolution des conflits et fusion dans `main` des 14 PR de la vague (`#6` `T-010`, `#7` `T-001`, `#11` `T-007`, `#8` `T-005`, `#9` `T-004`, `#10` `T-011`, `#12` `T-013`, `#15` `T-015`, `#13` `T-012`, `#14` `T-008`, `#16` `T-014`, `#17` `T-016`, `#18` `T-017`, `#19` `T-020`), incluant la migration SQLite v4 avec index de performance, la découverte des pipelines embarqués dans le gestionnaire WASM et la régénération complète des bindings TypeScript IPC.

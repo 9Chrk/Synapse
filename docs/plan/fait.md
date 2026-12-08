@@ -17,3 +17,4 @@
 | T-016 | Revue par lots (`batch_review`), filtres, édition inline & raccourcis clavier | fait | 2026-12-08 | #17 | `eaea08f` |
 | T-017 | Gestionnaire de plugins WASM dans l’UI & plugins `normaliser-frontmatter` / `nettoyer-transcript` | fait | 2026-12-08 | #18 | `332dd16` |
 | T-020 | Performance 10 000+ notes, index SQLite v4, pagination UI & sobriété Cortex 3D | fait | 2026-12-08 | #19 | `be69e99` |
+| T-006 | Serveur MCP natif `sy mcp` (stdio JSON-RPC 2.0, 6 outils, jail `sy-vault`, `WritePlan`, `sy undo`) | fait | 2026-12-08 | — | Zéro Node/réseau ; débloque `agent-brain T-011` et `T-009` |

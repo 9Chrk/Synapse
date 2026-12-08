@@ -14,6 +14,7 @@ use sy_types::*;
 
 mod capture;
 mod guard;
+mod mcp;
 mod search;
 
 #[derive(Parser)]
@@ -225,6 +226,8 @@ enum Cmd {
         #[command(subcommand)]
         action: DbCmd,
     },
+    /// Serveur MCP natif sur stdio (JSON-RPC 2.0, zéro Node, zéro réseau).
+    Mcp,
 }
 
 #[derive(Subcommand)]
@@ -1051,6 +1054,7 @@ fn main() -> Result<()> {
                 });
             }
         },
+        Cmd::Mcp => mcp::run(&e)?,
     }
     Ok(())
 }

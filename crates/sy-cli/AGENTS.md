@@ -18,3 +18,5 @@ Après `sy run`, la CLI affiche les fournisseurs en pause et la commande
 `sy daemon [install|uninstall|status]` : en avant-plan sans sous-commande, ou installe/retire/interroge le service `launchd` (macOS) / `systemd --user` (Linux) via `sy_agents::daemon`.
 
 `sy init --from-brain [--brain-profile <chemin>] [--force]` : importe coffres et `[capture]` depuis `~/.config/agent-brain/profile.conf` (test `tests/brain_bridge.rs`).
+
+`sy mcp` (`src/mcp.rs`) : serveur MCP natif sur stdio (JSON-RPC 2.0, zéro Node, zéro réseau). Expose `search_memory`, `get_project_context`, `list_vaults`, `list_notes`, `read_note` et `propose_note` (masquage des secrets, jail `sy-vault`, `WritePlan`, annulation `sy undo`, refus d'écriture si `SY_CHILD` ou `never_llm`). Tests : `tests/mcp.rs`.
