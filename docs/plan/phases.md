@@ -18,32 +18,32 @@ timeline
 
 ## Vague 1 — Autonomie & zéro friction (V1)
 
-- [ ] CLI `sy` 100 % autonome (presets embarqués dans le binaire) — `T-001`
+- [x] CLI `sy` 100 % autonome (presets embarqués dans le binaire) — `T-001` (PR #7)
 - [ ] CLI `sy` embarquée dans l’app desktop + installation en 1 clic — `T-002`
 - [ ] Auto-updater en 1 clic (notif discrète + signature minisign + audit, zéro permission front) — `T-003`
-- [ ] Lancement au démarrage (`autostart` minimisé + `sy daemon install`) — `T-004`
-- [ ] Pont automatique `agent-brain` → Synapse (`sy init --from-brain` + onboarding pré-rempli) — `T-005`
-- [ ] Zéro référence personnelle en dur (`Accueil ULB`, chemins `agent-config/` legacy) — `T-010`
-- [ ] Synchronisation Git multi-machines automatique (pull avant push + UI Coffres & import/export profil) — `T-011`
+- [x] Lancement au démarrage (`autostart` minimisé + `sy daemon install`) — `T-004` (PR #9)
+- [x] Pont automatique `agent-brain` → Synapse (`sy init --from-brain` + onboarding pré-rempli) — `T-005` (PR #8)
+- [x] Zéro référence personnelle en dur (`Accueil ULB`, chemins `agent-config/` legacy) — `T-010` (PR #6)
+- [x] Synchronisation Git multi-machines automatique (pull avant push + UI Coffres & import/export profil) — `T-011` (PR #10)
 
 ## Vague 2 — Mémoire vivante, fiabilité & productivité (V2)
 
 - [ ] Serveur MCP natif `sy mcp` (remplace `npx mcp-obsidian`, zéro Node, écriture via `WritePlan`) — `T-006`
-- [ ] Briefing mémoire `sy context --hook` enrichi et aligné sur `docs/plan/` — `T-007`
-- [ ] Consolidation mémoire & hygiène dans `sy garden` + politique capture fluide — `T-008`
+- [x] Briefing mémoire `sy context --hook` enrichi et aligné sur `docs/plan/` — `T-007` (PR #11)
+- [x] Consolidation mémoire & hygiène dans `sy garden` + politique capture fluide — `T-008` (PR #14)
 - [ ] Recherche hybride locale (FTS5 + embeddings sémantiques RRF) — `T-009`
-- [ ] Capture Web propre & sécurisée (URL → note distillée + garde-fou SSRF) — `T-012`
-- [ ] Résilience SQLite, reprise après crash & entretien auto (`sy db compact`) — `T-013`
-- [ ] Observabilité des coûts LLM, alertes budget 80 % & export CSV/JSON — `T-014`
-- [ ] Ingestion enrichie & capture multi-agents (Gemini CLI, exports Notion/ChatGPT/Claude) — `T-015`
-- [ ] Revue par lots (batch review), raccourcis clavier & édition inline des `WritePlan` — `T-016`
-- [ ] Gestionnaire de plugins WASM dans l’UI + 2 plugins utiles — `T-017`
+- [x] Capture Web propre & sécurisée (URL → note distillée + garde-fou SSRF) — `T-012` (PR #13)
+- [x] Résilience SQLite, reprise après crash & entretien auto (`sy db compact`) — `T-013` (PR #12)
+- [x] Observabilité des coûts LLM, alertes budget 80 % & export CSV/JSON — `T-014` (PR #16)
+- [x] Ingestion enrichie & capture multi-agents (Gemini CLI, exports Notion/ChatGPT/Claude) — `T-015` (PR #15)
+- [x] Revue par lots (batch review), raccourcis clavier & édition inline des `WritePlan` — `T-016` (PR #17)
+- [x] Gestionnaire de plugins WASM dans l’UI + 2 plugins utiles — `T-017` (PR #18)
 
 ## Vague 3 — Pixel-perfect, accessibilité, performance & distribution (V3)
 
 - [ ] Audit & polish pixel-perfect des 16 écrans (clair/sombre, responsive, zéro warning build) — `T-018`
 - [ ] Accessibilité WCAG AA complète & navigation 100 % clavier — `T-019`
-- [ ] Performance gros coffres (10 000+ notes), virtualisation & sobriété Cortex 3D — `T-020`
+- [x] Performance gros coffres (10 000+ notes), virtualisation & sobriété Cortex 3D — `T-020` (PR #19)
 - [ ] Support i18n propre (FR / EN) & polissage natif macOS / Windows / Linux — `T-021`
 - [ ] Visite guidée (`Tour`), centre d’aide (`Howto`) & script de captures README — `T-022`
 - [ ] Suite E2E complète, tests adversariaux parsers & CI 3 OS bétonnée — `T-023`

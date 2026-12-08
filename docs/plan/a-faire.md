@@ -25,28 +25,28 @@ Objectif de cette vague (`v0.2.0`) : rendre **Synapse** 100 % autonome, installa
 ```mermaid
 flowchart LR
     subgraph V1["Vague 1 · Autonomie & Zéro Friction (V1)"]
-        T001["T-001 · Presets embarqués"] --> T002["T-002 · sy bundlé + install 1 clic"]
+        T001["✓ T-001 · Presets embarqués"] --> T002["T-002 · sy bundlé + install 1 clic"]
         T002 --> T003["T-003 · Auto-updater 1 clic"]
-        T004["T-004 · Autostart + daemon install"]
-        T005["T-005 · Pont agent-brain"]
-        T010["T-010 · Nettoyage ULB/docs"]
-        T011["T-011 · Synchro Git multi-machines"]
+        T004["✓ T-004 · Autostart + daemon install"]
+        T005["✓ T-005 · Pont agent-brain"]
+        T010["✓ T-010 · Nettoyage ULB/docs"]
+        T011["✓ T-011 · Synchro Git multi-machines"]
     end
     subgraph V2["Vague 2 · Mémoire Vivante & Puissance (V2)"]
-        T007["T-007 · Briefing sy context"] --> T006["T-006 · Serveur MCP natif"]
+        T007["✓ T-007 · Briefing sy context"] --> T006["T-006 · Serveur MCP natif"]
         T006 --> T009["T-009 · Recherche hybride"]
-        T008["T-008 · Consolidation sy garden"]
-        T012["T-012 · Capture Web + SSRF"]
-        T013["T-013 · Résilience SQLite/crash"]
-        T014["T-014 · Observabilité coûts LLM"]
-        T015["T-015 · Multi-clients & exports"]
-        T016["T-016 · Batch review & diff inline"]
-        T017["T-017 · UI Plugins WASM"]
+        T008["✓ T-008 · Consolidation sy garden"]
+        T012["✓ T-012 · Capture Web + SSRF"]
+        T013["✓ T-013 · Résilience SQLite/crash"]
+        T014["✓ T-014 · Observabilité coûts LLM"]
+        T015["✓ T-015 · Multi-clients & exports"]
+        T016["✓ T-016 · Batch review & diff inline"]
+        T017["✓ T-017 · UI Plugins WASM"]
     end
     subgraph V3["Vague 3 · Pixel-Perfect, Perf & Distribution (V3)"]
         T018["T-018 · Polish UI pixel-perfect"]
         T019["T-019 · Accessibilité WCAG AA"]
-        T020["T-020 · Perf 10k notes & Cortex 3D"]
+        T020["✓ T-020 · Perf 10k notes & Cortex 3D"]
         T021["T-021 · i18n FR/EN & multi-OS"]
         T022["T-022 · Tour, Aide & Captures auto"]
         T023["T-023 · Tests E2E & Fuzzing"]
@@ -72,34 +72,10 @@ flowchart LR
 
 ## À faire
 
-### T-001 · Embarquer les `presets/` par défaut dans le binaire `sy` (CLI 100 % autonome)
-- statut : en revue
-- propriétaire : Jrcanas @ feat/t-001-embedded-presets
-- dépend de : —
-- phase : 6
-- critère de fin : un binaire `sy` copié seul dans un dossier vide `/tmp/test-sy/` sans dossier `presets/` à proximité exécute `sy init`, `sy run`, `sy capture` et `sy doctor` avec succès ; les presets utilisateur dans `<config>/presets/` restent prioritaires ; `just lint && just test` verts avec test d’intégration dédié
-- notes : corrige le constat critique C-002 ; débloque `T-002` et `agent-brain T-010`
-
-**Plan d’implémentation** :
-1. **Embarquement sans friction** :
-   - Créer un petit module (ex. dans `sy-config` ou un module partagé de `sy-engine` + `sy-onboarding`) qui embarque tous les fichiers de `presets/` à la compilation via un `build.rs` générant une table statique `&[(&str, &str)]` (zéro nouvelle dépendance externe, 100 % compatible `deny.toml` et reproductible !).
-   - Inclure `cargo:rerun-if-changed=../../presets` dans le `build.rs` pour que toute modification d’un preset recompile automatiquement.
-2. **Résolution à 3 niveaux** :
-   - Pour tout chargement de preset (prompts dans `crates/sy-engine/src/prompts.rs`, questionnaire dans `crates/sy-onboarding`, presets de profils/pipelines/fournisseurs dans `sy-engine` / `sy-config`) :
-     1. `<config>/presets/<chemin>` (surcharge utilisateur — toujours prioritaire),
-     2. dossier disque `presets_dir` (si `SY_PRESETS` est défini ou présent à côté du binaire / dans le bundle Tauri),
-     3. table embarquée dans le binaire (fallback garanti, jamais d’échec « prompt introuvable »).
-3. **Diagnostic** :
-   - Dans `sy doctor`, afficher clairement la source des presets (`user` / `disk` / `embedded`).
-4. **Tests** :
-   - Ajouter un test d’intégration dans `crates/sy-cli/tests/` lançant `sy` avec un `SY_HOME` vide et `SY_PRESETS=/chemin/inexistant` (ou sans `presets/` sur disque), vérifiant que `sy init`, `sy doctor` et une passe de capture/distillation avec LLM simulé réussissent.
-
----
-
 ### T-002 · Embarquer la CLI `sy` dans l’app desktop + bouton « Installer la CLI `sy` » (1 clic)
 - statut : à faire
 - propriétaire : —
-- dépend de : T-001
+- dépend de : T-001 (fait)
 - phase : 6
 - critère de fin : le bundle Tauri inclut le binaire `sy` ; la commande IPC `cli_status` / `install_cli` crée un lien (macOS/Linux) ou copie vérifiée (Windows) vers `~/.local/bin/sy` sans sous-process shell ; bouton dédié présent dans Réglages et fin d’onboarding ; `just lint && just test && just gen-bindings` verts
 - notes : quand l’app se met à jour via `T-003`, le lien `~/.local/bin/sy` pointe automatiquement vers la nouvelle version de `sy`
@@ -157,60 +133,10 @@ flowchart LR
 
 ---
 
-### T-004 · Lancement automatique au démarrage (`autostart` + `sy daemon install`)
-- statut : en revue
-- propriétaire : Jrcanas @ feat/t-004-autostart-daemon
-- dépend de : —
-- phase : 6
-- critère de fin : l’app desktop expose un interrupteur « Lancer au démarrage (minimisé dans la barre de menus) » fonctionnel sur macOS/Linux/Windows ; `sy daemon install` et `sy daemon uninstall` créent et retirent proprement un agent `launchd` (macOS) ou `systemd --user` (Linux) ; `just lint && just test` verts
-- notes : garantit que les captures d’agents en file SQLite sont distillées automatiquement sans penser à ouvrir Synapse
-
-**Plan d’implémentation** :
-1. **Configuration (`crates/sy-config`)** :
-   - Ajouter `pub launch_at_login: bool` (défaut `false`, `#[serde(default)]`) dans `AppCfg`.
-2. **App Desktop (`app/src-tauri`)** :
-   - Ajouter `tauri-plugin-autostart = "2"` dans `app/src-tauri/Cargo.toml` (côté Rust uniquement, zéro permission front).
-   - Supporter l’argument `--minimized` au lancement de l’app : démarre le moteur, les watchers et l’icône de barre de menus sans afficher la fenêtre principale au premier plan.
-   - Configurer l’autostart avec `--minimized` via commande IPC `set_launch_at_login(enabled: bool)` (synchronise `profile.toml` + `app.autolaunch()`).
-   - Exposer l’interrupteur dans Réglages et dans la dernière étape de l’onboarding.
-3. **CLI headless (`crates/sy-cli` + `crates/sy-agents`)** :
-   - Étendre `Cmd::Daemon` avec des sous-commandes optionnelles (`sy daemon` garde le comportement actuel au premier plan ; `sy daemon install`, `sy daemon uninstall`, `sy daemon status`).
-   - Générer le fichier `~/Library/LaunchAgents/org.synapse.daemon.plist` (macOS) ou `~/.config/systemd/user/synapse.service` (Linux) pointant vers `current_exe()`.
-   - Toute invocation de `launchctl` / `systemctl` passe par `crates/sy-agents` (respect strict de la frontière sous-process !).
-4. **Tests** : tests unitaires sur la génération du plist / unit systemd (contenu exact, échappement des chemins) + test de parsing du flag `--minimized`.
-
----
-
-### T-005 · Pont automatique `agent-brain` → Synapse (`sy init --from-brain` + onboarding pré-rempli)
-- statut : en revue
-- propriétaire : Jrcanas @ feat/t-005-agent-brain-bridge
-- dépend de : —
-- phase : 6
-- critère de fin : `sy-onboarding` détecte et lit `~/.config/agent-brain/profile.conf` (sans exécuter de shell) ; `sy init --from-brain` génère un `profile.toml` valide avec les coffres et `[capture]` déjà câblés ; l’onboarding de l’app propose un pré-remplissage 1 clic quand le profil `agent-brain` est présent ; tests unitaires et d’intégration verts
-- notes : supprime la double configuration pour un ami qui vient de lancer `brain setup`
-
-**Plan d’implémentation** :
-1. **Lecteur sûr de `profile.conf` (`crates/sy-onboarding/src/brain_bridge.rs`)** :
-   - Localiser `${BRAIN_PROFILE}` ou `${XDG_CONFIG_HOME:-~/.config}/agent-brain/profile.conf`.
-   - Parser en Rust pur (ligne par ligne, `KEY='value'` / `KEY="value"` / commentaires `#`, **jamais d’exécution shell**).
-   - Extraire : `MEMORY`, `OBSIDIAN_HOME`, `AGENT_VAULT`, `PERSONAL_VAULT`, `EXTRA_VAULTS`, `HOOKS`.
-   - Construire une structure `BrainImportPreview` (dérivée `Serialize`/`Deserialize`/`ts_rs::TS`) contenant les coffres détectés, leurs chemins résolus, et la config `[capture]` recommandée :
-     - coffre `agent` → `git_backup = true`, politique de capture `auto_apply` (protégée par `sy undo`), dossiers standards (`01-Projets`, `02-Architecture`, `03-Debug-Runbooks`, `04-APIs`),
-     - coffre `personal` (si `MEMORY=agent+personal`) → `prefs_vault = "personal"`, politique `review` (jamais d’écriture silencieuse dans le coffre perso sans validation), dossiers (`00-Inbox`, `01-Cours`, `03-Ressources`).
-2. **CLI (`crates/sy-cli`)** :
-   - Ajouter `--from-brain` (et `--brain-profile <chemin>`) à `sy init`.
-   - En mode `--from-brain`, pré-remplir le profil (tout en laissant choisir le fournisseur LLM par défaut — ex. auto-détection Ollama ou choix rapide) et afficher un résumé clair des coffres reliés.
-3. **App desktop (`app/src-tauri` + `app/ui`)** :
-   - Ajouter une commande IPC `detect_agent_brain() -> Option<BrainImportPreview>`.
-   - Dans l’onboarding UI, si `detect_agent_brain()` retourne un résultat, afficher une carte en haut de l’étape Coffres : *« Profil `agent-brain` détecté (AgentVault, PersonalVault) — Pré-remplir automatiquement »*.
-4. **Tests** : fixtures `profile.conf` (quotes simples, apostrophes échappées `'\''`, `~`, espaces, `MEMORY=none`, `MEMORY=agent`, `MEMORY=agent+personal`).
-
----
-
 ### T-006 · Serveur MCP natif `sy mcp` (remplace `npx mcp-obsidian`, zéro Node, sécurisé par `sy-vault`)
 - statut : à faire
 - propriétaire : —
-- dépend de : T-007 (recommandé pour exposer un `get_project_context` enrichi)
+- dépend de : T-007 (fait)
 - phase : 6
 - critère de fin : `sy mcp` implémente un serveur MCP stdio JSON-RPC 2.0 conforme (zéro dépendance Node, zéro accès réseau), expose `search_memory`, `get_project_context`, `list_vaults`, `list_notes`, `read_note` et `propose_note` (qui passe obligatoirement par `WritePlan` + `sy-vault`), et les tests d’intégration JSON-RPC sur stdin/stdout sont verts
 - notes : débloque `agent-brain T-011` ; toutes les écritures restent enfermées dans `sy-vault` avec masquage de secrets et `sy undo`
@@ -243,53 +169,6 @@ flowchart LR
 
 ---
 
-### T-007 · Enrichir `sy context --hook` pour un vrai briefing mémoire au `SessionStart`
-- statut : en revue
-- propriétaire : Jrcanas @ feat/t-007-enriched-context
-- dépend de : —
-- phase : 6
-- critère de fin : `sy context --hook` injecte un briefing compact et borné (≤ 4 500 caractères par défaut) combinant fiche projet, dernier récap de session, jusqu’à 3 notes liées (`03-Debug-Runbooks/`, `02-Architecture/`, `04-APIs/`), préférences techniques durables et fallback `docs/plan/` (`phases.md`, `a-faire.md`, `constats.md`) ; tests unitaires complets verts
-- notes : remplace l’implémentation actuelle limitée à 25 lignes + anciens `task_plan.md` dans `crates/sy-cli/src/capture.rs`
-
-**Plan d’implémentation** :
-1. **Moderniser le fallback local (`crates/sy-cli/src/capture.rs`)** :
-   - Lire en priorité `docs/plan/phases.md` (frontmatter `phase:` + `nom:`), les tâches `en cours` dans `docs/plan/a-faire.md` et les constats ouverts dans `docs/plan/constats.md`.
-   - Conserver le fallback legacy `task_plan.md` / `findings.md` / `progress.md` uniquement si `docs/plan/` n’existe pas.
-2. **Enrichir le contexte issu du coffre (`crates/sy-engine` + `crates/sy-cli/src/capture.rs`)** :
-   - Déplacer la logique de construction du contexte dans `crates/sy-engine/src/context.rs` (pour qu’elle soit partagée entre `sy context --hook` et `sy mcp` `get_project_context` !).
-   - Assembler les sections par ordre de priorité dans un budget de caractères configurable (`capture.context_max_chars`, défaut `4500`) :
-     1. **Fiche projet** (`01-Projets/<projet>.md`) : en-tête + faits clés récents (sans répéter le frontmatter YAML).
-     2. **Dernier récapitulatif de session** : repérer le dernier bloc daté / dernière note de récap liée au projet (prochaines étapes & décisions).
-     3. **Notes techniques liées (max 3)** : chercher dans `03-Debug-Runbooks/`, `02-Architecture/` et `04-APIs/` les notes qui mentionnent `[[<projet>]]` ou le tag du projet (ou via FTS5 `Engine::search` limité à ce coffre), afficher titre + chemin + 2–3 lignes clés.
-     4. **Préférences techniques durables** (si `prefs_vault` est configuré) : extraire uniquement les 5–8 lignes les plus utiles de `03-Ressources/profil-et-preferences.md` (sans jamais fuiter de données sensibles).
-     5. **Rappel d’accès** : mentionner `search_memory` (MCP) / `sy search "<mots-clés>"`.
-3. **Performance** : rester largement sous 100 ms (lecture locale + SQLite FTS5 uniquement, aucun appel LLM).
-4. **Tests** : tests unitaires purs sur le respect strict du budget de taille, la sélection des 3 notes liées les plus pertinentes, le fallback `docs/plan/` et l’absence de plantage si le coffre est vide ou absent.
-
----
-
-### T-008 · Consolidation & hygiène mémoire dans `sy garden` + politique capture fluide
-- statut : en revue
-- propriétaire : Jrcanas @ feat/t-008-garden-consolidate
-- dépend de : —
-- phase : 6
-- critère de fin : `sy garden --consolidate` détecte et fusionne les faits quasi-doublons dans les fiches projet, archive/synthétise les récaps > 30 jours, met à jour `00-Index/MEMORY.md` proprement via `WritePlan` annulable (jamais d’écriture directe hors `sy-vault`) ; les presets de capture d’`AgentVault` appliquent les captures en `auto_apply` par défaut (annulables par `sy undo`) tout en gardant `PersonalVault` en `review` ; `just lint && just test` verts
-- notes : empêche le coffre de devenir un grenier illisible après plusieurs semaines de sessions d’agents
-
-**Plan d’implémentation** :
-1. **Passe de consolidation déterministe (`crates/sy-garden/src/consolidate.rs`)** :
-   - **Déduplication de faits** : dans chaque fiche projet (`01-Projets/*.md`), détecter les puces quasi-identiques (normalisation casse/accents/ponctuation + similarité Jaccard sur mots/trigrammes ≥ 0.80) et ne garder que la version la plus récente/complète.
-   - **Rotation des récaps anciens** : si une fiche projet contient des sections de récaps datées de plus de 30 jours (configurable `garden.archive_recaps_after_days = 30`), les déplacer dans `01-Projets/Archives/<projet>-YYYY.md` avec un lien `[[...]]` depuis la fiche principale.
-   - **Entretien de `00-Index/MEMORY.md`** : régénérer une section bornée entre marqueurs `<!-- sy:memory:start -->` et `<!-- sy:memory:end -->` (sans jamais toucher au texte écrit à la main autour !) listant les projets actifs, les 10 derniers runbooks/ADR, et un compteur de notes orphelines.
-2. **Application sûre via `WritePlan`** :
-   - Tout changement généré par `sy garden --consolidate` passe par `sy-plan` → `WritePlan` → `sy-vault` (atomique, empreinte SHA-256, annulable par `sy undo <job>`).
-   - Supporter `--dry-run` pour prévisualiser les fusions proposées.
-3. **Politique capture par défaut** (`crates/sy-config` + `presets/`) :
-   - Vérifier que le preset / onboarding configure les captures de sessions (`pipeline = "capture"`) vers `AgentVault` avec une politique fluide (`auto_apply`, filet de sécurité = `sy undo` + `git_backup`), tout en conservant la revue manuelle (`review`) pour les documents déposés (PDF, cours, etc.) et pour toute écriture vers `PersonalVault`.
-4. **Tests** : tests unitaires dans `sy-garden` (doublons fusionnés, récaps > 30j déplacés, texte manuel autour des marqueurs `MEMORY.md` 100 % préservé, `sy undo` restaure l’état initial à l’octet près).
-
----
-
 ### T-009 · Recherche hybride locale (FTS5 + embeddings sémantiques RRF)
 - statut : à faire
 - propriétaire : —
@@ -319,170 +198,12 @@ flowchart LR
 
 ---
 
-### T-010 · Nettoyage des dernières références personnelles (`Accueil ULB`, `INSTALL.md` legacy)
-- statut : en revue
-- propriétaire : Jrcanas @ fix/t-010-clean-personal-refs
-- dépend de : —
-- phase : 6
-- critère de fin : plus aucune chaîne `Accueil ULB` en dur dans le code de production ; `INSTALL.md` aligné sur `agent-brain/hooks/` (plus d’anciens chemins `agent-config/hooks/`) ; `just lint && just test` verts
-- notes : résout le constat C-004 ; rapide et sans risque
-
-**Plan d’implémentation** :
-1. **`crates/sy-plan/src/courses.rs`** :
-   - Lignes 270 et 314 : remplacer `[[00-Index/MEMORY|Accueil ULB]]` par `[[00-Index/MEMORY|Accueil]]` (et mettre à jour les tests correspondants de `sy-plan`).
-2. **`INSTALL.md`** :
-   - Lignes 81–98 : remplacer toutes les références `agent-config/hooks/...` par `~/.agents/hooks/...` (dépôt `agent-brain`), et renvoyer vers `brain setup` / `brain apply` comme méthode recommandée.
-3. **Audit rapide** : vérifier avec `grep` qu’aucun autre libellé personnel non-test ne reste dans `crates/`, `app/ui/src/` ou `presets/`.
-
----
-
-### T-011 · Synchronisation Git multi-machines automatique & import/export profil dans l’UI
-- statut : en revue
-- propriétaire : Jrcanas @ feat/t-011-git-sync-profile-ui
-- dépend de : —
-- phase : 6
-- critère de fin : `sy backup` et la boucle périodique de l’app/`sy daemon` peuvent tirer (`git pull --rebase --autostash` sûr) les commits distants même sans commit local ; les conflits sont détectés proprement (abort + notification claire sans perte de données) ; l’écran Coffres expose la config `git_backup`/`git_push` + bouton « Synchroniser maintenant » ; l’écran Réglages expose « Exporter / Importer un profil (sans secrets) » ; `just lint && just test` verts
-- notes : résout le constat C-003 ; rend le multi-machines (ex. MacBook ↔ PC fixe) transparent
-
-**Plan d’implémentation** :
-1. **Pull avant push sûr (`crates/sy-agents/src/git.rs` + `crates/sy-engine/src/backup.rs`)** :
-   - Dans `crates/sy-engine/src/backup.rs`, corriger la condition de ligne 99 : quand `push && cfg.git_push` (et coffre non marqué `Secret`), effectuer aussi un `git fetch origin` + `git pull --rebase --autostash` si le remote a des commits en avance, **même si aucun commit local n’a été créé** (pour récupérer les notes poussées depuis une autre machine !).
-   - En cas de conflit lors du rebase : exécuter `git rebase --abort` immédiatement pour laisser le coffre propre, journaliser dans `sy audit`, et renvoyer un état clair `conflict: true` + message actionnable (affiché dans `NotificationCenter` de l’app).
-   - Si des fichiers ont été tirés depuis le remote, déclencher une réindexation FTS5 incrémentale du coffre pour que `sy search` et le Cortex 3D voient aussitôt les nouvelles notes !
-2. **Planification automatique dans l’app et `sy daemon`** :
-   - Dans la boucle périodique existante (qui lance déjà le commit local toutes les 10 minutes), si le profil a `git_push = true` sur un coffre et `app.auto_sync_remote = true` (nouvelle option dans `sy-config`, défaut `false` pour compatibilité ascendante, activable en 1 clic), exécuter la synchro distante périodiquement (ex. toutes les 15–30 minutes et au démarrage de l’app), en respectant strictement la garde `Sensitivity::Secret`.
-3. **UI (`app/ui`)** :
-   - Dans **Coffres** (`Vaults`) : ajouter un encart de synchronisation Git par coffre (interrupteurs `Commit local auto`, `Synchroniser avec origin`, indicateur du dernier statut + bouton **« Synchroniser maintenant »** appelant une commande IPC `backup_vault`).
-   - Dans **Réglages** (`Settings`) : ajouter **« Exporter mon profil (sans secrets) »** et **« Importer un profil »** via `tauri-plugin-dialog` + commandes IPC `export_profile` / `import_profile` (réutilisant la logique déjà existante de `sy profile export/import`).
-4. **Tests** : test d’intégration git avec un bare remote + 2 clones (`machine_a`, `machine_b`) : A commit+push → B sans commit local lance `backup(push=true)` → B récupère la note de A et la trouve via `Engine::search` ; test de conflit provoqué → `rebase --abort` propre, aucune corruption.
-
----
-
-## Vague 2 — Fiabilité, Ingestion avancée & Productivité (V2)
-
-### T-012 · Capture Web propre & sécurisée (URL → note distillée + garde-fou SSRF)
-- statut : en revue
-- propriétaire : Jrcanas @ feat/t-012-web-capture-ssrf
-- dépend de : —
-- phase : 6
-- critère de fin : coller une URL `https://…` dans **Déposer** ou `sy add-url` (quand `app.allow_url_fetch = true`) extrait proprement l’article principal en Markdown (sans bruit de navigation/scripts), respecte un garde-fou SSRF strict dans `crates/sy-llm` (blocage IP privées/loopback/link-local/metadata cloud, HTTPS seul, redirections validées, taille et timeout bornés), trace la sortie dans `sy audit`, et les tests SSRF + `zero_network.rs` sont verts
-- notes : l’écran `Drop.tsx` mentionne déjà la capture Web ; cette tâche la rend robuste et irréprochable en sécurité
-
-**Plan d’implémentation** :
-1. **Garde-fou réseau SSRF (`crates/sy-llm`)** :
-   - Vérifier que toute récupération d’URL passe exclusivement par `crates/sy-llm`, refuse tout schéma autre que `https://`, résout le DNS et rejette toute IP privée/loopback/link-local/multicast/CGNAT (`127.0.0.0/8`, `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`, `169.254.0.0/16`, `::1`, `fc00::/7`, `fe80::/10`), plafonne la taille de réponse (ex. 5 Mio) et le timeout (15 s), et journalise dans `sy audit`.
-2. **Extraction article (`crates/sy-ingest`)** :
-   - Nettoyer le HTML (`<script>`, `<style>`, `<nav>`, `<footer>`, `<aside>`) pour extraire titre, auteur/date si présents et contenu principal lisible en Markdown propre, avec l’URL canonique dans le frontmatter (`source_url`).
-3. **CLI & UI** :
-   - Ajouter `sy add-url <https://...>` (refuse avec message clair si `app.allow_url_fetch = false`).
-   - Dans `Drop.tsx`, afficher un badge visuel quand une URL est collée et un lien direct vers Réglages si `allow_url_fetch` est désactivé.
-4. **Tests** : tests unitaires SSRF (IP privées, redirections vers loopback, non-HTTPS, payload géant) + tests d’extraction HTML → Markdown.
-
----
-
-### T-013 · Résilience SQLite, reprise après crash & entretien automatique de la base interne
-- statut : en revue
-- propriétaire : Jrcanas @ feat/t-013-sqlite-resilience
-- dépend de : —
-- phase : 6
-- critère de fin : au démarrage, les jobs restés `Running` après un crash sont remis en `Queued` proprement ; une sauvegarde `.bak-vN` est créée avant toute migration de schéma ; `sy db compact` (et purge automatique bornée des artefacts bruts terminés > N jours) maintient la base légère ; `sy doctor` vérifie `PRAGMA integrity_check` ; `just lint && just test` verts
-- notes : garantit zéro corruption ni croissance infinie de `sy.sqlite` sur plusieurs années d’usage
-
-**Plan d’implémentation** :
-1. **Reprise après crash (`crates/sy-queue` + `crates/sy-engine`)** :
-   - À l’ouverture de `Engine` (quand aucun autre worker actif ne tient le verrou), détecter les jobs restés en `Running` (process tué/coupure courant) et les repasser proprement en `Queued` avec une entrée dans le journal.
-2. **Sauvegarde avant migration (`crates/sy-queue`)** :
-   - Avant d’exécuter une migration de schéma SQLite (changement de version), copier `sy.sqlite` vers `sy.sqlite.bak-v<old>` (en conservant les 3 dernières sauvegardes max).
-3. **Entretien & diagnostic (`crates/sy-queue`, `crates/sy-cli`)** :
-   - Ajouter `sy db compact` (`VACUUM` + purge configurable des artefacts bruts `raw` des jobs `Applied`/`Skipped` plus vieux que `app.artifact_retention_days`, défaut 90 jours, sans jamais supprimer l’historique d’undo ou d’audit).
-   - Ajouter `PRAGMA quick_check` / `integrity_check` dans `sy doctor` (avec taille de la base et nombre de jobs par état).
-4. **Tests** : test de crash simulé (job laissé en `Running` → repris en `Queued` à la réouverture), test de backup pré-migration et test de compaction.
-
----
-
-### T-014 · Observabilité avancée des coûts LLM, alertes budget & export Audit/Usage
-- statut : en revue
-- propriétaire : Jrcanas @ feat/t-014-cost-observability-budget-export
-- dépend de : —
-- phase : 6
-- critère de fin : l’écran **Modèles** affiche la répartition des tokens et coûts par jour/fournisseur/pipeline avec prévision fin de mois ; une alerte discrète (non bloquante) apparaît à 80 % d’un budget configuré ; bouton d’export CSV/JSON pour l’usage et le journal d’audit (`sy audit --export` / UI) ; `just lint && just test && just gen-bindings` verts
-- notes : renforce la confiance de l’utilisateur sur sa facture API
-
-**Plan d’implémentation** :
-1. **Agrégations (`crates/sy-queue` + `crates/sy-engine`)** :
-   - Requêtes SQLite agrégeant `usage` sur les 30 derniers jours : par jour, par fournisseur, par pipeline (`ingest`, `capture`, `garden`, `embed`) + projection linéaire sur le mois en cours.
-   - Ajouter un type `UsageBreakdown` dans `sy-types` (`ts_rs::TS`) exposé par commande IPC et `sy status --json`.
-2. **Alertes budget douces (`crates/sy-engine/src/budget.rs`)** :
-   - Émettre un événement `BudgetWarning { scope, ratio }` une seule fois par période dès que la dépense franchit 80 % du plafond (affiché dans `NotificationCenter`).
-3. **Export propre** :
-   - Ajouter export CSV et JSON (garanti **sans secret**) de l’usage et de `sy audit` via CLI (`sy audit --format csv`) et via bouton dans **Audit** / **Modèles** (`tauri-plugin-dialog`).
-4. **UI (`app/ui/src/features/llm/` & `audit/`)** :
-   - Mini-histogramme SVG pur (zéro librairie lourde, 100 % tokens CSS) des 14/30 derniers jours + ventilation par pipeline + mise à jour facile de `pricing.toml` via surcharge `<config>/presets/pricing.toml`.
-
----
-
-### T-015 · Ingestion enrichie & capture multi-agents (Gemini CLI, exports Notion/ChatGPT/Claude)
-- statut : en revue
-- propriétaire : Jrcanas @ feat/t-015-multi-agent-zip-ingest
-- dépend de : —
-- phase : 6
-- critère de fin : `sy capture` supporte un format générique documenté + Gemini CLI en plus de Claude Code et Codex ; l’ingestion d’exports ZIP (Notion Markdown+CSV, exports ChatGPT/Claude multi-conversations) découpe proprement chaque conversation/page avec déduplication SHA-256 par élément ; tests d’intégration sur fixtures réelles verts
-- notes : ouvre Synapse à d’autres outils d’IA sans enfermer l’utilisateur dans un seul client
-
-**Plan d’implémentation** :
-1. **Capture multi-agents (`crates/sy-ingest/src/capture.rs` + `crates/sy-cli/src/capture.rs`)** :
-   - Ajouter la détection et le parsing des transcripts Gemini CLI et d’un format JSONL générique documenté (`{"role":"user"|"assistant","content":"..."}`), avec tests sur fixtures dédiées.
-2. **Imports ZIP multi-éléments (`crates/sy-ingest`)** :
-   - Améliorer la gestion des exports Notion (ZIP contenant `.md` + `.csv` + médias liés : nettoyage des suffixes UUID hexadécimaux Notion dans les noms de fichiers/liens) et des exports ChatGPT/Claude volumineux (déduplication par identifiant/hash de conversation pour ne jamais ré-ingérer les 200 anciennes conversations à chaque nouvel export).
-3. **Documentation** : mettre à jour `docs/extending/add-converter.md` et la liste des formats supportés dans `README.md`.
-
----
-
-### T-016 · Revue par lots (batch review), raccourcis clavier & édition inline des `WritePlan`
-- statut : en revue
-- propriétaire : Jrcanas @ feat/t-016-batch-review-shortcuts-inline-edit
-- dépend de : —
-- phase : 6
-- critère de fin : l’écran **À réviser** permet de filtrer par coffre/origine, de sélectionner plusieurs plans pour les approuver/rejeter/envoyer en Inbox en une action, d’éditer inline le titre/dossier/tags/corps Markdown avec diff mis à jour en temps réel, et de tout piloter au clavier (`j`/`k`/`a`/`r`/`i`/`e`/`u`) ; `sy review approve --all --vault <id>` disponible en CLI ; tests Vitest et Rust verts
-- notes : rend la revue quotidienne agréable même après une grosse session d’import
-
-**Plan d’implémentation** :
-1. **CLI & Engine (`crates/sy-engine`, `crates/sy-cli`)** :
-   - Ajouter `sy review approve --all [--vault <id>] [--pipeline <name>]` et `sy review reject --all ...` (avec `--dry-run` optionnel).
-   - Ajouter une commande IPC `batch_review(job_ids: Vec<JobId>, action: ReviewAction)` renvoyant un rapport détaillé (réussites / conflits / erreurs, aucun échec silencieux).
-2. **UI (`app/ui/src/features/review/`)** :
-   - Cases à cocher + barre d’actions groupées contextuelle (Approuver la sélection, Envoyer en Inbox, Rejeter).
-   - Mode édition inline du plan (titre, dossier cible parmi les dossiers autorisés du coffre, tags YAML, contenu Markdown) avec validation côté Rust avant application (`sy-vault`).
-   - Raccourcis clavier (inactifs quand un champ texte a le focus) affichés discrètement et listés dans la Palette.
-3. **Tests** : tests Vitest sur la sélection multiple, les raccourcis clavier et le mode édition + tests Rust sur `batch_review`.
-
----
-
-### T-017 · Gestionnaire de plugins WASM dans l’UI & plugins utiles prêts à l’emploi
-- statut : en revue
-- propriétaire : Jrcanas @ feat/t-017-wasm-plugin-manager-and-plugins
-- dépend de : —
-- phase : 6
-- critère de fin : l’UI expose une section Plugins permettant de lister, activer/désactiver par pipeline et tester un plugin WASM sur un texte d’exemple en bac à sable (`wasmi`) ; deux plugins concrets et utiles (`normaliser-frontmatter` et `nettoyer-transcript`) sont livrés dans `plugins/` avec leurs tests ; `just lint && just test` verts
-- notes : valorise le moteur sandboxé `sy-plugins` déjà existant sans ouvrir aucune faille
-
-**Plan d’implémentation** :
-1. **Commandes IPC (`crates/sy-plugins`, `crates/sy-engine`, `app/src-tauri`)** :
-   - `list_plugins()` (nom, chemin, statut activé/désactivé, pipelines associés), `toggle_plugin(name, pipeline, enabled)`, `test_plugin(name, sample_text)` (exécuté en sandbox `wasmi` avec limite stricte de fuel/mémoire).
-2. **Deux plugins utiles (`plugins/`)** :
-   - `plugins/normaliser-frontmatter/` : normalise les tags (minuscules, sans accents/espaces), trie et déduplique.
-   - `plugins/nettoyer-transcript/` : supprime les hésitations/timestamps bruts des transcriptions Whisper avant distillation.
-3. **UI (`app/ui/src/features/settings/` ou panneau dédié)** :
-   - Carte propre listant les plugins, interrupteurs par pipeline, et zone de test rapide « Entrée → Sortie » avec temps d’exécution en ms.
-
----
-
 ## Vague 3 — Finition Pixel-Perfect, Accessibilité, Performance & Distribution (V3)
 
 ### T-018 · Audit & polish Pixel-Perfect UI (16 écrans, thèmes, responsive, zéro warning build)
 - statut : à faire
 - propriétaire : —
-- dépend de : T-002, T-003, T-004, T-011, T-014, T-016
+- dépend de : T-002, T-003 (T-004, T-011, T-014, T-016 faits)
 - phase : 6
 - critère de fin : zéro warning au `npm --prefix app/ui run build` (warning `INEFFECTIVE_DYNAMIC_IMPORT` de `Palette.tsx` corrigé) ; les 16 écrans sont cohérents et sans défaut visuel de `720×520` à `2560×1440` en mode clair, sombre et `prefers-reduced-motion: reduce` ; zéro couleur/espacement magique hors `tokens.css` ; tests Vitest verts
 - notes : passe complète de finition visuelle « pixel-perfect » sur toute l’application
@@ -515,27 +236,6 @@ flowchart LR
 3. **Contrastes** :
    - Auditer et ajuster les tokens `--fg-muted` / `--fg-faint` / badges sur fonds clairs, sombres et `liquid-glass.css` pour garantir ≥ 4.5:1 (texte normal) et ≥ 3:1 (grands textes / contrôles).
 4. **Tests** : tests Vitest couvrant le focus trap, la fermeture `Escape`, les `aria-label` et un test de contraste programmatique sur la table des tokens de `tokens.css`.
-
----
-
-### T-020 · Performance sur gros coffres (10 000+ notes), Cortex 3D adaptatif & sobriété énergétique
-- statut : en revue
-- propriétaire : Jrcanas @ feat/t-020-perf-10k-notes-cortex-lod-power
-- dépend de : —
-- phase : 6
-- critère de fin : l’indexation, la recherche et la navigation UI restent fluides sur un coffre synthétique de 10 000 notes ; les listes longues (**Historique**, **File**, **Recherche**, **Audit**) sont virtualisées/paginées ; le Cortex 3D applique un LOD automatique, se met en pause quand la fenêtre est masquée ou en mode batterie critique, et libère proprement ses ressources WebGL ; temps de démarrage `sy` < 30 ms vérifié
-- notes : garantit que Synapse reste aussi rapide après 3 ans d’utilisation qu’au premier jour
-
-**Plan d’implémentation** :
-1. **Base de données & index (`crates/sy-queue`, `crates/sy-engine`)** :
-   - Vérifier les index SQLite sur `jobs(state, updated_at)`, `audit(at)`, `usage(at, provider)` et `fts` ; ajouter une pagination par curseur/offset propre sur l’historique, la file et l’audit.
-   - Écrire un test/benchmark reproductible générant 10 000 notes Markdown factices et mesurant le temps d’indexation incrémentale et de recherche (< 100 ms).
-2. **Virtualisation UI (`app/ui`)** :
-   - Virtualiser ou paginer avec « Charger plus » fluide les listes longues dans `History.tsx`, `Queue.tsx`, `Audit.tsx` et `Search.tsx` afin de garder < 100 nœuds DOM rendus simultanément.
-3. **Cortex 3D & sobriété (`app/ui/src/features/dashboard/cortex/`)** :
-   - Plafonner/regrouper intelligemment les nœuds affichés au-delà d’un seuil (ex. 1 500 nœuds max avec agrégation par dossier/cluster) pour maintenir 60 fps sans chauffer le GPU.
-   - Mettre la boucle `requestAnimationFrame` en pause dès `document.hidden === true`, fenêtre minimisée, ou régime thermique `quiet`/batterie faible remonté par `sy-system`.
-   - Vérifier l’appel complet à `.dispose()` sur toutes les géométries, matériaux, textures et renderer Three.js au démontage.
 
 ---
 
@@ -579,7 +279,7 @@ flowchart LR
 ### T-023 · Suite E2E complète, tests adversariaux / fuzzing parsers & CI bétonnée
 - statut : à faire
 - propriétaire : —
-- dépend de : T-006, T-008, T-009, T-011, T-012, T-019, T-020
+- dépend de : T-006, T-009, T-019 (T-008, T-011, T-012, T-020 faits)
 - phase : 7
 - critère de fin : un test d’intégration bout-en-bout exerce tout le cycle (`sy init --from-brain` → ingestion + capture → revue/auto-apply → recherche hybride → `sy mcp` → `sy garden --consolidate` → `sy undo` → `sy backup` multi-machines) ; corpus adversarial de tests sur `sy-ingest`, `sy-vault`, `sy-config` et `sy mcp` sans aucun panic ; `just ci` vert sur Ubuntu, macOS et Windows
 - notes : dernier filet de sécurité avant la release V1.0.0
