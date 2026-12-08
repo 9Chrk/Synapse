@@ -2670,3 +2670,43 @@ fn sy107_manual_garden_indexes_new_wikilinks_in_fts5() {
         "après garden, le wikilien ajouté dans BetaTargetConcept doit être immédiatement trouvable en FTS5 : {after:?}"
     );
 }
+
+#[test]
+fn export_reimport_deduplicates_unchanged_items_by_sha256() {
+    let env = env("auto", "");
+    env.e.set_provider_override("cloud", Mock::new("cloud", ProviderKind::Api, distill_reply("01-Cours")));
+
+    let conv1 = serde_json::json!({
+        "id": "conv-1",
+        "title": "Conversation Un",
+        "chat_messages": [{"sender": "human", "text": "Question alpha"}]
+    });
+    let conv2 = serde_json::json!({
+        "id": "conv-2",
+        "title": "Conversation Deux",
+        "chat_messages": [{"sender": "human", "text": "Question beta"}]
+    });
+    let conv3 = serde_json::json!({
+        "id": "conv-3",
+        "title": "Conversation Trois",
+        "chat_messages": [{"sender": "human", "text": "Question gamma"}]
+    });
+
+    // Import 1 : 2 conversations -> 2 jobs Applied.
+    let export1 = serde_json::to_string(&vec![&conv1, &conv2]).unwrap();
+    drop_file(&env, "conversations.json", &export1);
+    env.e.run_until_idle(20).unwrap();
+    assert_eq!(env.e.queue.list(Some(JobState::Applied), 20).unwrap().len(), 2);
+
+    // Import 2 : mêmes 2 conversations + conv-3 -> seul conv-3 est appliqué (total 3 Applied).
+    let export2 = serde_json::to_string(&vec![&conv1, &conv2, &conv3]).unwrap();
+    drop_file(&env, "conversations.json", &export2);
+    env.e.run_until_idle(20).unwrap();
+    assert_eq!(env.e.queue.list(Some(JobState::Applied), 20).unwrap().len(), 3);
+
+    // Import 3 : sous-ensemble déjà importé (SHA d'archive différent) -> job sauté (0 nouveau job appliqué).
+    let unchanged = drop_file(&env, "conversations.json", &serde_json::to_string(&vec![&conv2, &conv3]).unwrap());
+    env.e.run_until_idle(20).unwrap();
+    assert_eq!(job(&env, &unchanged.id).state, JobState::Skipped);
+    assert_eq!(env.e.queue.list(Some(JobState::Applied), 20).unwrap().len(), 3);
+}

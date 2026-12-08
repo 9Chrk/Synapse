@@ -422,8 +422,8 @@ flowchart LR
 ---
 
 ### T-015 · Ingestion enrichie & capture multi-agents (Gemini CLI, exports Notion/ChatGPT/Claude)
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-015-multi-agent-zip-ingest
 - dépend de : —
 - phase : 6
 - critère de fin : `sy capture` supporte un format générique documenté + Gemini CLI en plus de Claude Code et Codex ; l’ingestion d’exports ZIP (Notion Markdown+CSV, exports ChatGPT/Claude multi-conversations) découpe proprement chaque conversation/page avec déduplication SHA-256 par élément ; tests d’intégration sur fixtures réelles verts

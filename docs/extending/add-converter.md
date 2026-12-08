@@ -21,6 +21,8 @@ impl Converter for EpubConverter {
 }
 ```
 
+**Exports multi-éléments (ChatGPT/Claude, Notion ZIP)** : `ChatExportConverter` émet un `Doc` par page/conversation (`.md`, `.csv` convertis en tables, médias Notion recensés sans réseau et suffixes UUID 32 hex retirés). Renseigner `("item_sha256", sha)` dans `Doc.meta` permet au pipeline (`sy-engine`) d'éviter de ré-ingérer les éléments inchangés d'un nouvel export.
+
 **Format nécessitant un outil local (`NeedsTool`)** : renvoyer `Converted::NeedsTool("ocr")` quand le texte n'est pas extractible (ex. PDF scanné). Le moteur (`sy-engine/src/ocr.rs`) exécute l'outil via `sy-agents`, **depuis l'artefact `raw`** ; un PDF est rasterisé page par page (`sy_ingest::pdf::PdfRaster`) puis OCRisé image par image, jamais passé brut à tesseract (ADR 0008). Bornes : `sy_ingest::pdf::limits`.
 
 **Vérifier** : `cargo test -p sy-ingest && just lint`
