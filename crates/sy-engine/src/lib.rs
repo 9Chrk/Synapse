@@ -14,6 +14,7 @@ pub mod context;
 pub mod courses;
 pub mod graph;
 pub mod history;
+pub mod mcp;
 mod ocr;
 pub mod pipeline;
 pub mod prompts;
@@ -2258,6 +2259,11 @@ impl Engine {
 
     pub(crate) fn redactor(&self) -> Arc<Redactor> {
         self.redactor_cache.read().unwrap_or_else(|x| x.into_inner()).clone()
+    }
+
+    /// Masque les éventuels secrets d'un texte selon le redacteur courant.
+    pub fn scrub_secrets(&self, text: &str) -> String {
+        self.redactor().scrub(text)
     }
 
     /// Démarre les watchers et un worker en tâche de fond (mode daemon / app).
