@@ -453,6 +453,26 @@ impl Vault {
                     state.insert(dest, (None, c, Some(target.clone())));
                     continue;
                 }
+                WriteOp::ReplaceMarkedBlock { start_marker, end_marker, body, .. } => {
+                    let c = current.clone().ok_or_else(|| SyError::Other(format!("{target} n'existe pas")))?;
+                    render::replace_marked_block(&c, start_marker, end_marker, body, today)?
+                }
+                WriteOp::PruneBullets { bullets, .. } => {
+                    let c = current.clone().ok_or_else(|| SyError::Other(format!("{target} n'existe pas")))?;
+                    render::prune_bullets(&c, bullets, today)?
+                }
+                WriteOp::ArchiveSection { heading, archive_path, .. } => {
+                    let c = current.clone().ok_or_else(|| SyError::Other(format!("{target} n'existe pas")))?;
+                    let archive_rel = Self::note_rel(archive_path);
+                    self.jail(&archive_rel)?;
+                    if !self.folder_allowed(&archive_rel) {
+                        return Err(SyError::FolderNotAllowed(archive_rel));
+                    }
+                    if !state.contains_key(&archive_rel) && !self.exists(&archive_rel) {
+                        return Err(SyError::Conflict(format!("archive cible absente avant archivage : {archive_rel}")));
+                    }
+                    render::archive_section(&c, heading, &archive_rel, today)?
+                }
             };
             match new {
                 Some(after) => {

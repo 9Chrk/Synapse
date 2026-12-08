@@ -1860,6 +1860,50 @@ impl Engine {
         Ok(n)
     }
 
+    /// Consolidation mémoire déterministe (`sy garden --consolidate`) : déduplication de puces,
+    /// archivage des récaps anciens et mise à jour de `00-Index/MEMORY.md` via `WritePlan`
+    /// appliqué et annulable par `sy-vault` (`--dry-run` ne modifie rien).
+    pub fn garden_consolidate(&self, vault: &str, dry_run: bool) -> SyResult<sy_garden::ConsolidateReport> {
+        let profile = self.profile();
+        let v = self.open_vault_existing(vault)?;
+        let cp = sy_garden::consolidate_plan(&v, &profile, &today())?;
+        let mut rep = cp.report;
+        rep.dry_run = dry_run;
+        let Some(plan) = cp.plan else {
+            return Ok(rep);
+        };
+        if dry_run {
+            return Ok(rep);
+        }
+
+        let _gate = self.lock_writes()?;
+        let mut consolidate_id: Option<String> = None;
+        let res = v.apply_with_intent(&plan, &today(), |applied_rep| {
+            let j = self.create_garden_job(&v.id, "garden-consolidate")?;
+            self.queue.begin_vault_write(&j.id, &GardenWriteIntent { vault: &v.id, report: applied_rep })?;
+            consolidate_id = Some(j.id);
+            Ok(())
+        });
+        match res {
+            Ok(r) => {
+                if let Some(id) = consolidate_id {
+                    self.queue.commit_vault_write(&id, &v.id, "garden_consolidate", &r.written, &r.undo)?;
+                    self.index_written(&v.id, &r.written);
+                    rep.job_id = Some(id);
+                }
+                rep.files_touched = r.written;
+                Ok(rep)
+            }
+            Err(err) => {
+                if let Some(id) = consolidate_id {
+                    let _ = self.queue.discard_write_intent(&id);
+                    let _ = self.queue.set_state(&id, JobState::Cancelled, Some("consolidation interrompue"));
+                }
+                Err(err)
+            }
+        }
+    }
+
     pub(crate) fn egress_sink(&self) -> Arc<dyn EgressSink> {
         Arc::new(AuditSink { queue: self.queue.clone(), hub: self.hub.clone(), audit_errors: self.audit_errors.clone() })
     }

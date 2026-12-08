@@ -4,7 +4,7 @@
 
 **Invariants**
 - Aucune IO (ni fichier, ni réseau, ni process). Seule horloge : `now_iso()` / `today()`.
-- `WriteOp` n'a ni `Delete` ni `Overwrite`.
+- `WriteOp` n'a ni `Delete` ni `Overwrite` arbitraires ; ses mutations ciblées (`ReplaceMarkedBlock`, `PruneBullets`, `ArchiveSection`) sont strictement bornées et intégralement réversibles via `sy undo`.
 - `ProviderKind::allows(Secret)` n'est vrai que pour `Local`.
 - `DistillOutput::validate` est la barrière contre une sortie LLM malveillante : longueurs, enums, chemins relatifs (`is_safe_relative`).
 - `DistillOutput::normalize(default_type)` (pure) est appelée **avant** `validate` : tags (minuscules, sans `#`, espaces → `-`, dédoublonnés, ≤ 8 × 40 car.) et `note_type` (≤ 30 car., repli `default_type`) sont corrigés au lieu de rejeter le job. `validate` reste strict ; ses messages sont lisibles en français (affichés dans l’UI).

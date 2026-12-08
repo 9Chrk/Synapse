@@ -34,6 +34,14 @@ pub struct CaptureCfg {
     pub runbooks_dir: String,
     pub architecture_dir: String,
     pub index_note: String,
+    /// Applique automatiquement les captures destinées à `capture.vault` (annulables par `sy undo`),
+    /// tout en préservant la politique (`review`) sur les dépôts manuels et `prefs_vault`.
+    #[serde(default = "d_true")]
+    pub auto_apply: bool,
+}
+
+fn d_true() -> bool {
+    true
 }
 
 impl Default for CaptureCfg {
@@ -54,6 +62,7 @@ impl Default for CaptureCfg {
             runbooks_dir: "03-Debug-Runbooks".into(),
             architecture_dir: "02-Architecture".into(),
             index_note: "00-Index/MEMORY".into(),
+            auto_apply: true,
         }
     }
 }

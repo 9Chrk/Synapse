@@ -2670,3 +2670,68 @@ fn sy107_manual_garden_indexes_new_wikilinks_in_fts5() {
         "après garden, le wikilien ajouté dans BetaTargetConcept doit être immédiatement trouvable en FTS5 : {after:?}"
     );
 }
+
+#[test]
+fn t008_garden_consolidate_and_undo_restores_byte_for_byte() {
+    let env = env("review", "  [vaults.folders.\"00-Index\"]\n  [vaults.folders.\"01-Projets\"]\n");
+    std::fs::create_dir_all(env.vault.join("00-Index")).unwrap();
+    std::fs::create_dir_all(env.vault.join("01-Projets")).unwrap();
+    let proj_path = env.vault.join("01-Projets/synapse.md");
+    let mem_path = env.vault.join("00-Index/MEMORY.md");
+
+    let orig_proj = "\
+---
+title: Synapse
+type: projet
+tags: [project]
+created: 2025-01-01
+updated: 2025-01-01
+---
+# Synapse
+
+## Faits
+- Activer le mode WAL SQLite sur toutes les connexions
+- activer le mode wal sqlite sur toutes les connexions !
+- Vérifier les frontières CI avant chaque PR
+
+## Récap 2024-05-01
+Ancien récapitulatif de mai 2024.
+";
+    let orig_mem = "\
+---
+title: Mémoire
+type: index
+---
+En-tête manuel intouchable.
+<!-- sy:memory:start -->
+Ancien index
+<!-- sy:memory:end -->
+Pied de page manuel intouchable.
+";
+    std::fs::write(&proj_path, orig_proj).unwrap();
+    std::fs::write(&mem_path, orig_mem).unwrap();
+
+    // Dry-run : aucune modification sur disque.
+    let dry = env.e.garden_consolidate("main", true).unwrap();
+    assert!(dry.dry_run && dry.job_id.is_none());
+    assert_eq!(dry.duplicates_pruned, 1);
+    assert_eq!(dry.recaps_archived, 1);
+    assert!(dry.memory_index_updated);
+    assert_eq!(std::fs::read_to_string(&proj_path).unwrap(), orig_proj);
+    assert_eq!(std::fs::read_to_string(&mem_path).unwrap(), orig_mem);
+
+    // Application réelle.
+    let rep = env.e.garden_consolidate("main", false).unwrap();
+    let jid = rep.job_id.clone().expect("job_id attendu");
+    assert!(!rep.dry_run);
+    assert!(env.vault.join("01-Projets/Archives/synapse-2024.md").exists());
+    let mem_after = std::fs::read_to_string(&mem_path).unwrap();
+    assert!(mem_after.contains("En-tête manuel intouchable.") && mem_after.contains("Pied de page manuel intouchable."));
+    assert!(mem_after.contains("[[01-Projets/synapse|Synapse]]"));
+
+    // Undo restaure l'état initial à l'octet près et retire la note d'archive créée.
+    env.e.undo_job(&jid).unwrap();
+    assert_eq!(std::fs::read_to_string(&proj_path).unwrap(), orig_proj);
+    assert_eq!(std::fs::read_to_string(&mem_path).unwrap(), orig_mem);
+    assert!(!env.vault.join("01-Projets/Archives/synapse-2024.md").exists());
+}
