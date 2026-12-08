@@ -397,12 +397,24 @@ export function mockBackend(): Backend {
       profile = { ...profile, app: { ...profile.app, allow_url_fetch: enabled } };
       return enabled;
     },
-    backupVaults: async (vault) => [
-      { vault: vault ?? "perso", files: 2, committed: true, skipped_no_repo: false, pushed: null, error: null },
+    backupVaults: async (vault, push) => [
+      {
+        vault: vault ?? "perso",
+        files: 2,
+        committed: true,
+        pulled: 0,
+        conflict: false,
+        skipped_no_repo: false,
+        pushed: push ? true : null,
+        error: null,
+      },
     ],
+    exportProfile: async () => "/tmp/synapse-profile.toml",
+    importProfile: async () => "/tmp/synapse-profile.toml",
     reindexNotes: async () => MOCK_NOTE_COUNT,
     cortexGraph: async () => ({ vaults: [], nodes: [], edges: [], total_notes: 0, truncated: false, ambiguous_links: 0, unresolved_links: 0 }),
     questionnaire: async () => questions,
+    detectAgentBrain: async () => null,
     finishOnboarding: async () => null,
     scanVaultPath: async (path) => {
       const p = path.trim().replace(/[\\/]+$/, "");
@@ -421,6 +433,10 @@ export function mockBackend(): Backend {
       const [next, diff] = applyMockPreset(presetOf(id), profile);
       profile = next;
       return diff;
+    },
+    setLaunchAtLogin: async (enabled) => {
+      profile = { ...profile, app: { ...profile.app, launch_at_login: enabled } };
+      return enabled;
     },
     onEvent: async (cb) => {
       listeners.push(cb);
