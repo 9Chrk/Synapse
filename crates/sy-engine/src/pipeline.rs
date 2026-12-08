@@ -6,7 +6,7 @@
 use crate::ocr::{ocr_pdf_selected_pages, PageOcr, SelectedPagesOcr};
 use crate::Engine;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
 use sy_ingest::pdf::{limits as pdf_limits, PdfPageAnalysis, PdfRaster};
@@ -56,6 +56,15 @@ fn d_chars() -> usize {
 }
 fn d_out() -> u32 {
     4_000
+}
+
+/// Liste triée des noms de pipelines disponibles (presets utilisateur > disque > embarqués).
+pub fn list_names(user: &Path, bundled: &Path) -> Vec<String> {
+    sy_config::presets::list_presets(Some(user), Some(bundled), "pipelines", "toml")
+        .into_iter()
+        .map(|(stem, _, _)| stem)
+        .filter(|stem| !stem.is_empty() && stem.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'))
+        .collect()
 }
 
 /// Charge `pipelines/<name>.toml` (presets utilisateur > disque > embarqués).
@@ -1128,5 +1137,106 @@ impl Engine {
             }
         }
         Err(SyError::Config(format!("plugin introuvable : {name}")))
+    }
+
+    /// Liste tous les plugins WASM découverts (utilisateur prioritaire sur livré) et leurs pipelines actifs.
+    pub fn list_plugins(&self) -> SyResult<PluginsOverview> {
+        let pipelines = list_names(&self.paths.user_presets(), &self.presets_dir);
+        let mut by_plugin: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for pipe_name in &pipelines {
+            if let Ok(cfg) = self.pipeline(pipe_name) {
+                for pname in cfg.plugins {
+                    by_plugin.entry(pname).or_default().push(pipe_name.clone());
+                }
+            }
+        }
+
+        let dirs = [(self.paths.config_dir.join("plugins"), true), (self.presets_dir.join("../plugins"), false)];
+        let mut seen_folders: BTreeSet<String> = BTreeSet::new();
+        let mut seen_names: BTreeSet<String> = BTreeSet::new();
+        let mut plugins: Vec<PluginInfo> = Vec::new();
+
+        for (dir, user_installed) in dirs {
+            for (plug_path, loaded) in sy_plugins::discover(&dir) {
+                let folder = plug_path.file_name().and_then(|s| s.to_str()).unwrap_or("").to_string();
+                if folder.is_empty() || !seen_folders.insert(folder.clone()) {
+                    continue;
+                }
+                match loaded {
+                    Ok(plugin) => {
+                        let name = plugin.manifest.name.clone();
+                        if !seen_names.insert(name.clone()) {
+                            continue;
+                        }
+                        let active_pipes = by_plugin.remove(&name).unwrap_or_default();
+                        plugins.push(PluginInfo {
+                            name,
+                            version: plugin.manifest.version,
+                            description: plugin.manifest.description,
+                            stage: plugin.manifest.stage,
+                            permissions: plugin.manifest.permissions,
+                            path: plug_path.display().to_string(),
+                            user_installed,
+                            enabled: !active_pipes.is_empty(),
+                            pipelines: active_pipes,
+                            error: None,
+                        });
+                    }
+                    Err(e) => {
+                        if !seen_names.insert(folder.clone()) {
+                            continue;
+                        }
+                        let active_pipes = by_plugin.remove(&folder).unwrap_or_default();
+                        plugins.push(PluginInfo {
+                            name: folder,
+                            version: String::new(),
+                            description: String::new(),
+                            stage: "redact".into(),
+                            permissions: vec![],
+                            path: plug_path.display().to_string(),
+                            user_installed,
+                            enabled: !active_pipes.is_empty(),
+                            pipelines: active_pipes,
+                            error: Some(e.to_string()),
+                        });
+                    }
+                }
+            }
+        }
+
+        plugins.sort_by(|a, b| a.name.cmp(&b.name));
+        Ok(PluginsOverview { plugins, pipelines })
+    }
+
+    /// Active ou désactive un plugin WASM sur un pipeline et persiste atomiquement la surcharge utilisateur.
+    pub fn toggle_plugin(&self, name: &str, pipeline: &str, enabled: bool) -> SyResult<PluginsOverview> {
+        if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+            return Err(SyError::Config(format!("nom de plugin invalide : {name}")));
+        }
+        if enabled {
+            self.load_plugin(name)?;
+        }
+        let mut cfg = self.pipeline(pipeline)?;
+        if enabled {
+            if !cfg.plugins.iter().any(|p| p == name) {
+                cfg.plugins.push(name.to_string());
+            }
+        } else {
+            cfg.plugins.retain(|p| p != name);
+        }
+        let toml_text = toml::to_string_pretty(&cfg).map_err(|e| SyError::Config(format!("sérialisation pipeline {pipeline} : {e}")))?;
+        self.paths.write_user_pipeline(pipeline, &toml_text)?;
+        self.list_plugins()
+    }
+
+    /// Exécute un plugin WASM en bac à sable sur un texte d'exemple et masque tout secret éventuel en sortie.
+    pub fn test_plugin(&self, name: &str, sample_text: &str) -> SyResult<PluginTestResult> {
+        let plugin = self.load_plugin(name)?;
+        let t0 = std::time::Instant::now();
+        let raw = plugin.process_sandbox_test(sample_text)?;
+        let duration_ms = t0.elapsed().as_millis() as u64;
+        let output = self.redactor().scrub(&raw);
+        let changed = output != sample_text;
+        Ok(PluginTestResult { plugin: plugin.manifest.name, output, duration_ms, changed })
     }
 }

@@ -655,6 +655,24 @@ async fn test_provider(s: State<'_, ManagedState>, id: String) -> R<Usage> {
 }
 
 #[tauri::command]
+async fn list_plugins(s: State<'_, ManagedState>) -> R<sy_types::PluginsOverview> {
+    let eng = ready_engine(&s)?.engine;
+    tauri::async_runtime::spawn_blocking(move || eng.list_plugins()).await.map_err(e)?.map_err(e)
+}
+
+#[tauri::command]
+async fn toggle_plugin(s: State<'_, ManagedState>, name: String, pipeline: String, enabled: bool) -> R<sy_types::PluginsOverview> {
+    let eng = ready_engine(&s)?.engine;
+    tauri::async_runtime::spawn_blocking(move || eng.toggle_plugin(&name, &pipeline, enabled)).await.map_err(e)?.map_err(e)
+}
+
+#[tauri::command]
+async fn test_plugin(s: State<'_, ManagedState>, name: String, sample_text: String) -> R<sy_types::PluginTestResult> {
+    let eng = ready_engine(&s)?.engine;
+    tauri::async_runtime::spawn_blocking(move || eng.test_plugin(&name, &sample_text)).await.map_err(e)?.map_err(e)
+}
+
+#[tauri::command]
 fn recent_usage(s: State<'_, ManagedState>, limit: usize) -> R<Vec<Usage>> {
     ready_engine(&s)?.engine.queue.recent_usage(limit.min(5000)).map_err(e)
 }
@@ -1189,6 +1207,9 @@ pub fn run() {
             confirm_secret_binding,
             remove_provider,
             test_provider,
+            list_plugins,
+            toggle_plugin,
+            test_plugin,
             recent_usage,
             usage_breakdown,
             pricing_toml,

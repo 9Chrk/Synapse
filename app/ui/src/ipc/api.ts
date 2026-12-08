@@ -32,11 +32,14 @@ import type { FoundVault } from "./generated/FoundVault";
 import type { RouteExplanation } from "./generated/RouteExplanation";
 import type { ThermalMode } from "./generated/ThermalMode";
 import type { ThermalStatus } from "./generated/ThermalStatus";
+import type { PluginInfo } from "./generated/PluginInfo";
+import type { PluginTestResult } from "./generated/PluginTestResult";
+import type { PluginsOverview } from "./generated/PluginsOverview";
 import type { BatchReviewItemError } from "./generated/BatchReviewItemError";
 import type { BatchReviewReport } from "./generated/BatchReviewReport";
 import type { ReviewAction } from "./generated/ReviewAction";
 
-export type { BatchReviewItemError, BatchReviewReport, ReviewAction };
+export type { PluginInfo, PluginTestResult, PluginsOverview, BatchReviewItemError, BatchReviewReport, ReviewAction };
 import type { CortexGraphData } from "./generated/CortexGraphData";
 import type { CortexVaultInfo } from "./generated/CortexVaultInfo";
 import type { CortexNoteNode } from "./generated/CortexNoteNode";
@@ -396,6 +399,12 @@ export interface Backend {
   previewPreset(id: string): Promise<PresetDiff>;
   /** Ajoute un preset au profil : idempotent, n'écrase rien. */
   applyPreset(id: string): Promise<PresetDiff>;
+  /** Plugins WASM découverts et pipelines disponibles. */
+  listPlugins(): Promise<PluginsOverview>;
+  /** Active ou désactive un plugin WASM sur un pipeline. */
+  togglePlugin(name: string, pipeline: string, enabled: boolean): Promise<PluginsOverview>;
+  /** Teste un plugin WASM en bac à sable sans modifier de fichier. */
+  testPlugin(name: string, sampleText: string): Promise<PluginTestResult>;
   /** Sélecteur natif OS de fichiers (multi-sélection). */
   pickFiles?(): Promise<string[]>;
   /** Sélecteur natif OS d'un dossier. */
@@ -488,6 +497,9 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     listPresets: () => invoke("list_presets"),
     previewPreset: (id) => invoke("preview_preset", { id }),
     applyPreset: (id) => invoke("apply_preset", { id }),
+    listPlugins: () => invoke("list_plugins"),
+    togglePlugin: (name, pipeline, enabled) => invoke("toggle_plugin", { name, pipeline, enabled }),
+    testPlugin: (name, sampleText) => invoke("test_plugin", { name, sampleText }),
     pickFiles: () => invoke("pick_files"),
     pickFolder: () => invoke("pick_folder"),
     pickFolderFiles: () => invoke("pick_folder_files"),

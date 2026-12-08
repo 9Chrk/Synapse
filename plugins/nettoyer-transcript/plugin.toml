@@ -1,0 +1,6 @@
+name = "nettoyer-transcript"
+version = "0.1.0"
+description = "Supprime les timestamps bruts (Whisper, SRT, VTT) et les hésitations orales avant la distillation."
+stage = "redact"
+permissions = ["text"]
+module = "nettoyer-transcript.wat"

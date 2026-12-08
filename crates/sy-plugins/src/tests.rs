@@ -19,7 +19,7 @@ fn manifest(name: &str) -> Manifest {
 #[test]
 fn shipped_examples_work() {
     let found = discover(&plugins_dir());
-    assert_eq!(found.len(), 2);
+    assert_eq!(found.len(), 4);
     let up = Plugin::load_dir(&plugins_dir().join("majuscules")).unwrap();
     assert_eq!(up.process("Bonjour é!").unwrap(), "BONJOUR é!");
     let sp = Plugin::load_dir(&plugins_dir().join("espaces")).unwrap();
@@ -27,6 +27,56 @@ fn shipped_examples_work() {
     // grosse entrée : la mémoire grandit
     let big = "x ".repeat(200_000);
     assert_eq!(sp.process(&big).unwrap().len(), big.len() - 1);
+}
+
+#[test]
+fn normaliser_frontmatter_normalizes_sorts_dedups_and_keeps_body() {
+    let p = Plugin::load_dir(&plugins_dir().join("normaliser-frontmatter")).unwrap();
+
+    // Syntaxe inline avec accents, majuscules, espaces, # et doublons
+    let inline = "---\ntitle: Réunion\ntags: [Éducation, \"Projet Web\", #algo, education, #Algo, Cœur d'Étude]\n---\n\n# Corps avec #TagIntact\nTexte À Conserver.\n";
+    let out = p.process(inline).unwrap();
+    assert_eq!(
+        out,
+        "---\ntitle: Réunion\ntags: [algo, coeur-d-etude, education, projet-web]\n---\n\n# Corps avec #TagIntact\nTexte À Conserver.\n"
+    );
+
+    // Syntaxe multiligne YAML
+    let multi = "---\ntags:\n  - Réseau Local\n  - Sécurité\n  - reseau local\nauthor: Ada\n---\nCorps.\n";
+    let out_multi = p.process(multi).unwrap();
+    assert_eq!(out_multi, "---\ntags: [reseau-local, securite]\nauthor: Ada\n---\nCorps.\n");
+
+    // Sans frontmatter -> inchangé
+    let plain = "# Sans frontmatter\ntags: [Éducation]\n";
+    assert_eq!(p.process(plain).unwrap(), plain);
+}
+
+#[test]
+fn nettoyer_transcript_strips_timestamps_cues_and_fillers() {
+    let p = Plugin::load_dir(&plugins_dir().join("nettoyer-transcript")).unwrap();
+
+    // Whisper + hésitations françaises/anglaises + mots proches préservés (« Bahamas »)
+    let whisper = "[00:00:00.000 --> 00:00:04.200]   Euh, bonjour à tous, hm... on part aux Bahamas aujourd'hui.\n\
+                   [00:00:04.200 --> 00:00:08.000] Alors uh on commence le module , euh. Merci!\n";
+    assert_eq!(p.process(whisper).unwrap(), "bonjour à tous, on part aux Bahamas aujourd'hui.\nAlors on commence le module. Merci!\n");
+
+    // SRT / WebVTT avec numéros de cue et horodatages nus ; nombre isolé normal conservé
+    let srt = "WEBVTT\n\n1\n00:00:01,000 --> 00:00:03,500\nHmm, chapitre 42 commence.\n\n2\n00:00:04,000 --> 00:00:06,000\n42\n01:23 Suite du cours.\n";
+    assert_eq!(p.process(srt).unwrap(), "chapitre 42 commence.\n\n42\nSuite du cours.\n");
+}
+
+#[test]
+fn process_sandbox_test_caps_input_size_and_fuel() {
+    let nf = Plugin::load_dir(&plugins_dir().join("normaliser-frontmatter")).unwrap();
+    let too_big = "a".repeat(TEST_MAX_INPUT + 1);
+    let err = nf.process_sandbox_test(&too_big).unwrap_err().to_string();
+    assert!(err.contains("trop volumineux"), "{err}");
+
+    let loop_wat = r#"(module (memory (export "memory") 1)
+        (func (export "sy_alloc") (param i32) (result i32) (i32.const 0))
+        (func (export "sy_process") (param i32 i32) (result i64) (loop $l (br $l)) (i64.const 0)))"#;
+    let loop_p = Plugin::from_bytes(manifest("loop_test"), loop_wat.as_bytes()).unwrap();
+    assert!(loop_p.process_sandbox_test("x").is_err());
 }
 
 #[test]
