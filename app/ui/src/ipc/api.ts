@@ -32,6 +32,11 @@ import type { FoundVault } from "./generated/FoundVault";
 import type { RouteExplanation } from "./generated/RouteExplanation";
 import type { ThermalMode } from "./generated/ThermalMode";
 import type { ThermalStatus } from "./generated/ThermalStatus";
+import type { BatchReviewItemError } from "./generated/BatchReviewItemError";
+import type { BatchReviewReport } from "./generated/BatchReviewReport";
+import type { ReviewAction } from "./generated/ReviewAction";
+
+export type { BatchReviewItemError, BatchReviewReport, ReviewAction };
 import type { CortexGraphData } from "./generated/CortexGraphData";
 import type { CortexVaultInfo } from "./generated/CortexVaultInfo";
 import type { CortexNoteNode } from "./generated/CortexNoteNode";
@@ -275,6 +280,8 @@ export interface Backend {
   approve(job: string, plan?: WritePlan, expectedRevision?: string): Promise<Job>;
   reject(job: string): Promise<void>;
   sendToInbox(job: string, expectedRevision?: string): Promise<Job>;
+  previewEdited(job: string, plan: WritePlan): Promise<OpPreview[]>;
+  batchReview(jobIds: string[], action: ReviewAction): Promise<BatchReviewReport>;
   retry(job: string): Promise<void>;
   /** Relance tous les jobs échoués (et ignorés faute d'outil local) ; renvoie leur nombre. */
   retryFailed(): Promise<number>;
@@ -378,6 +385,8 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     approve: (job, plan, expectedRevision) => invoke("approve", { job, plan: plan ?? null, expectedRevision: expectedRevision ?? null }),
     reject: (job) => invoke("reject", { job }),
     sendToInbox: (job, expectedRevision) => invoke("send_to_inbox", { job, expectedRevision: expectedRevision ?? null }),
+    previewEdited: (job, plan) => invoke("preview_edited", { job, plan }),
+    batchReview: (jobIds, action) => invoke("batch_review", { jobIds, action }),
     retry: (job) => invoke("retry", { job }),
     retryFailed: () => invoke("retry_failed"),
     ackJobs: (ids, acked) => invoke("ack_jobs", { ids, acked }),

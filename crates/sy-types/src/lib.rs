@@ -426,6 +426,33 @@ pub struct UndoReport {
     pub errors: Vec<String>,
 }
 
+/// Action appliquée en lot lors de la revue de plusieurs `WritePlan`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub enum ReviewAction {
+    Approve,
+    Reject,
+    SendToInbox,
+}
+
+/// Échec non conflictuel sur un job lors d'une revue par lots.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct BatchReviewItemError {
+    pub job_id: String,
+    pub reason: String,
+}
+
+/// Bilan structuré d'une revue par lots (`Engine::batch_review`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct BatchReviewReport {
+    pub succeeded: Vec<String>,
+    pub conflicts: Vec<String>,
+    pub errors: Vec<BatchReviewItemError>,
+}
+
 // ------------------------------------------------------------------ LLM
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
