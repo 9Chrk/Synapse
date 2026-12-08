@@ -14,6 +14,8 @@ pub mod courses;
 pub mod pdf;
 pub mod redact;
 
+pub use converters::strip_html_landmarks;
+
 use sha2::{Digest, Sha256};
 use sy_types::{SyError, SyResult};
 

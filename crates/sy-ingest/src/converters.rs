@@ -789,6 +789,370 @@ impl Converter for EmailConverter {
 
 // ------------------------------------------------------------------ html
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum HtmlLandmark {
+    Nav = 0,
+    Footer = 1,
+    Aside = 2,
+    Header = 3,
+}
+
+impl HtmlLandmark {
+    fn from_bytes(tag: &[u8]) -> Option<Self> {
+        if tag.eq_ignore_ascii_case(b"nav") {
+            Some(Self::Nav)
+        } else if tag.eq_ignore_ascii_case(b"footer") {
+            Some(Self::Footer)
+        } else if tag.eq_ignore_ascii_case(b"aside") {
+            Some(Self::Aside)
+        } else if tag.eq_ignore_ascii_case(b"header") {
+            Some(Self::Header)
+        } else {
+            None
+        }
+    }
+}
+
+/// Retire les blocs HTML appariés `<nav>...</nav>`, `<footer>...</footer>`, `<aside>...</aside>`,
+/// `<header>...</header>` en respectant exactement les frontières de noms de balises (sans toucher
+/// `<header-bar>`, `<navigation>`, `<footer-wrapper>`), en ignorant les balises auto-fermantes
+/// (`<header class="top" />`) et en gérant l'imbrication sans tronquer `<main>` (SY-98).
+pub fn strip_html_landmarks(html: &str) -> String {
+    let bytes = html.as_bytes();
+    let len = bytes.len();
+    let mut stack: Vec<(HtmlLandmark, usize)> = Vec::new();
+    let mut open_counts = [0usize; 4];
+    let mut ranges: Vec<(usize, usize)> = Vec::new();
+
+    let mut i = 0;
+    while i < len {
+        if bytes[i] != b'<' {
+            i += 1;
+            continue;
+        }
+        if bytes[i..].starts_with(b"<!--") {
+            if let Some(rel_end) = html[i + 4..].find("-->") {
+                i = i + 4 + rel_end + 3;
+            } else {
+                break;
+            }
+            continue;
+        }
+        let tag_start = i;
+        let mut j = i + 1;
+        let is_close = j < len && bytes[j] == b'/';
+        if is_close {
+            j += 1;
+        }
+        let name_start = j;
+        while j < len && (bytes[j].is_ascii_alphanumeric() || bytes[j] == b'-' || bytes[j] == b'_' || bytes[j] == b':') {
+            j += 1;
+        }
+        let name = &bytes[name_start..j];
+        let boundary_ok = j < len && matches!(bytes[j], b'>' | b'/' | b' ' | b'\t' | b'\n' | b'\r' | 0x0c);
+        let landmark = if boundary_ok { HtmlLandmark::from_bytes(name) } else { None };
+        let Some(kind) = landmark else {
+            i += 1;
+            continue;
+        };
+        let mut quote: Option<u8> = None;
+        let mut k = j;
+        while k < len {
+            let b = bytes[k];
+            if let Some(q) = quote {
+                if b == q {
+                    quote = None;
+                }
+            } else if b == b'"' || b == b'\'' {
+                quote = Some(b);
+            } else if b == b'>' {
+                break;
+            }
+            k += 1;
+        }
+        if k >= len {
+            break;
+        }
+        let tag_end = k + 1;
+        if is_close {
+            if bytes[j..k].iter().all(|b| b.is_ascii_whitespace()) && open_counts[kind as usize] > 0 {
+                if let Some(idx) = stack.iter().rposition(|(k_open, _)| *k_open == kind) {
+                    let (_, start) = stack[idx];
+                    for (popped, _) in stack.drain(idx..) {
+                        open_counts[popped as usize] -= 1;
+                    }
+                    ranges.push((start, tag_end));
+                }
+            }
+        } else {
+            let prev_non_ws = bytes[j..k].iter().rposition(|b| !b.is_ascii_whitespace()).map(|p| bytes[j + p]);
+            if prev_non_ws != Some(b'/') {
+                stack.push((kind, tag_start));
+                open_counts[kind as usize] += 1;
+            }
+        }
+        i = tag_end;
+    }
+
+    if ranges.is_empty() {
+        return html.to_string();
+    }
+    ranges.sort_unstable_by_key(|&(s, _)| s);
+    let mut merged: Vec<(usize, usize)> = Vec::with_capacity(ranges.len());
+    for (s, e) in ranges {
+        if let Some(last) = merged.last_mut() {
+            if s <= last.1 {
+                if e > last.1 {
+                    last.1 = e;
+                }
+                continue;
+            }
+        }
+        merged.push((s, e));
+    }
+
+    let mut out = String::with_capacity(html.len());
+    let mut cursor = 0;
+    for (s, e) in merged {
+        out.push_str(&html[cursor..s]);
+        cursor = e;
+    }
+    out.push_str(&html[cursor..]);
+    out
+}
+
+fn decode_html_entities(s: &str) -> String {
+    let decoded = s
+        .replace("&amp;", "&")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&apos;", "'")
+        .replace("&nbsp;", " ");
+    decoded.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn extract_attr_ci(tag: &str, attr_name: &str) -> Option<String> {
+    let bytes = tag.as_bytes();
+    let len = bytes.len();
+    let mut i = 1;
+    // Saute le nom de la balise.
+    while i < len && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' && bytes[i] != b'/' {
+        i += 1;
+    }
+    while i < len {
+        while i < len && (bytes[i].is_ascii_whitespace() || bytes[i] == b'/') {
+            i += 1;
+        }
+        if i >= len || bytes[i] == b'>' {
+            break;
+        }
+        let key_start = i;
+        while i < len && !bytes[i].is_ascii_whitespace() && bytes[i] != b'=' && bytes[i] != b'>' && bytes[i] != b'/' {
+            i += 1;
+        }
+        let key = &tag[key_start..i];
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let mut val = "";
+        if i < len && bytes[i] == b'=' {
+            i += 1;
+            while i < len && bytes[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            if i < len && (bytes[i] == b'"' || bytes[i] == b'\'') {
+                let q = bytes[i];
+                i += 1;
+                let vs = i;
+                while i < len && bytes[i] != q {
+                    i += 1;
+                }
+                val = &tag[vs..i];
+                if i < len {
+                    i += 1;
+                }
+            } else {
+                let vs = i;
+                while i < len && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' {
+                    i += 1;
+                }
+                val = &tag[vs..i];
+            }
+        }
+        if key.eq_ignore_ascii_case(attr_name) {
+            let trimmed = decode_html_entities(val.trim());
+            if !trimmed.is_empty() {
+                return Some(trimmed);
+            }
+        }
+    }
+    None
+}
+
+fn extract_meta_content(html: &str, keys: &[&str]) -> Option<String> {
+    static META_RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let re = META_RE.get_or_init(|| regex::Regex::new(r"(?is)<meta\b[^>]*>").expect("regex"));
+    for m in re.find_iter(html) {
+        let tag = m.as_str();
+        let name = extract_attr_ci(tag, "name").or_else(|| extract_attr_ci(tag, "property"));
+        let Some(name) = name else { continue };
+        if keys.iter().any(|k| name.eq_ignore_ascii_case(k)) {
+            if let Some(content) = extract_attr_ci(tag, "content") {
+                return Some(content);
+            }
+        }
+    }
+    None
+}
+
+fn extract_source_url(html: &str) -> Option<String> {
+    static COMMENT_SRC_RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    static LINK_RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let is_valid_https = |u: &str| u.starts_with("https://") && !u.chars().any(char::is_whitespace);
+
+    if let Some(caps) = COMMENT_SRC_RE.get_or_init(|| regex::Regex::new(r"<!--\s*source_url:\s*(\S+)\s*-->").expect("regex")).captures(html)
+    {
+        let u = caps[1].trim();
+        if is_valid_https(u) {
+            return Some(u.to_string());
+        }
+    }
+    for m in LINK_RE.get_or_init(|| regex::Regex::new(r"(?is)<link\b[^>]*>").expect("regex")).find_iter(html) {
+        let tag = m.as_str();
+        if extract_attr_ci(tag, "rel").is_some_and(|r| r.split_whitespace().any(|tok| tok.eq_ignore_ascii_case("canonical"))) {
+            if let Some(href) = extract_attr_ci(tag, "href") {
+                if is_valid_https(&href) {
+                    return Some(href);
+                }
+            }
+        }
+    }
+    extract_meta_content(html, &["og:url"]).filter(|u| is_valid_https(u))
+}
+
+fn extract_published(html: &str) -> Option<String> {
+    if let Some(v) = extract_meta_content(html, &["article:published_time", "date", "pubdate", "dc.date", "dc.date.issued"]) {
+        return Some(v);
+    }
+    static TIME_RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    for m in TIME_RE.get_or_init(|| regex::Regex::new(r"(?is)<time\b[^>]*>").expect("regex")).find_iter(html) {
+        if let Some(dt) = extract_attr_ci(m.as_str(), "datetime") {
+            return Some(dt);
+        }
+    }
+    None
+}
+
+fn extract_tag_inner(html: &str, target_tag: &[u8]) -> Option<String> {
+    let bytes = html.as_bytes();
+    let len = bytes.len();
+    let mut i = 0;
+    let mut depth = 0usize;
+    let mut content_start: Option<usize> = None;
+
+    while i < len {
+        if bytes[i] != b'<' {
+            i += 1;
+            continue;
+        }
+        if bytes[i..].starts_with(b"<!--") {
+            if let Some(rel_end) = html[i + 4..].find("-->") {
+                i = i + 4 + rel_end + 3;
+            } else {
+                break;
+            }
+            continue;
+        }
+        let mut j = i + 1;
+        let is_close = j < len && bytes[j] == b'/';
+        if is_close {
+            j += 1;
+        }
+        let name_start = j;
+        while j < len && (bytes[j].is_ascii_alphanumeric() || bytes[j] == b'-' || bytes[j] == b'_' || bytes[j] == b':') {
+            j += 1;
+        }
+        let name = &bytes[name_start..j];
+        let boundary_ok = j < len && matches!(bytes[j], b'>' | b'/' | b' ' | b'\t' | b'\n' | b'\r' | 0x0c);
+        if !boundary_ok || !name.eq_ignore_ascii_case(target_tag) {
+            i += 1;
+            continue;
+        }
+        let mut quote: Option<u8> = None;
+        let mut k = j;
+        while k < len {
+            let b = bytes[k];
+            if let Some(q) = quote {
+                if b == q {
+                    quote = None;
+                }
+            } else if b == b'"' || b == b'\'' {
+                quote = Some(b);
+            } else if b == b'>' {
+                break;
+            }
+            k += 1;
+        }
+        if k >= len {
+            break;
+        }
+        let tag_end = k + 1;
+        if is_close {
+            if bytes[j..k].iter().all(|b| b.is_ascii_whitespace()) && depth > 0 {
+                depth -= 1;
+                if depth == 0 {
+                    if let Some(start) = content_start.take() {
+                        let inner = &html[start..i];
+                        if !inner.trim().is_empty() {
+                            return Some(inner.to_string());
+                        }
+                    }
+                }
+            }
+        } else {
+            let prev_non_ws = bytes[j..k].iter().rposition(|b| !b.is_ascii_whitespace()).map(|p| bytes[j + p]);
+            if prev_non_ws != Some(b'/') {
+                if depth == 0 {
+                    content_start = Some(tag_end);
+                }
+                depth += 1;
+            }
+        }
+        i = tag_end;
+    }
+    None
+}
+
+fn extract_main_container(html: &str) -> Option<String> {
+    extract_tag_inner(html, b"article").or_else(|| extract_tag_inner(html, b"main"))
+}
+
+fn normalize_blank_lines(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut blank_run = 0usize;
+    for line in text.lines() {
+        let trimmed = line.trim_end();
+        if trimmed.is_empty() {
+            blank_run += 1;
+            if blank_run <= 1 && !out.is_empty() {
+                out.push('\n');
+            }
+        } else {
+            if !out.is_empty() && !out.ends_with('\n') {
+                out.push('\n');
+            } else if !out.is_empty() {
+                // Conserve au plus un saut vide avant une nouvelle ligne non vide.
+            }
+            out.push_str(trimmed);
+            out.push('\n');
+            blank_run = 0;
+        }
+    }
+    out.trim().to_string()
+}
+
 fn strip_html_noise(html: &str) -> String {
     static SCRIPT_RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     static STYLE_RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
@@ -824,20 +1188,81 @@ impl Converter for HtmlConverter {
     }
     fn convert(&self, name: &str, bytes: &[u8]) -> SyResult<Converted> {
         let html = utf8(bytes);
-        let title = regex::Regex::new(r"(?is)<title[^>]*>(.*?)</title>")
+        let source_url = extract_source_url(&html);
+        let author = extract_meta_content(&html, &["author", "article:author", "dc.creator"]);
+        let published = extract_published(&html);
+        let title_tag = regex::Regex::new(r"(?is)<title[^>]*>(.*?)</title>")
             .ok()
-            .and_then(|r| r.captures(&html).map(|c| c[1].trim().to_string()))
-            .filter(|t| !t.is_empty())
-            .unwrap_or_else(|| title_from_name(name));
-        // Retire scripts/styles avant conversion ; html2text ne fait aucune requête réseau
-        // et les images distantes deviennent du texte (jamais téléchargées).
-        let cleaned = strip_html_noise(&html);
-        let text = html_to_text(cleaned.as_bytes())?;
-        Ok(Converted::Docs(vec![Doc { title, text, meta: vec![("format".into(), "html".into())] }]))
+            .and_then(|r| r.captures(&html).map(|c| decode_html_entities(&c[1])))
+            .filter(|t| !t.is_empty());
+        let h1_tag = regex::Regex::new(r"(?is)<h1[^>]*>(.*?)</h1>")
+            .ok()
+            .and_then(|r| {
+                r.captures(&html).map(|c| {
+                    let plain = regex::Regex::new(r"(?is)<[^>]+>").map(|tr| tr.replace_all(&c[1], "").into_owned()).unwrap_or_default();
+                    decode_html_entities(&plain)
+                })
+            })
+            .filter(|t| !t.is_empty());
+        let title =
+            extract_meta_content(&html, &["og:title", "twitter:title"]).or(title_tag).or(h1_tag).unwrap_or_else(|| title_from_name(name));
+
+        // Retire scripts/styles et repères de navigation avant conversion ; html2text ne fait aucune
+        // requête réseau et les images distantes deviennent du texte (jamais téléchargées).
+        let no_noise = strip_html_noise(&html);
+        let from_main = extract_main_container(&no_noise)
+            .map(|inner| strip_html_landmarks(&inner))
+            .map(|s| html_to_text(s.as_bytes()))
+            .transpose()?
+            .filter(|t| !t.trim().is_empty());
+        let raw_text = match from_main {
+            Some(t) => t,
+            None => html_to_text(strip_html_landmarks(&no_noise).as_bytes())?,
+        };
+        let text = normalize_blank_lines(&raw_text);
+
+        let mut meta = vec![("format".into(), "html".into())];
+        if let Some(url) = source_url {
+            meta.push(("source_url".into(), url));
+        }
+        if let Some(a) = author {
+            meta.push(("author".into(), a));
+        }
+        if let Some(p) = published {
+            meta.push(("published".into(), p));
+        }
+        Ok(Converted::Docs(vec![Doc { title, text, meta }]))
     }
 }
 
 // ------------------------------------------------------------------ csv / json
+
+fn csv_bytes_to_markdown(name: &str, bytes: &[u8]) -> SyResult<String> {
+    let delim = if ext(name) == "tsv" {
+        b'\t'
+    } else {
+        // Détection automatique `,` vs `;` (fréquent dans les exports Excel FR/EU).
+        let first_line = bytes.split(|&b| b == b'\n').next().unwrap_or(bytes);
+        let commas = first_line.iter().filter(|&&b| b == b',').count();
+        let semis = first_line.iter().filter(|&&b| b == b';').count();
+        if semis > commas {
+            b';'
+        } else {
+            b','
+        }
+    };
+    let mut rdr = csv::ReaderBuilder::new().delimiter(delim).flexible(true).has_headers(false).from_reader(bytes);
+    let mut lines = vec![];
+    for (i, rec) in rdr.records().take(2000).enumerate() {
+        let rec = rec.map_err(|e| SyError::Other(format!("csv: {e}")))?;
+        let cells: Vec<String> = rec.iter().map(|c| c.replace('|', "\\|").replace('\n', " ")).collect();
+        lines.push(format!("| {} |", cells.join(" | ")));
+        if i == 0 {
+            lines.push(format!("|{}|", vec!["---"; cells.len().max(1)].join("|")));
+        }
+    }
+    Ok(lines.join("\n"))
+}
 
 pub struct CsvConverter;
 impl Converter for CsvConverter {
@@ -848,30 +1273,8 @@ impl Converter for CsvConverter {
         k == FileKind::Csv
     }
     fn convert(&self, name: &str, bytes: &[u8]) -> SyResult<Converted> {
-        let delim = if ext(name) == "tsv" {
-            b'\t'
-        } else {
-            // Détection automatique `,` vs `;` (fréquent dans les exports Excel FR/EU).
-            let first_line = bytes.split(|&b| b == b'\n').next().unwrap_or(bytes);
-            let commas = first_line.iter().filter(|&&b| b == b',').count();
-            let semis = first_line.iter().filter(|&&b| b == b';').count();
-            if semis > commas {
-                b';'
-            } else {
-                b','
-            }
-        };
-        let mut rdr = csv::ReaderBuilder::new().delimiter(delim).flexible(true).has_headers(false).from_reader(bytes);
-        let mut lines = vec![];
-        for (i, rec) in rdr.records().take(2000).enumerate() {
-            let rec = rec.map_err(|e| SyError::Other(format!("csv: {e}")))?;
-            let cells: Vec<String> = rec.iter().map(|c| c.replace('|', "\\|").replace('\n', " ")).collect();
-            lines.push(format!("| {} |", cells.join(" | ")));
-            if i == 0 {
-                lines.push(format!("|{}|", vec!["---"; cells.len().max(1)].join("|")));
-            }
-        }
-        Ok(Converted::Docs(vec![Doc { title: title_from_name(name), text: lines.join("\n"), meta: vec![("format".into(), "csv".into())] }]))
+        let text = csv_bytes_to_markdown(name, bytes)?;
+        Ok(Converted::Docs(vec![Doc { title: title_from_name(name), text, meta: vec![("format".into(), "csv".into())] }]))
     }
 }
 
@@ -949,32 +1352,251 @@ impl Converter for ChatExportConverter {
     }
 }
 
+fn read_archive_bytes<R: Read + Seek>(archive: &mut zip::ZipArchive<R>, entry: &str, max_bytes: u64) -> SyResult<Vec<u8>> {
+    let f = archive.by_name(entry).map_err(|e| SyError::Other(format!("{entry}: {e}")))?;
+    if f.size() > max_bytes {
+        return Err(SyError::Other(format!("{entry} : trop gros une fois décompressé")));
+    }
+    let mut out = vec![];
+    // Limite dure même si l'en-tête ment sur la taille (bombe de décompression).
+    f.take(max_bytes + 1).read_to_end(&mut out).map_err(|e| SyError::Other(e.to_string()))?;
+    if out.len() as u64 > max_bytes {
+        return Err(SyError::Other(format!("{entry} : bombe de décompression ?")));
+    }
+    Ok(out)
+}
+
+fn is_hex32(s: &str) -> bool {
+    s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit())
+}
+
+fn strip_notion_uuid_stem(stem: &str) -> String {
+    let base = stem.strip_suffix("_all").unwrap_or(stem);
+    for sep in [" ", "%20"] {
+        if base.len() > sep.len() + 32 {
+            let split_at = base.len() - 32 - sep.len();
+            if base.is_char_boundary(split_at) && &base[split_at..split_at + sep.len()] == sep && is_hex32(&base[split_at + sep.len()..]) {
+                let prefix = &base[..split_at];
+                if !prefix.is_empty() {
+                    return prefix.to_string();
+                }
+            }
+        }
+    }
+    stem.to_string()
+}
+
+fn clean_notion_segment(seg: &str) -> String {
+    if let Some((stem, extension)) = seg.rsplit_once('.') {
+        if !stem.is_empty() && !extension.is_empty() && extension.len() <= 8 && extension.bytes().all(|b| b.is_ascii_alphanumeric()) {
+            return format!("{}.{extension}", strip_notion_uuid_stem(stem));
+        }
+    }
+    strip_notion_uuid_stem(seg)
+}
+
+fn clean_notion_path(path: &str) -> String {
+    path.split('/').filter(|s| !s.is_empty() && *s != ".").map(clean_notion_segment).collect::<Vec<_>>().join("/")
+}
+
+fn clean_notion_link_target(raw_target: &str) -> String {
+    let trimmed = raw_target.trim();
+    if trimmed.is_empty()
+        || trimmed.starts_with('#')
+        || trimmed.starts_with("http://")
+        || trimmed.starts_with("https://")
+        || trimmed.starts_with("mailto:")
+        || trimmed.starts_with("data:")
+    {
+        return raw_target.to_string();
+    }
+    let (path_part, frag) = match trimmed.split_once('#') {
+        Some((p, f)) => (p, Some(f)),
+        None => (trimmed, None),
+    };
+    let cleaned = path_part.split('/').map(clean_notion_segment).collect::<Vec<_>>().join("/");
+    match frag {
+        Some(f) => format!("{cleaned}#{f}"),
+        None => cleaned,
+    }
+}
+
+fn clean_notion_markdown_links(md: &str) -> String {
+    let mut out = String::with_capacity(md.len());
+    let mut rest = md;
+    while let Some(pos) = rest.find("](") {
+        out.push_str(&rest[..pos + 2]);
+        let after = &rest[pos + 2..];
+        let mut depth = 0usize;
+        let mut end = None;
+        for (idx, ch) in after.char_indices() {
+            match ch {
+                '\n' | '\r' => break,
+                '(' => depth += 1,
+                ')' if depth > 0 => depth -= 1,
+                ')' => {
+                    end = Some(idx);
+                    break;
+                }
+                _ => {}
+            }
+        }
+        let Some(end_idx) = end else {
+            rest = after;
+            continue;
+        };
+        let inner = &after[..end_idx];
+        let inner_trimmed = inner.trim();
+        if inner_trimmed.starts_with('<') && inner_trimmed.ends_with('>') && inner_trimmed.len() >= 2 {
+            let target = &inner_trimmed[1..inner_trimmed.len() - 1];
+            out.push('<');
+            out.push_str(&clean_notion_link_target(target));
+            out.push('>');
+        } else if let Some(split_pos) = inner.find(" \"").or_else(|| inner.find(" '")) {
+            let (target, title_suffix) = inner.split_at(split_pos);
+            out.push_str(&clean_notion_link_target(target));
+            out.push_str(title_suffix);
+        } else {
+            out.push_str(&clean_notion_link_target(inner));
+        }
+        out.push(')');
+        rest = &after[end_idx + 1..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn is_ignored_archive_entry(path: &str) -> bool {
+    path.ends_with('/')
+        || path.starts_with("__MACOSX/")
+        || path.split('/').any(|seg| seg == "__MACOSX" || (seg.starts_with('.') && seg != "."))
+}
+
+fn is_notion_media_ext(ext_lc: &str) -> bool {
+    matches!(ext_lc, "png" | "jpg" | "jpeg" | "gif" | "webp" | "svg" | "pdf" | "mp3" | "mp4" | "wav" | "m4a" | "ogg")
+}
+
+fn read_chat_zip_archive<R: Read + Seek>(
+    archive: &mut zip::ZipArchive<R>,
+    remaining: &mut u64,
+    depth: u8,
+    found_source: &mut bool,
+    seen_chat: &mut std::collections::HashSet<(String, String)>,
+    seen_notion: &mut std::collections::HashSet<String>,
+    docs: &mut Vec<Doc>,
+) -> SyResult<()> {
+    let mut chat_entries: Vec<String> = vec![];
+    let mut notion_entries: Vec<String> = vec![];
+    let mut nested_zips: Vec<String> = vec![];
+    let mut media_by_dir: std::collections::BTreeMap<String, Vec<String>> = std::collections::BTreeMap::new();
+
+    for name in archive.file_names().flatten().map(|n| n.into_owned()).collect::<Vec<_>>() {
+        if is_ignored_archive_entry(&name) {
+            continue;
+        }
+        let file = name.rsplit('/').next().unwrap_or(&name);
+        if file == "conversations.json"
+            || file
+                .strip_prefix("conversations-")
+                .and_then(|s| s.strip_suffix(".json"))
+                .is_some_and(|part| !part.is_empty() && part.bytes().all(|c| c.is_ascii_digit()))
+        {
+            chat_entries.push(name);
+            continue;
+        }
+        let ext_lc = file.rsplit('.').next().map(str::to_ascii_lowercase).unwrap_or_default();
+        if matches!(ext_lc.as_str(), "md" | "csv") {
+            notion_entries.push(name);
+        } else if is_notion_media_ext(&ext_lc) {
+            let clean = clean_notion_path(&name);
+            let dir = clean.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default();
+            media_by_dir.entry(dir).or_default().push(clean);
+        } else if ext_lc == "zip" {
+            nested_zips.push(name);
+        }
+    }
+
+    if !chat_entries.is_empty() {
+        *found_source = true;
+        chat_entries.sort();
+        for entry in chat_entries {
+            let json = read_archive_text(archive, &entry, *remaining)?;
+            *remaining -= json.len() as u64;
+            let value = serde_json::from_str(&json).map_err(|e| SyError::Other(format!("export {entry} : {e}")))?;
+            for doc in render_chat_export(&value)? {
+                let item_id = doc.meta.iter().find(|(k, _)| k == "item_id").map(|(_, v)| v.as_str()).unwrap_or("");
+                let item_sha = doc.meta.iter().find(|(k, _)| k == "item_sha256").map(|(_, v)| v.clone()).unwrap_or_default();
+                if !item_id.is_empty() && !seen_chat.insert((item_id.to_string(), item_sha)) {
+                    continue;
+                }
+                docs.push(doc);
+            }
+        }
+        return Ok(());
+    }
+
+    if !notion_entries.is_empty() {
+        *found_source = true;
+        notion_entries.sort();
+        for entry in notion_entries {
+            let raw = read_archive_text(archive, &entry, *remaining)?;
+            *remaining -= raw.len() as u64;
+            let clean_path = clean_notion_path(&entry);
+            let file = clean_path.rsplit('/').next().unwrap_or(&clean_path);
+            let title = file.rsplit_once('.').map(|(s, _)| s).unwrap_or(file).trim().to_string();
+            let title = if title.is_empty() { "Note Notion".into() } else { title };
+            let is_csv = entry.rsplit('.').next().is_some_and(|e| e.eq_ignore_ascii_case("csv"));
+            let text = if is_csv { csv_bytes_to_markdown(&clean_path, raw.as_bytes())? } else { clean_notion_markdown_links(&raw) };
+            if text.trim().is_empty() {
+                continue;
+            }
+            let item_sha256 = crate::sha256_hex(format!("notion:{clean_path}\n{text}").as_bytes());
+            if !seen_notion.insert(item_sha256.clone()) {
+                continue;
+            }
+            let parent_dir = clean_path.rsplit_once('/').map(|(d, _)| d.to_string()).unwrap_or_default();
+            let page_stem_dir = clean_path.rsplit_once('.').map(|(s, _)| s.to_string()).unwrap_or_else(|| clean_path.clone());
+            let mut linked_media: Vec<String> = vec![];
+            for dir in [&parent_dir, &page_stem_dir] {
+                if let Some(items) = media_by_dir.get(dir) {
+                    linked_media.extend(items.iter().cloned());
+                }
+            }
+            linked_media.sort();
+            linked_media.dedup();
+            let mut meta =
+                vec![("format".into(), "notion-export".into()), ("source_path".into(), clean_path), ("item_sha256".into(), item_sha256)];
+            if !linked_media.is_empty() {
+                meta.push(("notion_media".into(), linked_media.join(", ")));
+            }
+            docs.push(Doc { title, text, meta });
+        }
+        return Ok(());
+    }
+
+    if depth == 0 && !nested_zips.is_empty() {
+        nested_zips.sort();
+        for sub in nested_zips {
+            let sub_bytes = read_archive_bytes(archive, &sub, *remaining)?;
+            *remaining -= sub_bytes.len() as u64;
+            let mut sub_archive =
+                zip::ZipArchive::new(std::io::Cursor::new(&sub_bytes)).map_err(|e| SyError::Other(format!("export ZIP ({sub}) : {e}")))?;
+            read_chat_zip_archive(&mut sub_archive, remaining, depth + 1, found_source, seen_chat, seen_notion, docs)?;
+        }
+    }
+    Ok(())
+}
+
 fn read_chat_zip(bytes: &[u8]) -> SyResult<Vec<Doc>> {
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes)).map_err(|e| SyError::Other(format!("export ZIP : {e}")))?;
-    let mut entries: Vec<String> = archive
-        .file_names()
-        .flatten()
-        .filter(|path| {
-            let name = path.rsplit('/').next().unwrap_or(path);
-            name == "conversations.json"
-                || name
-                    .strip_prefix("conversations-")
-                    .and_then(|name| name.strip_suffix(".json"))
-                    .is_some_and(|part| !part.is_empty() && part.bytes().all(|c| c.is_ascii_digit()))
-        })
-        .map(|name| name.into_owned())
-        .collect();
-    if entries.is_empty() {
-        return Err(SyError::Other("export ZIP : conversations.json introuvable".into()));
-    }
-    entries.sort();
     let mut remaining = MAX_INPUT as u64;
+    let mut found_source = false;
+    let mut seen_chat = std::collections::HashSet::new();
+    let mut seen_notion = std::collections::HashSet::new();
     let mut docs = vec![];
-    for entry in entries {
-        let json = read_archive_text(&mut archive, &entry, remaining)?;
-        remaining -= json.len() as u64;
-        let value = serde_json::from_str(&json).map_err(|e| SyError::Other(format!("export {entry} : {e}")))?;
-        docs.extend(render_chat_export(&value)?);
+    read_chat_zip_archive(&mut archive, &mut remaining, 0, &mut found_source, &mut seen_chat, &mut seen_notion, &mut docs)?;
+    if !found_source {
+        return Err(SyError::Other("export ZIP : conversations.json ou pages Notion (.md/.csv) introuvables".into()));
     }
     Ok(docs)
 }
@@ -984,6 +1606,14 @@ fn render_chat_export(v: &serde_json::Value) -> SyResult<Vec<Doc>> {
     let mut docs = vec![];
     for conv in arr {
         let title = conv.get("title").or_else(|| conv.get("name")).and_then(|t| t.as_str()).unwrap_or("Conversation").to_string();
+        let item_id = conv
+            .get("id")
+            .or_else(|| conv.get("conversation_id"))
+            .or_else(|| conv.get("uuid"))
+            .and_then(|x| x.as_str())
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .map(String::from);
         let mut turns: Vec<(f64, String, String)> = vec![];
         if let Some(map) = conv.get("mapping").and_then(|m| m.as_object()) {
             for node in map.values() {
@@ -1022,7 +1652,12 @@ fn render_chat_export(v: &serde_json::Value) -> SyResult<Vec<Doc>> {
             .map(|(_, r, t)| format!("**{}** : {}", if r == "user" { "Moi" } else { "IA" }, t.trim()))
             .collect::<Vec<_>>()
             .join("\n\n");
-        docs.push(Doc { title, text, meta: vec![("format".into(), "chat-export".into())] });
+        let item_sha256 = crate::sha256_hex(format!("chat:{}:{title}\n{text}", item_id.as_deref().unwrap_or("")).as_bytes());
+        let mut meta = vec![("format".into(), "chat-export".into()), ("item_sha256".into(), item_sha256)];
+        if let Some(cid) = item_id {
+            meta.push(("item_id".into(), cid));
+        }
+        docs.push(Doc { title, text, meta });
     }
     Ok(docs)
 }

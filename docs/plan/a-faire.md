@@ -73,8 +73,8 @@ flowchart LR
 ## À faire
 
 ### T-001 · Embarquer les `presets/` par défaut dans le binaire `sy` (CLI 100 % autonome)
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-001-embedded-presets
 - dépend de : —
 - phase : 6
 - critère de fin : un binaire `sy` copié seul dans un dossier vide `/tmp/test-sy/` sans dossier `presets/` à proximité exécute `sy init`, `sy run`, `sy capture` et `sy doctor` avec succès ; les presets utilisateur dans `<config>/presets/` restent prioritaires ; `just lint && just test` verts avec test d’intégration dédié
@@ -158,8 +158,8 @@ flowchart LR
 ---
 
 ### T-004 · Lancement automatique au démarrage (`autostart` + `sy daemon install`)
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-004-autostart-daemon
 - dépend de : —
 - phase : 6
 - critère de fin : l’app desktop expose un interrupteur « Lancer au démarrage (minimisé dans la barre de menus) » fonctionnel sur macOS/Linux/Windows ; `sy daemon install` et `sy daemon uninstall` créent et retirent proprement un agent `launchd` (macOS) ou `systemd --user` (Linux) ; `just lint && just test` verts
@@ -182,8 +182,8 @@ flowchart LR
 ---
 
 ### T-005 · Pont automatique `agent-brain` → Synapse (`sy init --from-brain` + onboarding pré-rempli)
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-005-agent-brain-bridge
 - dépend de : —
 - phase : 6
 - critère de fin : `sy-onboarding` détecte et lit `~/.config/agent-brain/profile.conf` (sans exécuter de shell) ; `sy init --from-brain` génère un `profile.toml` valide avec les coffres et `[capture]` déjà câblés ; l’onboarding de l’app propose un pré-remplissage 1 clic quand le profil `agent-brain` est présent ; tests unitaires et d’intégration verts
@@ -244,8 +244,8 @@ flowchart LR
 ---
 
 ### T-007 · Enrichir `sy context --hook` pour un vrai briefing mémoire au `SessionStart`
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-007-enriched-context
 - dépend de : —
 - phase : 6
 - critère de fin : `sy context --hook` injecte un briefing compact et borné (≤ 4 500 caractères par défaut) combinant fiche projet, dernier récap de session, jusqu’à 3 notes liées (`03-Debug-Runbooks/`, `02-Architecture/`, `04-APIs/`), préférences techniques durables et fallback `docs/plan/` (`phases.md`, `a-faire.md`, `constats.md`) ; tests unitaires complets verts
@@ -269,8 +269,8 @@ flowchart LR
 ---
 
 ### T-008 · Consolidation & hygiène mémoire dans `sy garden` + politique capture fluide
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-008-garden-consolidate
 - dépend de : —
 - phase : 6
 - critère de fin : `sy garden --consolidate` détecte et fusionne les faits quasi-doublons dans les fiches projet, archive/synthétise les récaps > 30 jours, met à jour `00-Index/MEMORY.md` proprement via `WritePlan` annulable (jamais d’écriture directe hors `sy-vault`) ; les presets de capture d’`AgentVault` appliquent les captures en `auto_apply` par défaut (annulables par `sy undo`) tout en gardant `PersonalVault` en `review` ; `just lint && just test` verts
@@ -320,8 +320,8 @@ flowchart LR
 ---
 
 ### T-010 · Nettoyage des dernières références personnelles (`Accueil ULB`, `INSTALL.md` legacy)
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ fix/t-010-clean-personal-refs
 - dépend de : —
 - phase : 6
 - critère de fin : plus aucune chaîne `Accueil ULB` en dur dans le code de production ; `INSTALL.md` aligné sur `agent-brain/hooks/` (plus d’anciens chemins `agent-config/hooks/`) ; `just lint && just test` verts
@@ -337,8 +337,8 @@ flowchart LR
 ---
 
 ### T-011 · Synchronisation Git multi-machines automatique & import/export profil dans l’UI
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-011-git-sync-profile-ui
 - dépend de : —
 - phase : 6
 - critère de fin : `sy backup` et la boucle périodique de l’app/`sy daemon` peuvent tirer (`git pull --rebase --autostash` sûr) les commits distants même sans commit local ; les conflits sont détectés proprement (abort + notification claire sans perte de données) ; l’écran Coffres expose la config `git_backup`/`git_push` + bouton « Synchroniser maintenant » ; l’écran Réglages expose « Exporter / Importer un profil (sans secrets) » ; `just lint && just test` verts
@@ -361,8 +361,8 @@ flowchart LR
 ## Vague 2 — Fiabilité, Ingestion avancée & Productivité (V2)
 
 ### T-012 · Capture Web propre & sécurisée (URL → note distillée + garde-fou SSRF)
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-012-web-capture-ssrf
 - dépend de : —
 - phase : 6
 - critère de fin : coller une URL `https://…` dans **Déposer** ou `sy add-url` (quand `app.allow_url_fetch = true`) extrait proprement l’article principal en Markdown (sans bruit de navigation/scripts), respecte un garde-fou SSRF strict dans `crates/sy-llm` (blocage IP privées/loopback/link-local/metadata cloud, HTTPS seul, redirections validées, taille et timeout bornés), trace la sortie dans `sy audit`, et les tests SSRF + `zero_network.rs` sont verts
@@ -381,8 +381,8 @@ flowchart LR
 ---
 
 ### T-013 · Résilience SQLite, reprise après crash & entretien automatique de la base interne
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-013-sqlite-resilience
 - dépend de : —
 - phase : 6
 - critère de fin : au démarrage, les jobs restés `Running` après un crash sont remis en `Queued` proprement ; une sauvegarde `.bak-vN` est créée avant toute migration de schéma ; `sy db compact` (et purge automatique bornée des artefacts bruts terminés > N jours) maintient la base légère ; `sy doctor` vérifie `PRAGMA integrity_check` ; `just lint && just test` verts
@@ -401,8 +401,8 @@ flowchart LR
 ---
 
 ### T-014 · Observabilité avancée des coûts LLM, alertes budget & export Audit/Usage
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-014-cost-observability-budget-export
 - dépend de : —
 - phase : 6
 - critère de fin : l’écran **Modèles** affiche la répartition des tokens et coûts par jour/fournisseur/pipeline avec prévision fin de mois ; une alerte discrète (non bloquante) apparaît à 80 % d’un budget configuré ; bouton d’export CSV/JSON pour l’usage et le journal d’audit (`sy audit --export` / UI) ; `just lint && just test && just gen-bindings` verts
@@ -422,8 +422,8 @@ flowchart LR
 ---
 
 ### T-015 · Ingestion enrichie & capture multi-agents (Gemini CLI, exports Notion/ChatGPT/Claude)
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-015-multi-agent-zip-ingest
 - dépend de : —
 - phase : 6
 - critère de fin : `sy capture` supporte un format générique documenté + Gemini CLI en plus de Claude Code et Codex ; l’ingestion d’exports ZIP (Notion Markdown+CSV, exports ChatGPT/Claude multi-conversations) découpe proprement chaque conversation/page avec déduplication SHA-256 par élément ; tests d’intégration sur fixtures réelles verts
@@ -439,8 +439,8 @@ flowchart LR
 ---
 
 ### T-016 · Revue par lots (batch review), raccourcis clavier & édition inline des `WritePlan`
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-016-batch-review-shortcuts-inline-edit
 - dépend de : —
 - phase : 6
 - critère de fin : l’écran **À réviser** permet de filtrer par coffre/origine, de sélectionner plusieurs plans pour les approuver/rejeter/envoyer en Inbox en une action, d’éditer inline le titre/dossier/tags/corps Markdown avec diff mis à jour en temps réel, et de tout piloter au clavier (`j`/`k`/`a`/`r`/`i`/`e`/`u`) ; `sy review approve --all --vault <id>` disponible en CLI ; tests Vitest et Rust verts

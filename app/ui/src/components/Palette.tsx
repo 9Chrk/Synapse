@@ -113,6 +113,12 @@ export function Palette({
       },
       { id: "act-tour", label: TOUR_UI.restart, icon: "onboarding", group: "Actions", run: startTour },
       { id: "act-refresh", label: "Rafraîchir", icon: "refresh", group: "Actions", run: refresh },
+      { id: "rev-nav", label: "Revue — Suivant / précédent", where: "Touche J / K", icon: "review", group: "Raccourcis Revue", run: () => go("review") },
+      { id: "rev-approve", label: "Revue — Approuver le plan sélectionné", where: "Touche A", icon: "review", group: "Raccourcis Revue", run: () => go("review") },
+      { id: "rev-edit", label: "Revue — Éditer le plan sélectionné", where: "Touche E", icon: "review", group: "Raccourcis Revue", run: () => go("review") },
+      { id: "rev-inbox", label: "Revue — Envoyer en Inbox", where: "Touche I", icon: "review", group: "Raccourcis Revue", run: () => go("review") },
+      { id: "rev-reject", label: "Revue — Rejeter le plan sélectionné", where: "Touche R", icon: "review", group: "Raccourcis Revue", run: () => go("review") },
+      { id: "rev-undo", label: "Revue — Annuler la dernière écriture", where: "Touche U", icon: "history", group: "Raccourcis Revue", run: () => go("review") },
       ...(status?.vaults ?? []).map(([id]) => ({
         id: `vault-garden-${id}`,
         label: `Jardiner le coffre ${id}`,

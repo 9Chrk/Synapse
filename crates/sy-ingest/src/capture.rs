@@ -106,6 +106,8 @@ fn blocks_text(content: &Value, role: Role) -> (String, Vec<String>) {
 pub enum TranscriptFormat {
     ClaudeCode,
     CodexRollout,
+    GeminiCli,
+    GenericJsonl,
     Unknown,
 }
 
@@ -171,7 +173,242 @@ fn codex_function_call_tool(payload: &Value) -> String {
 
 /// Analyse détaillée d'un transcript JSONL (Claude Code ou Codex rollout).
 /// Retourne les tours extraits, le format détecté et le nombre d'enregistrements reconnus.
+fn gemini_value_text(v: &Value) -> String {
+    match v {
+        Value::String(s) => s.clone(),
+        Value::Array(arr) => arr
+            .iter()
+            .filter_map(|item| item.as_str().map(String::from).or_else(|| item.get("text").and_then(Value::as_str).map(String::from)))
+            .collect::<Vec<_>>()
+            .join("\n"),
+        Value::Object(obj) => {
+            obj.get("text").and_then(Value::as_str).or_else(|| obj.get("content").and_then(Value::as_str)).unwrap_or("").to_string()
+        }
+        _ => String::new(),
+    }
+}
+
+fn gemini_parts_text_and_tools(parts: &Value) -> (String, Vec<String>) {
+    let mut texts = vec![];
+    let mut tools = vec![];
+    if let Some(arr) = parts.as_array() {
+        for p in arr {
+            if p.get("thought").and_then(Value::as_bool) == Some(true) {
+                continue;
+            }
+            if let Some(t) = p.get("text").and_then(Value::as_str) {
+                if !t.is_empty() {
+                    texts.push(t.to_string());
+                }
+            }
+            if let Some(fc) = p.get("functionCall") {
+                let name = fc.get("name").and_then(Value::as_str).unwrap_or("?");
+                let arg = fc
+                    .pointer("/args/command")
+                    .or_else(|| fc.pointer("/args/path"))
+                    .or_else(|| fc.pointer("/args/file_path"))
+                    .and_then(Value::as_str)
+                    .unwrap_or("");
+                tools.push(format!("{name} {arg}").trim().chars().take(MAX_TOOL_CHARS).collect());
+            }
+        }
+    }
+    (texts.join("\n"), tools)
+}
+
+fn gemini_tool_calls(item: &Value) -> Vec<String> {
+    let mut tools = vec![];
+    if let Some(arr) = item.get("toolCalls").and_then(Value::as_array) {
+        for tc in arr {
+            let name = tc.get("name").and_then(Value::as_str).unwrap_or("?");
+            let arg = tc
+                .pointer("/args/command")
+                .or_else(|| tc.pointer("/args/path"))
+                .or_else(|| tc.pointer("/args/file_path"))
+                .or_else(|| tc.pointer("/input/command"))
+                .and_then(Value::as_str)
+                .unwrap_or("");
+            tools.push(format!("{name} {arg}").trim().chars().take(MAX_TOOL_CHARS).collect());
+        }
+    }
+    tools
+}
+
+fn extract_gemini_turn(item: &Value, line: usize) -> Option<(Turn, bool)> {
+    let role_raw = item.get("type").or_else(|| item.get("role")).or_else(|| item.get("sender")).and_then(Value::as_str)?;
+    let role_lc = role_raw.to_ascii_lowercase();
+    let (role, is_gemini_marker) = match role_lc.as_str() {
+        "user" | "human" => (Role::User, false),
+        "gemini" | "model" => (Role::Assistant, true),
+        "assistant" | "ai" => (Role::Assistant, false),
+        _ => return None,
+    };
+    let mut text = String::new();
+    let mut tools = vec![];
+    let mut parts_marker = false;
+    if let Some(parts) = item.get("parts") {
+        let (pt, ptools) = gemini_parts_text_and_tools(parts);
+        text = pt;
+        tools.extend(ptools);
+        parts_marker = true;
+    }
+    if text.is_empty() {
+        if let Some(content) = item.get("content") {
+            let (bt, btools) = blocks_text(content, role);
+            if !bt.is_empty() {
+                text = bt;
+            } else {
+                text = gemini_value_text(content);
+            }
+            tools.extend(btools);
+        } else if let Some(msg) = item.get("message") {
+            text = gemini_value_text(msg);
+        } else if let Some(t) = item.get("text").and_then(Value::as_str) {
+            text = t.to_string();
+        }
+    }
+    let tc = gemini_tool_calls(item);
+    let has_tc = !tc.is_empty();
+    tools.extend(tc);
+    let has_thoughts = item.get("thoughts").is_some() || item.get("thought").is_some();
+    let text = clean_text(&text);
+    let text = if role == Role::Assistant { text.chars().take(MAX_ASSISTANT_CHARS).collect() } else { text };
+    if text.is_empty() && tools.is_empty() {
+        return None;
+    }
+    Some((Turn { role, text, tools, line }, is_gemini_marker || parts_marker || has_tc || has_thoughts))
+}
+
+fn whole_json_root_messages(raw: &str) -> Option<(serde_json::Map<String, Value>, Vec<Value>)> {
+    let trimmed = raw.trim();
+    if !trimmed.starts_with('{') {
+        return None;
+    }
+    let Value::Object(map) = serde_json::from_str::<Value>(trimmed).ok()? else {
+        return None;
+    };
+    let single_record = matches!(
+        map.get("type").and_then(Value::as_str),
+        Some("user" | "assistant" | "response_item" | "session_meta" | "turn_context" | "event_msg")
+    ) || (map.get("role").is_some() && (map.get("content").is_some() || map.get("parts").is_some()));
+    if single_record {
+        return None;
+    }
+    let msgs = map.get("messages").or_else(|| map.get("history")).or_else(|| map.get("contents")).and_then(Value::as_array)?.clone();
+    Some((map, msgs))
+}
+
+/// Indique si `raw` représente une session complète sérialisée en un seul objet JSON (ex. Gemini CLI),
+/// et non un flux JSONL ligne par ligne.
+pub fn is_whole_json_transcript(raw: &str) -> bool {
+    whole_json_root_messages(raw).is_some()
+}
+
+fn parse_gemini_json_session(raw: &str) -> Option<ParsedTranscript> {
+    let (map, msgs) = whole_json_root_messages(raw)?;
+    let mut turns = vec![];
+    let mut recognized = 0usize;
+    let has_gemini_envelope = map.get("sessionId").is_some() || map.get("projectHash").is_some() || map.get("messages").is_some();
+    for item in &msgs {
+        if let Some((mut turn, _)) = extract_gemini_turn(item, turns.len()) {
+            turn.line = turns.len();
+            turns.push(turn);
+            recognized += 1;
+        } else if matches!(item.get("type").and_then(Value::as_str), Some("info" | "error" | "system")) {
+            recognized += 1;
+        }
+    }
+    if recognized == 0 && msgs.is_empty() && has_gemini_envelope {
+        recognized = 1;
+    }
+    if recognized == 0 {
+        return None;
+    }
+    let non_empty_lines = raw.lines().filter(|l| !l.trim().is_empty()).count().max(1);
+    Some(ParsedTranscript { turns, format: TranscriptFormat::GeminiCli, recognized_records: recognized, non_empty_lines })
+}
+
+fn generic_role(raw: &str) -> Option<Role> {
+    match raw.trim().to_ascii_lowercase().as_str() {
+        "user" | "human" | "utilisateur" => Some(Role::User),
+        "assistant" | "ai" | "bot" | "agent" | "model" | "gemini" => Some(Role::Assistant),
+        _ => None,
+    }
+}
+
+fn parse_extra_jsonl_lines(raw: &str) -> (Vec<Turn>, TranscriptFormat, usize) {
+    let mut turns = vec![];
+    let mut gemini_records = 0usize;
+    let mut generic_records = 0usize;
+
+    for (line, entry) in raw.lines().enumerate() {
+        let entry = entry.trim();
+        if entry.is_empty() {
+            continue;
+        }
+        let Ok(v) = serde_json::from_str::<Value>(entry) else {
+            continue;
+        };
+        if !v.is_object() {
+            continue;
+        }
+
+        if let (Some(prompt), Some(response)) =
+            (v.get("prompt").and_then(Value::as_str), v.get("response").or_else(|| v.get("completion")).and_then(Value::as_str))
+        {
+            let p_clean = clean_text(prompt);
+            let r_clean: String = clean_text(response).chars().take(MAX_ASSISTANT_CHARS).collect();
+            let has_pair = !p_clean.is_empty() || !r_clean.is_empty();
+            if !p_clean.is_empty() {
+                turns.push(Turn { role: Role::User, text: p_clean, tools: vec![], line });
+            }
+            if !r_clean.is_empty() {
+                turns.push(Turn { role: Role::Assistant, text: r_clean, tools: vec![], line });
+            }
+            if has_pair {
+                generic_records += 1;
+            }
+            continue;
+        }
+
+        if let Some((turn, is_gemini)) = extract_gemini_turn(&v, line) {
+            turns.push(turn);
+            if is_gemini {
+                gemini_records += 1;
+            } else {
+                generic_records += 1;
+            }
+            continue;
+        }
+
+        let role_opt = v.get("role").or_else(|| v.get("sender")).or_else(|| v.get("author")).and_then(Value::as_str).and_then(generic_role);
+        if let Some(role) = role_opt {
+            let raw_text =
+                v.get("content").or_else(|| v.get("text")).or_else(|| v.get("message")).map(gemini_value_text).unwrap_or_default();
+            let cleaned = clean_text(&raw_text);
+            let final_text = if role == Role::Assistant { cleaned.chars().take(MAX_ASSISTANT_CHARS).collect() } else { cleaned };
+            if !final_text.is_empty() {
+                turns.push(Turn { role, text: final_text, tools: vec![], line });
+                generic_records += 1;
+            }
+        }
+    }
+
+    let recognized = gemini_records + generic_records;
+    let format = if recognized == 0 {
+        TranscriptFormat::Unknown
+    } else if gemini_records > 0 {
+        TranscriptFormat::GeminiCli
+    } else {
+        TranscriptFormat::GenericJsonl
+    };
+    (turns, format, recognized)
+}
+
 pub fn parse_transcript_detailed(raw: &str) -> ParsedTranscript {
+    if let Some(parsed) = parse_gemini_json_session(raw) {
+        return parsed;
+    }
     let mut turns = vec![];
     let mut non_empty_lines = 0usize;
     let mut claude_records = 0usize;
@@ -240,6 +477,12 @@ pub fn parse_transcript_detailed(raw: &str) -> ParsedTranscript {
     }
 
     let recognized_records = claude_records + codex_records;
+    if recognized_records == 0 {
+        let (extra_turns, extra_format, extra_recognized) = parse_extra_jsonl_lines(raw);
+        if extra_recognized > 0 {
+            return ParsedTranscript { turns: extra_turns, format: extra_format, recognized_records: extra_recognized, non_empty_lines };
+        }
+    }
     let format = if recognized_records == 0 {
         TranscriptFormat::Unknown
     } else if codex_records > claude_records {
@@ -382,7 +625,7 @@ pub fn decide(event: &str, new_turns: &[Turn], total_user_turns: usize, cfg: &Ca
     let new_chars: usize = new_turns.iter().map(|t| t.text.chars().count()).sum();
     let tools_blob = new_turns.iter().flat_map(|t| t.tools.iter()).cloned().collect::<Vec<_>>().join(" ");
     let milestone = cfg.milestone_patterns.iter().any(|p| !p.is_empty() && tools_blob.contains(p.as_str()));
-    let big = matches!(event, "PreCompact" | "SessionEnd");
+    let big = matches!(event, "PreCompact" | "PreCompress" | "SessionEnd");
     let facts = new_user_turns >= cfg.min_new_user_turns || new_chars >= cfg.min_new_chars || (big && new_user_turns >= 1);
     let recap = force_recap || (big && total_user_turns >= cfg.recap_min_user_turns) || (milestone && new_user_turns >= 2);
     CaptureDecision { facts, recap, new_user_turns, new_chars, milestone }
@@ -642,5 +885,82 @@ mod tests {
         let tiny = render_session_recap(&turns, 20);
         assert!(tiny.chars().count() <= 20);
         assert!(tiny.contains('…'));
+    }
+
+    #[test]
+    fn parse_transcript_detailed_supports_gemini_cli_session_json_and_jsonl() {
+        let session_json = serde_json::json!({
+            "sessionId": "gem-sess-1",
+            "projectHash": "abc123",
+            "messages": [
+                {"id": "0", "type": "info", "content": "Session démarrée"},
+                {"id": "1", "type": "user", "content": "Explique le verrou SQLite de Synapse."},
+                {
+                    "id": "2",
+                    "type": "gemini",
+                    "content": "Le journal WAL assure les lectures concurrentes.",
+                    "thoughts": [{"subject": "SQLite", "description": "Raisonnement interne"}],
+                    "toolCalls": [{"name": "read_file", "args": {"file_path": "crates/sy-queue/src/lib.rs"}}]
+                }
+            ]
+        })
+        .to_string();
+
+        assert!(is_whole_json_transcript(&session_json));
+        let parsed = parse_transcript_detailed(&session_json);
+        assert_eq!(parsed.format, TranscriptFormat::GeminiCli);
+        assert_eq!(parsed.recognized_records, 3);
+        assert_eq!(parsed.turns.len(), 2);
+        assert_eq!(parsed.turns[0].role, Role::User);
+        assert_eq!(parsed.turns[0].line, 0);
+        assert_eq!(parsed.turns[0].text, "Explique le verrou SQLite de Synapse.");
+        assert_eq!(parsed.turns[1].role, Role::Assistant);
+        assert_eq!(parsed.turns[1].line, 1);
+        assert_eq!(parsed.turns[1].text, "Le journal WAL assure les lectures concurrentes.");
+        assert_eq!(parsed.turns[1].tools, vec!["read_file crates/sy-queue/src/lib.rs"]);
+
+        let gemini_jsonl = [
+            serde_json::json!({"role": "user", "parts": [{"text": "Lance la suite de tests."}]}).to_string(),
+            serde_json::json!({
+                "role": "model",
+                "parts": [
+                    {"thought": true, "text": "PENSEE_INTERNE_IGNOREE"},
+                    {"text": "Exécution terminée avec succès."},
+                    {"functionCall": {"name": "run_shell", "args": {"command": "cargo test"}}}
+                ]
+            })
+            .to_string(),
+        ]
+        .join("\n");
+
+        assert!(!is_whole_json_transcript(&gemini_jsonl));
+        let parsed_jsonl = parse_transcript_detailed(&gemini_jsonl);
+        assert_eq!(parsed_jsonl.format, TranscriptFormat::GeminiCli);
+        assert_eq!(parsed_jsonl.turns.len(), 2);
+        assert!(!parsed_jsonl.turns[1].text.contains("PENSEE_INTERNE_IGNOREE"));
+        assert_eq!(parsed_jsonl.turns[1].text, "Exécution terminée avec succès.");
+        assert_eq!(parsed_jsonl.turns[1].tools, vec!["run_shell cargo test"]);
+    }
+
+    #[test]
+    fn parse_transcript_detailed_supports_generic_jsonl() {
+        let generic_jsonl = [
+            serde_json::json!({"role": "system", "content": "Ignoré car rôle système"}).to_string(),
+            serde_json::json!({"role": "user", "content": "Quel port utilise le proxy ?"}).to_string(),
+            serde_json::json!({"role": "assistant", "content": "Aucun port local requis en CLI."}).to_string(),
+            serde_json::json!({"prompt": "Et les secrets ?", "response": "Stockés uniquement dans le trousseau."}).to_string(),
+        ]
+        .join("\n");
+
+        assert!(!is_whole_json_transcript(&generic_jsonl));
+        let parsed = parse_transcript_detailed(&generic_jsonl);
+        assert_eq!(parsed.format, TranscriptFormat::GenericJsonl);
+        assert_eq!(parsed.recognized_records, 3);
+        assert_eq!(parsed.turns.len(), 4);
+        assert_eq!((parsed.turns[0].role, parsed.turns[0].text.as_str()), (Role::User, "Quel port utilise le proxy ?"));
+        assert_eq!((parsed.turns[1].role, parsed.turns[1].text.as_str()), (Role::Assistant, "Aucun port local requis en CLI."));
+        assert_eq!((parsed.turns[2].role, parsed.turns[2].text.as_str()), (Role::User, "Et les secrets ?"));
+        assert_eq!((parsed.turns[3].role, parsed.turns[3].text.as_str()), (Role::Assistant, "Stockés uniquement dans le trousseau."));
+        assert_eq!(parse_transcript(&generic_jsonl), parsed.turns);
     }
 }

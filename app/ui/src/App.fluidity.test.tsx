@@ -92,6 +92,7 @@ describe("Fluidité de navigation (Decode sections + keep-alive Cortex & Recherc
         watcher_errors: {},
         audit_errors: 0,
         tool_missing: 0,
+        usage_breakdown: { window_days: 30, month: "2026-12", day_of_month: 8, days_in_month: 31, month_tokens: 0, month_cost_usd: 0, projected_month_cost_usd: 0, projected_month_tokens: 0, by_day: [], by_provider: [], by_pipeline: [] },
       },
       scene: {},
       b: { setPause: vi.fn() },

@@ -2637,6 +2637,103 @@ fn sy96_single_pass_prompt_substitution_does_not_reexpand() {
 }
 
 #[test]
+fn batch_review_reports_successes_conflicts_and_errors_and_preview_edited_validates() {
+    let env = env("review", "");
+    let make_reply = |title: &str| {
+        serde_json::json!({
+            "title": title, "folder": "01-Cours", "note_type": "fiche", "tags": ["maths"],
+            "summary": "Résumé court", "body": "## Contenu\nTexte de cours.",
+            "links": [], "confidence": 0.92, "rationale": "cours"
+        })
+    };
+    let cloud = Mock::new("cloud", ProviderKind::Api, make_reply("Note OK"));
+    env.e.set_provider_override("cloud", cloud.clone());
+
+    let j_ok = drop_file(&env, "ok-note.md", "# Note OK\nContenu valide.");
+    env.e.run_until_idle(10).unwrap();
+
+    *cloud.reply.lock().unwrap() = make_reply("UniqueConflit");
+    let j_conflict = drop_file(&env, "conflit-note.md", "# Théorème\nNouveau théorème unique.");
+    env.e.run_until_idle(10).unwrap();
+
+    *cloud.reply.lock().unwrap() = make_reply("Note Inbox");
+    let j_inbox = drop_file(&env, "inbox-note.md", "# Note à déplacer en inbox.");
+    env.e.run_until_idle(10).unwrap();
+
+    *cloud.reply.lock().unwrap() = make_reply("Note Rejetée");
+    let j_reject = drop_file(&env, "reject-note.md", "# Note à rejeter.");
+    env.e.run_until_idle(10).unwrap();
+
+    // `pending_review_ids` normalise `ingest` ↔ `ingest-default`/`default`.
+    let ids_default = env.e.pending_review_ids(Some("main"), Some("ingest-default")).unwrap();
+    let ids_ingest = env.e.pending_review_ids(Some("main"), Some("ingest")).unwrap();
+    assert_eq!(ids_default, ids_ingest);
+    assert_eq!(ids_ingest.len(), 4);
+    assert!(env.e.pending_review_ids(Some("autre"), None).unwrap().is_empty());
+
+    // `preview_edited` : plan valide, puis dossier refusé, puis traversée jail, puis titre vide.
+    let mut plan = env.e.plan_of(&j_ok.id).unwrap().unwrap();
+    if let WriteOp::CreateNote { path, frontmatter, body } = &mut plan.ops[0] {
+        *path = "01-Cours/NoteEditee.md".into();
+        if let Some((_, v)) = frontmatter.iter_mut().find(|(k, _)| k == "title") {
+            *v = "Note Éditée".into();
+        }
+        *body = "## Édité\nContenu mis à jour.".into();
+    } else {
+        panic!("CreateNote attendue");
+    }
+    let pv = env.e.preview_edited(&j_ok.id, plan.clone()).unwrap();
+    assert_eq!(pv.len(), 1);
+    assert_eq!(pv[0].path, "01-Cours/NoteEditee.md");
+    assert!(pv[0].after.contains("title: Note Éditée"));
+    assert!(pv[0].after.contains("Contenu mis à jour."));
+
+    let mut bad_folder = plan.clone();
+    if let WriteOp::CreateNote { path, .. } = &mut bad_folder.ops[0] {
+        *path = "99-Interdit/Note.md".into();
+    }
+    assert!(matches!(env.e.preview_edited(&j_ok.id, bad_folder), Err(SyError::FolderNotAllowed(_))));
+
+    let mut bad_jail = plan.clone();
+    if let WriteOp::CreateNote { path, .. } = &mut bad_jail.ops[0] {
+        *path = "../sortie.md".into();
+    }
+    assert!(matches!(env.e.preview_edited(&j_ok.id, bad_jail), Err(SyError::Jail(_))));
+
+    let mut empty_title = plan;
+    if let WriteOp::CreateNote { frontmatter, .. } = &mut empty_title.ops[0] {
+        if let Some((_, v)) = frontmatter.iter_mut().find(|(k, _)| k == "title") {
+            *v = "   ".into();
+        }
+    }
+    assert!(env.e.preview_edited(&j_ok.id, empty_title).is_err());
+
+    // Conflit externe sur `01-Cours/UniqueConflit.md` avant la revue par lot.
+    std::fs::write(
+        env.vault.join("01-Cours/UniqueConflit.md"),
+        "---\ntitle: UniqueConflit\ntype: fiche\ntags: [maths]\ncreated: 2026-01-01\n---\n# UniqueConflit\nModification externe\n",
+    )
+    .unwrap();
+
+    let report = env
+        .e
+        .batch_review(&[j_ok.id.clone(), j_ok.id.clone(), j_conflict.id.clone(), "job-inexistant".into()], ReviewAction::Approve)
+        .unwrap();
+    assert_eq!(report.succeeded, vec![j_ok.id.clone()]);
+    assert_eq!(report.conflicts, vec![j_conflict.id.clone()]);
+    assert_eq!(report.errors.len(), 1);
+    assert_eq!(report.errors[0].job_id, "job-inexistant");
+
+    let rep_inbox = env.e.batch_review(std::slice::from_ref(&j_inbox.id), ReviewAction::SendToInbox).unwrap();
+    assert_eq!(rep_inbox.succeeded, vec![j_inbox.id.clone()]);
+    assert_eq!(job(&env, &j_inbox.id).state, JobState::Applied);
+
+    let rep_reject = env.e.batch_review(std::slice::from_ref(&j_reject.id), ReviewAction::Reject).unwrap();
+    assert_eq!(rep_reject.succeeded, vec![j_reject.id.clone()]);
+    assert_eq!(job(&env, &j_reject.id).state, JobState::Cancelled);
+}
+
+#[test]
 fn sy98_strip_html_landmarks_edges() {
     assert_eq!(
         crate::strip_html_landmarks("<header-bar>Logo</header-bar><main>Article</main><footer>Foot</footer>"),
@@ -2718,4 +2815,235 @@ fn sy107_manual_garden_indexes_new_wikilinks_in_fts5() {
         after.iter().any(|h| h.path == "01-Cours/BetaTargetConcept"),
         "après garden, le wikilien ajouté dans BetaTargetConcept doit être immédiatement trouvable en FTS5 : {after:?}"
     );
+}
+
+#[test]
+fn export_audit_usage_scrub_secrets_and_pricing_override_hot_reloads() {
+    let env = env("auto", "");
+    let fake_secret = ["sk-ant-", "api03-", "AbCdEfGhIjKlMnOpQrStUvWxYz123456"].concat();
+    env.e
+        .queue
+        .record_egress(&EgressRecord {
+            at: today() + "T10:00:00Z",
+            provider: "cloud".into(),
+            host: "api.anthropic.com".into(),
+            bytes_out: 120,
+            bytes_in: 64,
+            tokens: 45,
+            payload_sha256: "abc123def456".into(),
+            allowed: false,
+            reason: format!("erreur auth header {fake_secret}"),
+        })
+        .unwrap();
+
+    let (j, _) = env
+        .e
+        .queue
+        .enqueue(
+            JobKind::Ingest,
+            SourceRef { origin: SourceKind::Drop, path: None, name: "note.md".into(), sha256: "h1".into() },
+            "ingest-default",
+            Some("main"),
+            0,
+            10,
+        )
+        .unwrap();
+    env.e
+        .queue
+        .record_usage(&Usage {
+            provider: "cloud".into(),
+            model: "custom-model".into(),
+            input_tokens: 1_000,
+            output_tokens: 500,
+            cached_tokens: 0,
+            cost_estimate: 0.012,
+            measured: true,
+            job_id: Some(j.id),
+            at: today() + "T10:05:00Z",
+            latency_ms: 42,
+        })
+        .unwrap();
+
+    let audit_csv = env._d.path().join("audit.csv");
+    let audit_json = env._d.path().join("audit.json");
+    let usage_csv = env._d.path().join("usage.csv");
+    let usage_json = env._d.path().join("usage.json");
+
+    assert_eq!(env.e.export_audit_to(&audit_csv, ExportFormat::Csv, 100).unwrap(), 1);
+    assert_eq!(env.e.export_audit_to(&audit_json, ExportFormat::Json, 100).unwrap(), 1);
+    assert_eq!(env.e.export_usage_to(&usage_csv, ExportFormat::Csv, 100).unwrap(), 1);
+    assert_eq!(env.e.export_usage_to(&usage_json, ExportFormat::Json, 100).unwrap(), 1);
+
+    let audit_csv_txt = std::fs::read_to_string(&audit_csv).unwrap();
+    assert!(audit_csv_txt.starts_with("at,provider,host,"));
+    assert!(audit_csv_txt.contains("api.anthropic.com"));
+    assert!(!audit_csv_txt.contains(&fake_secret), "fuite de secret dans l'export CSV d'audit !");
+
+    let audit_json_txt = std::fs::read_to_string(&audit_json).unwrap();
+    assert!(!audit_json_txt.contains(&fake_secret), "fuite de secret dans l'export JSON d'audit !");
+
+    let usage_csv_txt = std::fs::read_to_string(&usage_csv).unwrap();
+    assert!(usage_csv_txt.contains("custom-model"));
+    assert!(usage_csv_txt.contains(",ingest,"));
+
+    let st = env.e.status().unwrap();
+    assert_eq!(st.usage_breakdown.month_tokens, 1500);
+    assert_eq!(st.usage_breakdown.by_pipeline[0].key, "ingest");
+
+    // Surcharge locale pricing.toml + rechargement à chaud
+    let initial = env.e.pricing_toml().unwrap();
+    assert!(!initial.is_override);
+    let custom_toml = r#"
+[models."custom-model"]
+input_per_mtok = 2.0
+output_per_mtok = 8.0
+"#;
+    let saved_path = env.e.save_pricing_toml(custom_toml).unwrap();
+    assert!(std::path::Path::new(&saved_path).exists());
+    assert!(env.e.pricing_toml().unwrap().is_override);
+    let cost = env.e.pricing().cost_opt("custom-model", 1_000_000, 500_000, 0).unwrap();
+    assert!((cost - 6.0).abs() < 1e-9);
+}
+
+#[test]
+fn t008_garden_consolidate_and_undo_restores_byte_for_byte() {
+    let env = env("review", "  [vaults.folders.\"00-Index\"]\n  [vaults.folders.\"01-Projets\"]\n");
+    std::fs::create_dir_all(env.vault.join("00-Index")).unwrap();
+    std::fs::create_dir_all(env.vault.join("01-Projets")).unwrap();
+    let proj_path = env.vault.join("01-Projets/synapse.md");
+    let mem_path = env.vault.join("00-Index/MEMORY.md");
+
+    let orig_proj = "\
+---
+title: Synapse
+type: projet
+tags: [project]
+created: 2025-01-01
+updated: 2025-01-01
+---
+# Synapse
+
+## Faits
+- Activer le mode WAL SQLite sur toutes les connexions
+- activer le mode wal sqlite sur toutes les connexions !
+- Vérifier les frontières CI avant chaque PR
+
+## Récap 2024-05-01
+Ancien récapitulatif de mai 2024.
+";
+    let orig_mem = "\
+---
+title: Mémoire
+type: index
+---
+En-tête manuel intouchable.
+<!-- sy:memory:start -->
+Ancien index
+<!-- sy:memory:end -->
+Pied de page manuel intouchable.
+";
+    std::fs::write(&proj_path, orig_proj).unwrap();
+    std::fs::write(&mem_path, orig_mem).unwrap();
+
+    // Dry-run : aucune modification sur disque.
+    let dry = env.e.garden_consolidate("main", true).unwrap();
+    assert!(dry.dry_run && dry.job_id.is_none());
+    assert_eq!(dry.duplicates_pruned, 1);
+    assert_eq!(dry.recaps_archived, 1);
+    assert!(dry.memory_index_updated);
+    assert_eq!(std::fs::read_to_string(&proj_path).unwrap(), orig_proj);
+    assert_eq!(std::fs::read_to_string(&mem_path).unwrap(), orig_mem);
+
+    // Application réelle.
+    let rep = env.e.garden_consolidate("main", false).unwrap();
+    let jid = rep.job_id.clone().expect("job_id attendu");
+    assert!(!rep.dry_run);
+    assert!(env.vault.join("01-Projets/Archives/synapse-2024.md").exists());
+    let mem_after = std::fs::read_to_string(&mem_path).unwrap();
+    assert!(mem_after.contains("En-tête manuel intouchable.") && mem_after.contains("Pied de page manuel intouchable."));
+    assert!(mem_after.contains("[[01-Projets/synapse|Synapse]]"));
+
+    // Undo restaure l'état initial à l'octet près et retire la note d'archive créée.
+    env.e.undo_job(&jid).unwrap();
+    assert_eq!(std::fs::read_to_string(&proj_path).unwrap(), orig_proj);
+    assert_eq!(std::fs::read_to_string(&mem_path).unwrap(), orig_mem);
+    assert!(!env.vault.join("01-Projets/Archives/synapse-2024.md").exists());
+}
+
+#[test]
+fn t012_html_with_source_url_injects_frontmatter_in_created_note() {
+    let env = env("auto", "");
+    let mut reply = distill_reply("01-Cours");
+    reply["title"] = serde_json::json!("Synapse Web Clipper");
+    reply["body"] = serde_json::json!("Contenu essentiel de la page Web.");
+    env.e.set_provider_override("cloud", Mock::new("cloud", ProviderKind::Api, reply));
+    let html = r#"<!-- source_url: https://example.com/articles/synapse-web -->
+<html>
+  <head>
+    <title>Synapse Web Clipper</title>
+    <meta name="author" content="Jean Dupont">
+    <meta property="article:published_time" content="2026-12-01">
+    <script>evilScript()</script>
+  </head>
+  <body>
+    <nav>Navigation bruyante</nav>
+    <article><p>Contenu essentiel de la page Web.</p></article>
+    <footer>Pied de page bruyant</footer>
+  </body>
+</html>"#;
+    let (j, _) = env.e.submit_bytes("synapse-web.html", None, html.as_bytes().to_vec(), SourceKind::Drop, None).unwrap();
+    env.e.run_until_idle(20).unwrap();
+    let final_job = job(&env, &j.id);
+    assert_eq!(final_job.state, JobState::Applied, "{:?}", final_job.last_error);
+
+    let notes: Vec<String> = all_files(&env.vault)
+        .into_iter()
+        .filter(|rel| rel.ends_with(".md") && !rel.starts_with("05-Archives/"))
+        .map(|rel| std::fs::read_to_string(env.vault.join(rel)).unwrap())
+        .collect();
+    let created = notes.iter().find(|n| n.contains("Contenu essentiel de la page Web.")).expect("note Markdown créée");
+    assert!(created.contains("source_url:") && created.contains("https://example.com/articles/synapse-web"), "note :\n{created}");
+    assert!(created.contains("author:") && created.contains("Jean Dupont"), "note :\n{created}");
+    assert!(created.contains("published:") && created.contains("2026-12-01"), "note :\n{created}");
+    assert!(!created.contains("Navigation bruyante") && !created.contains("Pied de page bruyant") && !created.contains("evilScript"));
+}
+
+#[test]
+fn export_reimport_deduplicates_unchanged_items_by_sha256() {
+    let env = env("auto", "");
+    env.e.set_provider_override("cloud", Mock::new("cloud", ProviderKind::Api, distill_reply("01-Cours")));
+
+    let conv1 = serde_json::json!({
+        "id": "conv-1",
+        "title": "Conversation Un",
+        "chat_messages": [{"sender": "human", "text": "Question alpha"}]
+    });
+    let conv2 = serde_json::json!({
+        "id": "conv-2",
+        "title": "Conversation Deux",
+        "chat_messages": [{"sender": "human", "text": "Question beta"}]
+    });
+    let conv3 = serde_json::json!({
+        "id": "conv-3",
+        "title": "Conversation Trois",
+        "chat_messages": [{"sender": "human", "text": "Question gamma"}]
+    });
+
+    // Import 1 : 2 conversations -> 2 jobs Applied.
+    let export1 = serde_json::to_string(&vec![&conv1, &conv2]).unwrap();
+    drop_file(&env, "conversations.json", &export1);
+    env.e.run_until_idle(20).unwrap();
+    assert_eq!(env.e.queue.list(Some(JobState::Applied), 20).unwrap().len(), 2);
+
+    // Import 2 : mêmes 2 conversations + conv-3 -> seul conv-3 est appliqué (total 3 Applied).
+    let export2 = serde_json::to_string(&vec![&conv1, &conv2, &conv3]).unwrap();
+    drop_file(&env, "conversations.json", &export2);
+    env.e.run_until_idle(20).unwrap();
+    assert_eq!(env.e.queue.list(Some(JobState::Applied), 20).unwrap().len(), 3);
+
+    // Import 3 : sous-ensemble déjà importé (SHA d'archive différent) -> job sauté (0 nouveau job appliqué).
+    let unchanged = drop_file(&env, "conversations.json", &serde_json::to_string(&vec![&conv2, &conv3]).unwrap());
+    env.e.run_until_idle(20).unwrap();
+    assert_eq!(job(&env, &unchanged.id).state, JobState::Skipped);
+    assert_eq!(env.e.queue.list(Some(JobState::Applied), 20).unwrap().len(), 3);
 }

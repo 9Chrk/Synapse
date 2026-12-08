@@ -2,7 +2,7 @@
 // Activé par `VITE_SY_MOCK=1` hors Tauri (voir `api.ts`) ; scénarios documentés dans `scenarios.ts`.
 // Les mutations (approuver, rejeter, réessayer, pause, purge, coffres…) modifient l'état et émettent
 // les événements correspondants ; un petit moteur simulé fait avancer les tâches en cours.
-import type { Backend, LintReport, ProfileJson, Question, RouteDecision, SearchHit, VaultCandidate, VaultDetection } from "../api";
+import type { Backend, LintReport, PricingFile, ProfileJson, Question, RouteDecision, SearchHit, UsageBreakdown, VaultCandidate, VaultDetection } from "../api";
 import { refsOf } from "../../features/vaults/model";
 import { MOCK_QUESTIONNAIRE } from "../mock-questionnaire";
 import { MOCK_PRESETS, applyMockPreset, presetDiff, presetInfo, presetOf } from "../mockPresets";
@@ -216,6 +216,108 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
   const vaultMissing = (id: string | null | undefined) => spec.errors && id === "travail";
 
   let notifSeenAt: string | null = null;
+  let demoPricingToml = `[models."qwen3"]\ninput_per_mtok = 0.0\noutput_per_mtok = 0.0\n\n[models."claude-sonnet-4-5"]\ninput_per_mtok = 3.0\noutput_per_mtok = 15.0\n`;
+  let demoPricingOverride = false;
+
+  const buildUsageBreakdown = (days = 30): UsageBreakdown => {
+    const wdays = Math.max(1, Math.min(365, days));
+    const end = new Date();
+    const y = end.getUTCFullYear();
+    const m = end.getUTCMonth() + 1;
+    const dom = Math.max(1, end.getUTCDate());
+    const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const month = `${y}-${String(m).padStart(2, "0")}`;
+    const byDayMap = new Map<string, { input: number; output: number; cached: number; tokens: number; cost: number; calls: number }>();
+    const provMap = new Map<string, { input: number; output: number; cached: number; tokens: number; cost: number; calls: number }>();
+    const pipeMap = new Map<string, { input: number; output: number; cached: number; tokens: number; cost: number; calls: number }>();
+    const jobPipe = new Map(w.jobs.map((j) => [j.id, j.pipeline === "default" || j.pipeline === "ingest-default" ? "ingest" : j.pipeline]));
+
+    const dayList: string[] = [];
+    for (let i = wdays - 1; i >= 0; i--) {
+      const dt = new Date(end.getTime() - i * 86_400_000);
+      dayList.push(dt.toISOString().slice(0, 10));
+    }
+    const startDay = dayList[0];
+    let monthTokens = 0;
+    let monthCost = 0;
+
+    for (const u of w.usage) {
+      const dStr = u.at.slice(0, 10);
+      const tok = u.input_tokens + u.output_tokens;
+      if (u.at.slice(0, 7) === month) {
+        monthTokens += tok;
+        monthCost += u.cost_estimate;
+      }
+      if (dStr < startDay) continue;
+      const d = byDayMap.get(dStr) ?? { input: 0, output: 0, cached: 0, tokens: 0, cost: 0, calls: 0 };
+      d.input += u.input_tokens;
+      d.output += u.output_tokens;
+      d.cached += u.cached_tokens;
+      d.tokens += tok;
+      d.cost += u.cost_estimate;
+      d.calls += 1;
+      byDayMap.set(dStr, d);
+
+      const pv = provMap.get(u.provider) ?? { input: 0, output: 0, cached: 0, tokens: 0, cost: 0, calls: 0 };
+      pv.input += u.input_tokens;
+      pv.output += u.output_tokens;
+      pv.cached += u.cached_tokens;
+      pv.tokens += tok;
+      pv.cost += u.cost_estimate;
+      pv.calls += 1;
+      provMap.set(u.provider, pv);
+
+      const pipe = u.job_id ? (jobPipe.get(u.job_id) ?? "ingest") : "direct";
+      const pp = pipeMap.get(pipe) ?? { input: 0, output: 0, cached: 0, tokens: 0, cost: 0, calls: 0 };
+      pp.input += u.input_tokens;
+      pp.output += u.output_tokens;
+      pp.cached += u.cached_tokens;
+      pp.tokens += tok;
+      pp.cost += u.cost_estimate;
+      pp.calls += 1;
+      pipeMap.set(pipe, pp);
+    }
+
+    const toBuckets = (src: Map<string, { input: number; output: number; cached: number; tokens: number; cost: number; calls: number }>) =>
+      Array.from(src.entries())
+        .map(([key, v]) => ({
+          key,
+          input_tokens: v.input,
+          output_tokens: v.output,
+          cached_tokens: v.cached,
+          tokens: v.tokens,
+          cost_usd: v.cost,
+          calls: v.calls,
+        }))
+        .sort((a, b) => b.cost_usd - a.cost_usd || b.tokens - a.tokens || a.key.localeCompare(b.key));
+
+    const factor = dim / dom;
+    return {
+      window_days: wdays,
+      month,
+      day_of_month: dom,
+      days_in_month: dim,
+      month_tokens: monthTokens,
+      month_cost_usd: monthCost,
+      projected_month_cost_usd: monthCost * factor,
+      projected_month_tokens: Math.round(monthTokens * factor),
+      by_day: dayList.map((dayStr) => {
+        const v = byDayMap.get(dayStr);
+        return {
+          day: dayStr,
+          input_tokens: v?.input ?? 0,
+          output_tokens: v?.output ?? 0,
+          cached_tokens: v?.cached ?? 0,
+          tokens: v?.tokens ?? 0,
+          cost_usd: v?.cost ?? 0,
+          calls: v?.calls ?? 0,
+        };
+      }),
+      by_provider: toBuckets(provMap),
+      by_pipeline: toBuckets(pipeMap),
+    };
+  };
+
   /* ---- statut ---- */
   const status = (): Status => {
     const counts: Status["counts"] = {};
@@ -280,6 +382,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       watcher_errors: {},
       audit_errors: 0,
       tool_missing: 0,
+      usage_breakdown: buildUsageBreakdown(30),
       paused: pauses.slice(),
       providers,
       vaults: w.profile.vaults.map((v) => [v.id, v.path, !vaultMissing(v.id)] as [string, string, boolean]),
@@ -557,6 +660,83 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       const plan = planFor(w, j);
       return finishApply(j, { ...plan, ops: [{ op: "move_to_inbox", path, reason: "envoyé à l'inbox depuis la revue" }], base: [[path, null]] });
     },
+    previewEdited: async (id, plan) => {
+      if (!plan.ops.length) throw new Error("Le plan édité ne contient aucune opération.");
+      const j = byId(id);
+      const vault = w.profile.vaults.find((v) => v.id === (plan.vault || j.vault));
+      const allowed = new Set([...Object.keys(vault?.folders ?? {}), vault?.inbox_dir ?? "00-Inbox"]);
+      return plan.ops.map((op) => {
+        if ("path" in op) {
+          const norm = op.path.trim().replace(/\\/g, "/");
+          if (!norm || norm.startsWith("/") || norm.split("/").some((s) => !s || s === "." || s === "..")) {
+            throw new Error(`Chemin interdit hors du coffre : ${op.path}`);
+          }
+          const top = norm.split("/")[0];
+          if (vault && allowed.size > 0 && !allowed.has(top)) {
+            throw new Error(`Dossier non autorisé pour ce coffre : ${top}`);
+          }
+          const stem = norm.split("/").pop()?.replace(/\.md$/i, "").trim() ?? "";
+          if (!stem) throw new Error("Le nom de la note ne peut pas être vide.");
+        }
+        if (op.op === "create_note") {
+          const titleEntry = op.frontmatter.find(([k]) => k === "title");
+          if (titleEntry && !titleEntry[1].trim()) {
+            throw new Error("Le titre de la note ne peut pas être vide.");
+          }
+          const fm = op.frontmatter.map(([k, v]) => `${k}: ${v}`).join("\n");
+          return { op: "create_note", path: op.path, before: null, after: `---\n${fm}\n---\n\n${op.body}` };
+        }
+        if (op.op === "append_section") {
+          return { op: "append_section", path: op.path, before: null, after: `## ${op.heading}\n\n${op.body}` };
+        }
+        if (op.op === "append_bullet") {
+          return { op: "append_bullet", path: op.path, before: null, after: `## ${op.section}\n- ${op.bullet}` };
+        }
+        if (op.op === "add_link") {
+          return { op: "add_link", path: op.from, before: null, after: `[[${op.to}|${op.label}]]` };
+        }
+        if (op.op === "replace_marked_block") {
+          return { op: "replace_marked_block", path: op.path, before: null, after: `${op.start_marker}\n${op.body}\n${op.end_marker}` };
+        }
+        if (op.op === "prune_bullets") {
+          return { op: "prune_bullets", path: op.path, before: op.bullets.map((x) => `- ${x}`).join("\n"), after: "" };
+        }
+        if (op.op === "archive_section") {
+          return { op: "archive_section", path: op.path, before: `## ${op.heading}`, after: `→ ${op.archive_path}` };
+        }
+        return { op: `move_to_inbox (${op.reason})`, path: `${vault?.inbox_dir ?? "00-Inbox"}/${op.path.split("/").pop() ?? "note.md"}`, before: null, after: "" };
+      });
+    },
+    batchReview: async (jobIds, action) => {
+      const seen = new Set<string>();
+      const succeeded: string[] = [];
+      const conflicts: string[] = [];
+      const errors: { job_id: string; reason: string }[] = [];
+      for (const id of jobIds) {
+        if (seen.has(id)) continue;
+        seen.add(id);
+        const j = w.jobs.find((x) => x.id === id);
+        if (!j) {
+          errors.push({ job_id: id, reason: `job ${id} introuvable` });
+          continue;
+        }
+        if (j.state !== "needs_review") {
+          errors.push({ job_id: id, reason: `job ${id} n'est plus en revue (${j.state})` });
+          continue;
+        }
+        try {
+          if (action === "approve") await b.approve(id);
+          else if (action === "send_to_inbox") await b.sendToInbox(id);
+          else await b.reject(id);
+          succeeded.push(id);
+        } catch (err) {
+          const reason = err instanceof Error ? err.message : String(err);
+          if (/conflit|conflict|modifié depuis/i.test(reason)) conflicts.push(id);
+          else errors.push({ job_id: id, reason });
+        }
+      }
+      return { succeeded, conflicts, errors };
+    },
     retry: async (id) => {
       const j = byId(id);
       j.state = "queued";
@@ -762,7 +942,21 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       return u;
     },
     recentUsage: async (limit) => w.usage.slice(0, limit),
+    usageBreakdown: async (days = 30) => buildUsageBreakdown(days),
+    pricingToml: async (): Promise<PricingFile> => ({
+      content: demoPricingToml,
+      path: "~/.config/synapse/presets/pricing.toml",
+      is_override: demoPricingOverride,
+    }),
+    savePricingToml: async (toml) => {
+      if (!toml.includes("[models.")) throw new Error("pricing.toml invalide : section [models.<id>] requise");
+      demoPricingToml = toml;
+      demoPricingOverride = true;
+      return "~/.config/synapse/presets/pricing.toml";
+    },
     audit: async (limit) => w.egress.slice(0, limit),
+    exportAudit: async (format) => `~/Downloads/synapse-audit-demo.${format}`,
+    exportUsage: async (format) => `~/Downloads/synapse-usage-demo.${format}`,
     lint: async (vault) => lintWorld(w, vault),
     garden: async (vault) => {
       if (!w.profile.vaults.some((v) => v.id === vault)) throw `coffre introuvable : « ${vault} »`;
@@ -811,17 +1005,25 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       w.jobs.unshift(j);
       return j;
     },
-    backupVaults: async (vault) => {
+    setAllowUrlFetch: async (enabled) => {
+      w.profile = { ...w.profile, app: { ...w.profile.app, allow_url_fetch: enabled } };
+      return enabled;
+    },
+    backupVaults: async (vault, push) => {
       const targets = vault ? [vault] : w.profile.vaults.map((v) => v.id);
       return targets.map((v) => ({
         vault: v,
         files: 2,
         committed: true,
+        pulled: 0,
+        conflict: false,
         skipped_no_repo: false,
-        pushed: null,
+        pushed: push ? true : null,
         error: null,
       }));
     },
+    exportProfile: async () => "/tmp/synapse-demo-profile.toml",
+    importProfile: async () => "/tmp/synapse-demo-profile.toml",
     reindexNotes: async (vault) => w.notes.filter((n) => !vault || n.vault === vault).length,
     cortexGraph: async (maxNodes = 260) => {
       const cap = Math.max(24, Math.min(600, maxNodes));
@@ -866,6 +1068,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       return { vaults, nodes, edges, total_notes: w.notes.length, truncated: w.notes.length > cap, ambiguous_links: 0, unresolved_links: 0 };
     },
     questionnaire: async () => questions,
+    detectAgentBrain: async () => null,
     finishOnboarding: async (answers) => {
       if (!w.profile.vaults.length) {
         const raw = answers.vault_path;
@@ -940,6 +1143,10 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
         );
       }
       return { plugin: name, output, duration_ms: 1, changed: output !== sampleText };
+    },
+    setLaunchAtLogin: async (enabled) => {
+      w.profile = { ...w.profile, app: { ...w.profile.app, launch_at_login: enabled } };
+      return enabled;
     },
     onEvent: async (cb) => {
       listeners.push(cb);
