@@ -1,7 +1,7 @@
 // Backend simulé : développement de l'UI dans un navigateur et tests.
 // Aucune donnée réelle, aucun réseau.
 
-import type { Backend, ProfileJson, Question, RouteDecision, VaultCandidate, VaultCfg, VaultDetection } from "./api";
+import type { Backend, PricingFile, ProfileJson, Question, RouteDecision, UsageBreakdown, VaultCandidate, VaultCfg, VaultDetection } from "./api";
 import { refsOf } from "../features/vaults/model";
 import { MOCK_QUESTIONNAIRE } from "./mock-questionnaire";
 import type { Event } from "./generated/Event";
@@ -16,6 +16,54 @@ import { MOCK_PRESETS, applyMockPreset, presetDiff, presetInfo, presetOf } from 
 import { failureCount, makeFailedJobs, makeLiveOcrFailure } from "./fixtures/failures";
 
 const now = () => new Date().toISOString();
+
+function mockUsageBreakdown(days = 30): UsageBreakdown {
+  const wdays = Math.max(1, Math.min(365, days));
+  const end = new Date();
+  const y = end.getUTCFullYear();
+  const m = end.getUTCMonth() + 1;
+  const dom = Math.max(1, end.getUTCDate());
+  const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+  const month = `${y}-${String(m).padStart(2, "0")}`;
+  const byDay = Array.from({ length: wdays }, (_, i) => {
+    const dt = new Date(end.getTime() - (wdays - 1 - i) * 86_400_000);
+    const active = i >= wdays - 7;
+    const tokens = active ? 8_000 + (i % 5) * 3_500 : 0;
+    const cost_usd = active ? Number((0.04 + (i % 4) * 0.02).toFixed(3)) : 0;
+    return {
+      day: dt.toISOString().slice(0, 10),
+      input_tokens: Math.round(tokens * 0.8),
+      output_tokens: Math.round(tokens * 0.2),
+      cached_tokens: 0,
+      tokens,
+      cost_usd,
+      calls: active ? 2 + (i % 3) : 0,
+    };
+  });
+  const month_tokens = 291_000;
+  const month_cost_usd = 0.41;
+  const factor = dim / dom;
+  return {
+    window_days: wdays,
+    month,
+    day_of_month: dom,
+    days_in_month: dim,
+    month_tokens,
+    month_cost_usd,
+    projected_month_cost_usd: Number((month_cost_usd * factor).toFixed(3)),
+    projected_month_tokens: Math.round(month_tokens * factor),
+    by_day: byDay,
+    by_provider: [
+      { key: "anthropic", input_tokens: 48_000, output_tokens: 13_000, cached_tokens: 0, tokens: 61_000, cost_usd: 0.41, calls: 14 },
+      { key: "ollama", input_tokens: 185_000, output_tokens: 45_000, cached_tokens: 0, tokens: 230_000, cost_usd: 0, calls: 38 },
+    ],
+    by_pipeline: [
+      { key: "ingest", input_tokens: 150_000, output_tokens: 36_000, cached_tokens: 0, tokens: 186_000, cost_usd: 0.27, calls: 32 },
+      { key: "capture", input_tokens: 68_000, output_tokens: 17_000, cached_tokens: 0, tokens: 85_000, cost_usd: 0.11, calls: 15 },
+      { key: "garden", input_tokens: 15_000, output_tokens: 5_000, cached_tokens: 0, tokens: 20_000, cost_usd: 0.03, calls: 5 },
+    ],
+  };
+}
 
 function job(id: string, name: string, state: Job["state"], stage: Stage, err: string | null = null): Job {
   return {
@@ -155,6 +203,7 @@ export function mockBackend(): Backend {
     watcher_errors: {},
     audit_errors: 0,
     tool_missing: 0,
+    usage_breakdown: mockUsageBreakdown(30),
     ...notifCounts(),
   });
   const notifCounts = () => {
@@ -360,9 +409,18 @@ export function mockBackend(): Backend {
     deleteSecret: async () => {},
     testProvider: async (id) => ({ provider: id, model: "m", input_tokens: 12, output_tokens: 3, cached_tokens: 0, cost_estimate: 0, measured: true, job_id: null, at: now(), latency_ms: 240 }),
     recentUsage: async () => [],
+    usageBreakdown: async (days = 30) => mockUsageBreakdown(days),
+    pricingToml: async (): Promise<PricingFile> => ({
+      content: `[models."claude-haiku-4-5"]\ninput_per_mtok = 1.0\noutput_per_mtok = 5.0\n`,
+      path: "~/.config/synapse/presets/pricing.toml",
+      is_override: false,
+    }),
+    savePricingToml: async () => "~/.config/synapse/presets/pricing.toml",
     audit: async () => [
       { at: now(), provider: "anthropic", host: "api.anthropic.com", bytes_out: 8123, bytes_in: 2310, tokens: 0, payload_sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08", allowed: true, reason: "ok" },
     ],
+    exportAudit: async (format) => `~/Downloads/synapse-audit.${format}`,
+    exportUsage: async (format) => `~/Downloads/synapse-usage.${format}`,
     lint: async () => ({ notes: 128, missing_fields: [["01-Cours/X", ["tags"]]], broken_links: [], orphans: ["00-Inbox/brouillon"], outside_allowed: [] }),
     garden: async () => 4,
     routeTest: async (name): Promise<RouteDecision> =>

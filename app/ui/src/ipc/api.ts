@@ -40,6 +40,10 @@ import type { BrainImportPreview } from "./generated/BrainImportPreview";
 import type { BrainVaultPreview } from "./generated/BrainVaultPreview";
 import type { BrainVaultRole } from "./generated/BrainVaultRole";
 import type { IpcError } from "./generated/IpcError";
+import type { PricingFile } from "./generated/PricingFile";
+import type { UsageBreakdown } from "./generated/UsageBreakdown";
+import type { UsageBucket } from "./generated/UsageBucket";
+import type { UsageDay } from "./generated/UsageDay";
 
 export type {
   DropRejection,
@@ -53,11 +57,15 @@ export type {
   JobState,
   OpPreview,
   EgressRecord,
+  PricingFile,
   ProviderStatus,
   PurgeReport,
   Status,
   UndoReport,
   Usage,
+  UsageBreakdown,
+  UsageBucket,
+  UsageDay,
   VaultBackup,
   WritePlan,
   PauseScope,
@@ -343,7 +351,12 @@ export interface Backend {
   deleteSecret(provider: string): Promise<void>;
   testProvider(id: string): Promise<Usage>;
   recentUsage(limit: number): Promise<Usage[]>;
+  usageBreakdown(days?: number): Promise<UsageBreakdown>;
+  pricingToml(): Promise<PricingFile>;
+  savePricingToml(toml: string): Promise<string>;
   audit(limit: number): Promise<EgressRecord[]>;
+  exportAudit(format: "csv" | "json", limit?: number): Promise<string | null>;
+  exportUsage(format: "csv" | "json", limit?: number): Promise<string | null>;
   lint(vault: string): Promise<LintReport>;
   garden(vault: string): Promise<number>;
   routeTest(name: string, content: string): Promise<RouteDecision>;
@@ -441,7 +454,12 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     deleteSecret: (provider) => invoke("delete_secret", { provider }),
     testProvider: (id) => invoke("test_provider", { id }),
     recentUsage: (limit) => invoke("recent_usage", { limit }),
+    usageBreakdown: (days) => invoke("usage_breakdown", { days: days ?? null }),
+    pricingToml: () => invoke("pricing_toml"),
+    savePricingToml: (toml) => invoke("save_pricing_toml", { toml }),
     audit: (limit) => invoke("audit", { limit }),
+    exportAudit: (format, limit) => invoke("export_audit", { format, limit: limit ?? null }),
+    exportUsage: (format, limit) => invoke("export_usage", { format, limit: limit ?? null }),
     lint: (vault) => invoke("lint", { vault }),
     garden: (vault) => invoke("garden", { vault }),
     routeTest: (name, content) => invoke("route_test", { name, content }),

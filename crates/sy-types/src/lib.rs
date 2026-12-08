@@ -476,6 +476,46 @@ impl Usage {
     }
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct UsageDay {
+    pub day: String,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cached_tokens: u64,
+    pub tokens: u64,
+    pub cost_usd: f64,
+    pub calls: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct UsageBucket {
+    pub key: String,
+    pub input_tokens: u64,
+    pub output_tokens: u64,
+    pub cached_tokens: u64,
+    pub tokens: u64,
+    pub cost_usd: f64,
+    pub calls: u64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct UsageBreakdown {
+    pub window_days: u32,
+    pub month: String,
+    pub day_of_month: u32,
+    pub days_in_month: u32,
+    pub month_tokens: u64,
+    pub month_cost_usd: f64,
+    pub projected_month_cost_usd: f64,
+    pub projected_month_tokens: u64,
+    pub by_day: Vec<UsageDay>,
+    pub by_provider: Vec<UsageBucket>,
+    pub by_pipeline: Vec<UsageBucket>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
@@ -603,6 +643,11 @@ pub enum Event {
     },
     SystemChanged {
         status: system::ThermalStatus,
+    },
+    /// Alerte douce (non bloquante) dès que la dépense franchit 80 % d'un budget configuré.
+    BudgetWarning {
+        scope: String,
+        ratio: f64,
     },
 }
 

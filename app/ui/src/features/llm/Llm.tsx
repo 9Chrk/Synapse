@@ -1,5 +1,5 @@
 import { useEffect, useState, type CSSProperties } from "react";
-import { fmtCost, fmtTokens, type LlmDetection, type ProfileJson, type ProviderCfg, type Usage } from "../../ipc/api";
+import { fmtCost, fmtTokens, type LlmDetection, type PricingFile, type ProfileJson, type ProviderCfg, type Usage, type UsageBreakdown } from "../../ipc/api";
 import type { ProviderStatus } from "../../ipc/generated/ProviderStatus";
 import { useSy } from "../../store";
 import { Panel } from "../../components/ui";
@@ -9,7 +9,7 @@ import { KeyInput } from "./KeyInput";
 import { AddWizard } from "./AddWizard";
 import "./llm.css";
 
-/** Écran « Modèles » : compteurs du jour, détection automatique en 1 clic, fournisseurs par ordre de priorité, assistant d'ajout. */
+/** Écran « Modèles » : compteurs du jour, observabilité coûts, détection automatique en 1 clic, fournisseurs par ordre de priorité. */
 export function Llm() {
   const { b, status, toast, refresh } = useSy();
   const [usage, setUsage] = useState<Usage[]>([]);
@@ -18,6 +18,13 @@ export function Llm() {
   const [quickBusy, setQuickBusy] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [now, setNow] = useState(() => Date.now());
+  const [windowDays, setWindowDays] = useState<14 | 30>(30);
+  const [breakdown, setBreakdown] = useState<UsageBreakdown | null>(null);
+  const [exportingUsage, setExportingUsage] = useState<string | null>(null);
+  const [pricingFile, setPricingFile] = useState<PricingFile | null>(null);
+  const [pricingOpen, setPricingOpen] = useState(false);
+  const [pricingDraft, setPricingDraft] = useState("");
+  const [savingPricing, setSavingPricing] = useState(false);
 
   useEffect(() => {
     if (!b) return;
@@ -25,6 +32,40 @@ export function Llm() {
     b.profileJson().then(setProfile).catch(() => {});
     setNow(Date.now());
   }, [b, status]);
+
+  useEffect(() => {
+    if (!b || typeof b.usageBreakdown !== "function") {
+      setBreakdown(status?.usage_breakdown ?? null);
+      return;
+    }
+    let alive = true;
+    b.usageBreakdown(windowDays)
+      .then((d) => {
+        if (alive) setBreakdown(d);
+      })
+      .catch(() => {
+        if (alive) setBreakdown(status?.usage_breakdown ?? null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [b, status, windowDays]);
+
+  useEffect(() => {
+    if (!b || typeof b.pricingToml !== "function") return;
+    let alive = true;
+    b.pricingToml()
+      .then((pf) => {
+        if (alive) {
+          setPricingFile(pf);
+          setPricingDraft((prev) => (prev === "" ? pf.content : prev));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [b]);
 
   useEffect(() => {
     if (!b || typeof b.detectLlms !== "function") return;
@@ -41,6 +82,68 @@ export function Llm() {
 
   const providers = sortByPriority(status?.providers ?? []);
   const sum = summarize(providers);
+  const activeBreakdown = breakdown ?? status?.usage_breakdown ?? null;
+
+  const budgetAlerts: { key: string; text: string }[] = [];
+  if (profile) {
+    const globalLimit = profile.llm.monthly_budget;
+    if (typeof globalLimit === "number" && globalLimit > 0) {
+      const cloudIds = new Set(profile.providers.filter((x) => x.kind !== "local").map((x) => x.id));
+      const cloudSpent = providers.filter((p) => cloudIds.has(p.id)).reduce((s, p) => s + p.cost_month, 0);
+      const pct = Math.round((cloudSpent / globalLimit) * 100);
+      if (pct >= 80) {
+        budgetAlerts.push({
+          key: "global",
+          text: `Budget cloud mensuel : ${pct} % atteint (${fmtCost(cloudSpent)} / ${fmtCost(globalLimit)})`,
+        });
+      }
+    }
+    for (const p of providers) {
+      const bcfg = profile.providers.find((x) => x.id === p.id)?.budget;
+      if (!bcfg) continue;
+      if (typeof bcfg.daily_tokens === "number" && bcfg.daily_tokens > 0) {
+        const pct = Math.round((p.tokens_today / bcfg.daily_tokens) * 100);
+        if (pct >= 80) {
+          budgetAlerts.push({ key: `${p.id}:day`, text: `${p.id} (tokens/jour) : ${pct} % atteint (${fmtTokens(p.tokens_today)} / ${fmtTokens(bcfg.daily_tokens)})` });
+        }
+      }
+      if (typeof bcfg.monthly_cost === "number" && bcfg.monthly_cost > 0) {
+        const pct = Math.round((p.cost_month / bcfg.monthly_cost) * 100);
+        if (pct >= 80) {
+          budgetAlerts.push({ key: `${p.id}:month`, text: `${p.id} (coût/mois) : ${pct} % atteint (${fmtCost(p.cost_month)} / ${fmtCost(bcfg.monthly_cost)})` });
+        }
+      }
+    }
+  }
+
+  const doExportUsage = async (fmt: "csv" | "json") => {
+    if (!b || typeof b.exportUsage !== "function" || exportingUsage) return;
+    setExportingUsage(fmt);
+    try {
+      const saved = await b.exportUsage(fmt, 5000);
+      if (saved) toast(`Usage exporté → ${saved}`, "ok");
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setExportingUsage(null);
+    }
+  };
+
+  const doSavePricing = async () => {
+    if (!b || typeof b.savePricingToml !== "function" || savingPricing) return;
+    setSavingPricing(true);
+    try {
+      const path = await b.savePricingToml(pricingDraft);
+      setPricingFile({ content: pricingDraft, path, is_override: true });
+      setPricingOpen(false);
+      toast(`Tarifs enregistrés → ${path}`, "ok");
+      await refresh();
+    } catch (e) {
+      toast(String(e), "error");
+    } finally {
+      setSavingPricing(false);
+    }
+  };
 
   const taken = profile?.providers.map((p) => p.id) ?? [];
   const hasOllama = Boolean(profile?.providers.some((p) => p.kind === "local" && p.flavor === "ollama"));
@@ -83,6 +186,8 @@ export function Llm() {
     }
   };
 
+  const showObs = activeBreakdown !== null || budgetAlerts.length > 0 || typeof b?.exportUsage === "function" || typeof b?.pricingToml === "function";
+
   return (
     <div className="stack stagger">
       <div className="llm-stats" role="group" aria-label="Aujourd'hui">
@@ -113,6 +218,118 @@ export function Llm() {
           <span className="d">aujourd'hui</span>
         </div>
       </div>
+
+      {showObs && (
+        <Panel
+          title="Observabilité & coûts"
+          actions={
+            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <div className="chips" role="tablist" aria-label="Fenêtre d'observation">
+                {([14, 30] as const).map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+                    role="tab"
+                    aria-selected={windowDays === d}
+                    className={`chip ${windowDays === d ? "on" : ""}`}
+                    onClick={() => setWindowDays(d)}
+                  >
+                    {d} j
+                  </button>
+                ))}
+              </div>
+              {typeof b?.exportUsage === "function" && (
+                <>
+                  <button type="button" className="btn btn-sm" disabled={exportingUsage !== null} onClick={() => void doExportUsage("csv")}>
+                    Exporter CSV
+                  </button>
+                  <button type="button" className="btn btn-sm" disabled={exportingUsage !== null} onClick={() => void doExportUsage("json")}>
+                    Exporter JSON
+                  </button>
+                </>
+              )}
+            </div>
+          }
+        >
+          {budgetAlerts.length > 0 && (
+            <div className="callout warn" role="status" style={{ marginBottom: 12 }}>
+              {budgetAlerts.map((a) => (
+                <div key={a.key}>⚠ {a.text}</div>
+              ))}
+            </div>
+          )}
+
+          {activeBreakdown && (
+            <>
+              <div className="llm-obs-grid">
+                <div className="llm-obs-box">
+                  <span className="l">Cumul du mois ({activeBreakdown.month})</span>
+                  <span className="v">{fmtCost(activeBreakdown.month_cost_usd)}</span>
+                  <span className="d">{fmtTokens(activeBreakdown.month_tokens)} tokens consommés</span>
+                </div>
+                <div className="llm-obs-box">
+                  <span className="l">Prévision fin de mois</span>
+                  <span className="v">{fmtCost(activeBreakdown.projected_month_cost_usd)}</span>
+                  <span className="d">
+                    ~{fmtTokens(activeBreakdown.projected_month_tokens)} tok · jour {activeBreakdown.day_of_month}/{activeBreakdown.days_in_month}
+                  </span>
+                </div>
+              </div>
+
+              {activeBreakdown.by_day.length > 0 && <DailyCostChart days={activeBreakdown.by_day} />}
+
+              <div className="llm-splits">
+                <BreakdownTable title="Par fournisseur" rows={activeBreakdown.by_provider} />
+                <BreakdownTable title="Par pipeline" rows={activeBreakdown.by_pipeline} />
+              </div>
+            </>
+          )}
+
+          {(pricingFile || typeof b?.pricingToml === "function") && (
+            <div className="llm-pricing-box">
+              <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
+                <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                  <b>Barème local (pricing.toml)</b>
+                  {pricingFile && (
+                    <span className={`tag ${pricingFile.is_override ? "tag-ok" : ""}`}>
+                      {pricingFile.is_override ? "surcharge locale active" : "barème par défaut"}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    if (!pricingOpen && pricingFile && pricingDraft === "") setPricingDraft(pricingFile.content);
+                    setPricingOpen((v) => !v);
+                  }}
+                >
+                  {pricingOpen ? "Masquer pricing.toml" : "Modifier pricing.toml"}
+                </button>
+              </div>
+              {pricingFile && <span className="hint mono">{pricingFile.path}</span>}
+              {pricingOpen && (
+                <>
+                  <textarea
+                    className="llm-pricing-edit"
+                    aria-label="Contenu pricing.toml"
+                    value={pricingDraft}
+                    onChange={(e) => setPricingDraft(e.target.value)}
+                  />
+                  <div className="row" style={{ gap: 8 }}>
+                    <button type="button" className="btn btn-sm btn-primary" disabled={savingPricing} onClick={() => void doSavePricing()}>
+                      {savingPricing ? "Enregistrement…" : "Enregistrer pricing.toml"}
+                    </button>
+                    <button type="button" className="btn btn-sm btn-ghost" disabled={savingPricing} onClick={() => setPricingOpen(false)}>
+                      Annuler
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </Panel>
+      )}
 
       {adding && profile && <AddWizard profile={profile} onClose={() => setAdding(false)} />}
 
@@ -181,6 +398,70 @@ export function Llm() {
           Ordre = priorité (plus petit d'abord, à type égal). Un fournisseur désactivé est ignoré par la sélection et le routage.
         </p>
       </Panel>
+    </div>
+  );
+}
+
+function DailyCostChart({ days }: { days: UsageBreakdown["by_day"] }) {
+  const hasCost = days.some((d) => d.cost_usd > 0);
+  const maxVal = Math.max(...days.map((d) => (hasCost ? d.cost_usd : d.tokens)), 0);
+  const w = Math.max(days.length * 14, 140);
+  const barW = 10;
+  return (
+    <div className="llm-chart-wrap">
+      <div className="llm-chart-head">
+        <span>Évolution sur {days.length} jours ({hasCost ? "coût USD" : "tokens"})</span>
+        <span>
+          {days[0]?.day} → {days[days.length - 1]?.day}
+        </span>
+      </div>
+      <svg className="llm-chart" viewBox={`0 0 ${w} 84`} role="img" aria-label={`Histogramme sur ${days.length} jours`}>
+        {days.map((d, i) => {
+          const val = hasCost ? d.cost_usd : d.tokens;
+          const h = maxVal > 0 && val > 0 ? Math.max(3, Math.round((val / maxVal) * 76)) : 2;
+          return (
+            <rect key={d.day} x={i * 14 + 2} y={82 - h} width={barW} height={h} rx={2} className={val > 0 ? "llm-bar" : "llm-bar empty"}>
+              <title>{`${d.day} : ${fmtTokens(d.tokens)} tok · ${fmtCost(d.cost_usd)} · ${d.calls} appel(s)`}</title>
+            </rect>
+          );
+        })}
+      </svg>
+    </div>
+  );
+}
+
+function BreakdownTable({ title, rows }: { title: string; rows: UsageBreakdown["by_provider"] }) {
+  return (
+    <div className="llm-obs-box">
+      <span className="l" style={{ marginBottom: 6 }}>
+        {title}
+      </span>
+      {rows.length === 0 ? (
+        <span className="hint">Aucune donnée sur la période.</span>
+      ) : (
+        <table className="table">
+          <thead>
+            <tr>
+              <th>Nom</th>
+              <th>Tokens</th>
+              <th>Coût</th>
+              <th>Appels</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.key}>
+                <td>
+                  <code>{r.key}</code>
+                </td>
+                <td>{fmtTokens(r.tokens)}</td>
+                <td>{fmtCost(r.cost_usd)}</td>
+                <td>{r.calls}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
     </div>
   );
 }

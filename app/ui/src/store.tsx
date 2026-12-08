@@ -229,6 +229,9 @@ export function SyProvider({ children }: { children: ReactNode }) {
         case "system_changed":
           setThermal(e.status);
           break;
+        case "budget_warning":
+          toast(formatBudgetWarning(e.scope, e.ratio), "warn");
+          break;
       }
     }, () => {
       warned = false;
@@ -336,3 +339,17 @@ export function useSy(): Ctx {
   if (!c) throw new Error("SyProvider manquant");
   return c;
 }
+
+export function formatBudgetWarning(scope: string, ratio: number): string {
+  const pct = Math.round(ratio * 100);
+  if (scope === "global:monthly_budget") {
+    return `Budget cloud mensuel : ${pct} % du plafond atteint`;
+  }
+  const m = /^provider:([^:]+):(daily_tokens|monthly_cost)$/.exec(scope);
+  if (m) {
+    const label = m[2] === "daily_tokens" ? "tokens du jour" : "coût mensuel";
+    return `Budget ${m[1]} (${label}) : ${pct} % du plafond atteint`;
+  }
+  return `Budget (${scope}) : ${pct} % du plafond atteint`;
+}
+

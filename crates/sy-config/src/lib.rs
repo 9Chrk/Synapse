@@ -742,6 +742,23 @@ fn write_atomic(path: &Path, text: &str) -> SyResult<()> {
     Ok(())
 }
 
+/// Écriture atomique générique dans un fichier utilisateur (export CSV/JSON, overrides `presets/`).
+pub fn write_text_atomic(path: &Path, text: &str) -> SyResult<()> {
+    if let Some(d) = path.parent() {
+        if !d.as_os_str().is_empty() {
+            std::fs::create_dir_all(d).map_err(|e| SyError::Config(e.to_string()))?;
+        }
+    }
+    write_atomic(path, text)
+}
+
+/// Écrit la surcharge locale `<config>/presets/pricing.toml` de façon atomique et retourne son chemin.
+pub fn save_user_pricing(paths: &AppPaths, toml: &str) -> SyResult<PathBuf> {
+    let dest = paths.user_presets().join("pricing.toml");
+    write_text_atomic(&dest, toml)?;
+    Ok(dest)
+}
+
 impl Profile {
     pub fn parse(text: &str) -> SyResult<Self> {
         let raw: toml::Value = toml::from_str(text).map_err(|e| SyError::Config(format!("TOML invalide : {e}")))?;

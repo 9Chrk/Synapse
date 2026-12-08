@@ -23,7 +23,7 @@
 
 **Reprise** : le moteur prend un verrou partagé pendant le traitement et un verrou exclusif avant de récupérer les jobs. `Apply` et `Garden` écrivent leur intention dans SQLite avant de modifier le coffre. La reprise restaure uniquement les versions qui correspondent aux empreintes de cette intention. Une modification extérieure est signalée comme conflit.
 
-**Budget** : les appels passent par `call_budgeted`. Les plafonds comparent des estimations et des réservations partagées entre processus. Une réservation abandonnée expire après une heure. Selon le fournisseur, des usages peuvent être facturés sans réponse exploitable.
+**Budget & observabilité** : les appels passent par `call_budgeted`. Les plafonds comparent des estimations et des réservations partagées entre processus. Une réservation abandonnée expire après une heure. À 80 % d'un plafond configuré, `Event::BudgetWarning` est émis une seule fois par période sans bloquer l'exécution. `usage_breakdown`, `format/export_audit_to`, `format/export_usage_to` (nettoyés via `Redactor`, écrits via `sy_config::write_text_atomic`) et `pricing_toml`/`save_pricing_toml` (rechargement à chaud de `<config>/presets/pricing.toml`) alimentent CLI et UI.
 
 **Tests** : `cargo test -p sy-engine` — bout en bout avec LLM simulé : revue/annulation, règles, injection de prompt, secrets, sensibilité, pause, budget, reprise après crash, export de conversations, plugins, daemon.
 
