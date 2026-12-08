@@ -334,10 +334,14 @@ fn spawn_with_known(engine: Arc<Engine>, known: Option<&BTreeSet<(String, PathBu
                         e2.recovery_needed.store(false, Ordering::Release);
                     }
                     if n == 0 {
-                        // Réindexation incrémentale à froid + compaction SQLite (toutes les 10 min) (SY-06).
+                        // Réindexation incrémentale à froid + purge/compaction SQLite (toutes les 10 min) (SY-06, T-013).
                         if last_maint.elapsed() >= maint_every {
                             last_maint = Instant::now();
                             let _ = e2.reindex(None);
+                            let days = e2.profile().app.artifact_retention_days;
+                            let cutoff =
+                                if days == 0 { sy_types::iso_hours_ago(-1) } else { sy_types::iso_hours_ago(i64::from(days) * 24) };
+                            let _ = e2.queue.prune_old_raw_artifacts(&cutoff);
                             let _ = e2.queue.incremental_vacuum(64);
                         }
                         sleep_unless_stopped(Duration::from_millis(500), &s2);

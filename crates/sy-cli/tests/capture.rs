@@ -123,21 +123,31 @@ fn codex_hook_and_doctor_surface_diagnostics_storage_and_updates_notice() {
     assert!(diag.contains("client=codex event=Stop status=unknown_transcript_format"), "{diag}");
     assert!(!diag.contains("NE_DOIT_PAS_FUITER"), "{diag}");
 
-    // 3. `sy doctor` affiche le stockage SQLite (SY-06), la notice app.updates (SY-64) et le résumé des incidents hooks (SY-62).
+    // 3. `sy doctor` affiche le stockage SQLite (SY-06), l'intégrité SQLite (T-013), la notice app.updates (SY-64) et le résumé des incidents hooks (SY-62).
     let (code, out, err) = sy(&home, &["doctor"], "");
     assert_eq!(code, Some(0), "{out}{err}");
+    assert!(out.contains("intégrité SQLite : ok"), "{out}");
     assert!(out.contains("stockage SQLite : pages="), "{out}");
+    assert!(out.contains("jobs SQLite :"), "{out}");
     assert!(out.contains("freelist=") && out.contains("auto_vacuum="), "{out}");
     assert!(out.contains("app.updates = true") && out.contains("GitHub Releases"), "{out}");
     assert!(out.contains("diagnostics hooks : 1 incident(s) récent(s)") && out.contains("unknown_transcript_format=1"), "{out}");
 
-    // 4. `sy doctor --bundle` inclut aussi storage_stats, app_updates_notice et hook_diagnostics.
+    // 4. `sy doctor --bundle` inclut aussi storage_stats, db_integrity, app_updates_notice et hook_diagnostics.
     let (code, bundle_out, err) = sy(&home, &["doctor", "--bundle"], "");
     assert_eq!(code, Some(0), "{bundle_out}{err}");
     let v: serde_json::Value = serde_json::from_str(&bundle_out).unwrap();
     assert!(v["storage_stats"]["page_count"].as_u64().unwrap_or(0) > 0);
+    assert!(v["db_bytes"].as_u64().unwrap_or(0) > 0);
+    assert_eq!(v["db_integrity"]["ok"].as_bool(), Some(true));
     assert!(v["app_updates_notice"].as_str().unwrap().contains("GitHub Releases"));
     assert_eq!(v["hook_diagnostics"]["failure_count"].as_u64(), Some(1));
+
+    // 5. `sy db compact --json` fonctionne sans erreur et renvoie un CompactReport JSON.
+    let (code, compact_out, err) = sy(&home, &["--json", "db", "compact", "--retention-days", "90"], "");
+    assert_eq!(code, Some(0), "{compact_out}{err}");
+    let rep: serde_json::Value = serde_json::from_str(&compact_out).unwrap();
+    assert!(rep["bytes_after"].as_u64().unwrap_or(0) > 0);
 }
 
 #[test]

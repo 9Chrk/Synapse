@@ -381,8 +381,8 @@ flowchart LR
 ---
 
 ### T-013 · Résilience SQLite, reprise après crash & entretien automatique de la base interne
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-013-sqlite-resilience
 - dépend de : —
 - phase : 6
 - critère de fin : au démarrage, les jobs restés `Running` après un crash sont remis en `Queued` proprement ; une sauvegarde `.bak-vN` est créée avant toute migration de schéma ; `sy db compact` (et purge automatique bornée des artefacts bruts terminés > N jours) maintient la base légère ; `sy doctor` vérifie `PRAGMA integrity_check` ; `just lint && just test` verts
