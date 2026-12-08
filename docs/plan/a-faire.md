@@ -73,8 +73,8 @@ flowchart LR
 ## À faire
 
 ### T-001 · Embarquer les `presets/` par défaut dans le binaire `sy` (CLI 100 % autonome)
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-001-embedded-presets
 - dépend de : —
 - phase : 6
 - critère de fin : un binaire `sy` copié seul dans un dossier vide `/tmp/test-sy/` sans dossier `presets/` à proximité exécute `sy init`, `sy run`, `sy capture` et `sy doctor` avec succès ; les presets utilisateur dans `<config>/presets/` restent prioritaires ; `just lint && just test` verts avec test d’intégration dédié
