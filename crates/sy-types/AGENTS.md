@@ -1,6 +1,6 @@
 # sy-types
 
-**Rôle** : types de domaine partagés par tous les crates et par l'UI (via ts-rs) : `Job`, `Stage`, `WritePlan`, `WriteOp`, `Usage`, `Event`, `PauseScope`, `EgressRecord`, `Sensitivity`, `DistillOutput`, trait `Provider`, `CancelToken`, `OllamaProbe` / `DetectedAgent` / `LlmDetection` (détection LLM).
+**Rôle** : types de domaine partagés par tous les crates et par l'UI (via ts-rs) : `Job`, `Stage`, `WritePlan`, `WriteOp`, `Usage`, `Event`, `PauseScope`, `EgressRecord`, `Sensitivity`, `DistillOutput`, trait `Provider`, `CancelToken`, `OllamaProbe` / `DetectedAgent` / `LlmDetection` (détection LLM), `BrainImportPreview` / `BrainVaultPreview` / `BrainVaultRole` (pont `agent-brain`).
 
 **Invariants**
 - Aucune IO (ni fichier, ni réseau, ni process). Seule horloge : `now_iso()` / `today()`.

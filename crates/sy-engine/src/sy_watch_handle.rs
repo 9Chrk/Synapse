@@ -380,27 +380,36 @@ fn spawn_with_known(engine: Arc<Engine>, known: Option<&BTreeSet<(String, PathBu
             }
         }
     });
-    // La sauvegarde locale tourne aussi lorsque la file ne se vide pas. Le push
-    // reste réservé à `sy backup` avec `git_push` explicitement activé.
+    // Sauvegarde locale toutes les 10 minutes ; si `app.auto_sync_remote = true`, synchro
+    // distante au démarrage et toutes les 20 minutes (sous réserve de `git_push = true` et hors secret).
     let (e4, s4) = (engine.clone(), stop.clone());
     let w_backup = std::thread::spawn(move || {
+        let run_cycle = |remote: bool| match e4.backup(None, remote) {
+            Ok(reports) => {
+                for report in reports.into_iter().filter(|r| r.error.is_none()) {
+                    if report.skipped_no_repo {
+                        e4.hub.log("warn", format!("sauvegarde locale {} : dépôt Git absent", report.vault));
+                    } else if report.pulled > 0 || report.pushed == Some(true) || report.committed {
+                        e4.hub.log("info", format!("sauvegarde {} : {}", report.vault, report.summary()));
+                    } else {
+                        e4.hub.log("info", format!("sauvegarde locale {} : vérifiée ({} fichier(s))", report.vault, report.files));
+                    }
+                }
+            }
+            Err(err) => e4.hub.log("warn", format!("sauvegarde git : {err}")),
+        };
+        if !s4.load(Ordering::SeqCst) && e4.profile().app.auto_sync_remote {
+            run_cycle(true);
+        }
+        let mut tick = 0u64;
         while !s4.load(Ordering::SeqCst) {
             sleep_unless_stopped(Duration::from_secs(600), &s4);
             if s4.load(Ordering::SeqCst) {
                 break;
             }
-            match e4.backup(None, false) {
-                Ok(reports) => {
-                    for report in reports.into_iter().filter(|r| r.error.is_none()) {
-                        if report.skipped_no_repo {
-                            e4.hub.log("warn", format!("sauvegarde locale {} : dépôt Git absent", report.vault));
-                        } else {
-                            e4.hub.log("info", format!("sauvegarde locale {} : vérifiée ({} fichier(s))", report.vault, report.files));
-                        }
-                    }
-                }
-                Err(err) => e4.hub.log("warn", format!("sauvegarde locale : {err}")),
-            }
+            tick = tick.wrapping_add(1);
+            let remote = tick.is_multiple_of(2) && e4.profile().app.auto_sync_remote;
+            run_cycle(remote);
         }
     });
     Ok(Handle {

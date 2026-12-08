@@ -73,8 +73,8 @@ flowchart LR
 ## À faire
 
 ### T-001 · Embarquer les `presets/` par défaut dans le binaire `sy` (CLI 100 % autonome)
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-001-embedded-presets
 - dépend de : —
 - phase : 6
 - critère de fin : un binaire `sy` copié seul dans un dossier vide `/tmp/test-sy/` sans dossier `presets/` à proximité exécute `sy init`, `sy run`, `sy capture` et `sy doctor` avec succès ; les presets utilisateur dans `<config>/presets/` restent prioritaires ; `just lint && just test` verts avec test d’intégration dédié
@@ -158,8 +158,8 @@ flowchart LR
 ---
 
 ### T-004 · Lancement automatique au démarrage (`autostart` + `sy daemon install`)
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-004-autostart-daemon
 - dépend de : —
 - phase : 6
 - critère de fin : l’app desktop expose un interrupteur « Lancer au démarrage (minimisé dans la barre de menus) » fonctionnel sur macOS/Linux/Windows ; `sy daemon install` et `sy daemon uninstall` créent et retirent proprement un agent `launchd` (macOS) ou `systemd --user` (Linux) ; `just lint && just test` verts
@@ -182,8 +182,8 @@ flowchart LR
 ---
 
 ### T-005 · Pont automatique `agent-brain` → Synapse (`sy init --from-brain` + onboarding pré-rempli)
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-005-agent-brain-bridge
 - dépend de : —
 - phase : 6
 - critère de fin : `sy-onboarding` détecte et lit `~/.config/agent-brain/profile.conf` (sans exécuter de shell) ; `sy init --from-brain` génère un `profile.toml` valide avec les coffres et `[capture]` déjà câblés ; l’onboarding de l’app propose un pré-remplissage 1 clic quand le profil `agent-brain` est présent ; tests unitaires et d’intégration verts
@@ -244,8 +244,8 @@ flowchart LR
 ---
 
 ### T-007 · Enrichir `sy context --hook` pour un vrai briefing mémoire au `SessionStart`
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-007-enriched-context
 - dépend de : —
 - phase : 6
 - critère de fin : `sy context --hook` injecte un briefing compact et borné (≤ 4 500 caractères par défaut) combinant fiche projet, dernier récap de session, jusqu’à 3 notes liées (`03-Debug-Runbooks/`, `02-Architecture/`, `04-APIs/`), préférences techniques durables et fallback `docs/plan/` (`phases.md`, `a-faire.md`, `constats.md`) ; tests unitaires complets verts
@@ -320,8 +320,8 @@ flowchart LR
 ---
 
 ### T-010 · Nettoyage des dernières références personnelles (`Accueil ULB`, `INSTALL.md` legacy)
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ fix/t-010-clean-personal-refs
 - dépend de : —
 - phase : 6
 - critère de fin : plus aucune chaîne `Accueil ULB` en dur dans le code de production ; `INSTALL.md` aligné sur `agent-brain/hooks/` (plus d’anciens chemins `agent-config/hooks/`) ; `just lint && just test` verts
@@ -337,8 +337,8 @@ flowchart LR
 ---
 
 ### T-011 · Synchronisation Git multi-machines automatique & import/export profil dans l’UI
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-011-git-sync-profile-ui
 - dépend de : —
 - phase : 6
 - critère de fin : `sy backup` et la boucle périodique de l’app/`sy daemon` peuvent tirer (`git pull --rebase --autostash` sûr) les commits distants même sans commit local ; les conflits sont détectés proprement (abort + notification claire sans perte de données) ; l’écran Coffres expose la config `git_backup`/`git_push` + bouton « Synchroniser maintenant » ; l’écran Réglages expose « Exporter / Importer un profil (sans secrets) » ; `just lint && just test` verts

@@ -811,17 +811,21 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       w.jobs.unshift(j);
       return j;
     },
-    backupVaults: async (vault) => {
+    backupVaults: async (vault, push) => {
       const targets = vault ? [vault] : w.profile.vaults.map((v) => v.id);
       return targets.map((v) => ({
         vault: v,
         files: 2,
         committed: true,
+        pulled: 0,
+        conflict: false,
         skipped_no_repo: false,
-        pushed: null,
+        pushed: push ? true : null,
         error: null,
       }));
     },
+    exportProfile: async () => "/tmp/synapse-demo-profile.toml",
+    importProfile: async () => "/tmp/synapse-demo-profile.toml",
     reindexNotes: async (vault) => w.notes.filter((n) => !vault || n.vault === vault).length,
     cortexGraph: async (maxNodes = 260) => {
       const cap = Math.max(24, Math.min(600, maxNodes));
@@ -866,6 +870,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       return { vaults, nodes, edges, total_notes: w.notes.length, truncated: w.notes.length > cap, ambiguous_links: 0, unresolved_links: 0 };
     },
     questionnaire: async () => questions,
+    detectAgentBrain: async () => null,
     finishOnboarding: async (answers) => {
       if (!w.profile.vaults.length) {
         const raw = answers.vault_path;
@@ -891,6 +896,10 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       const [next, diff] = applyMockPreset(presetOf(id), w.profile);
       w.profile = next;
       return diff;
+    },
+    setLaunchAtLogin: async (enabled) => {
+      w.profile = { ...w.profile, app: { ...w.profile.app, launch_at_login: enabled } };
+      return enabled;
     },
     onEvent: async (cb) => {
       listeners.push(cb);

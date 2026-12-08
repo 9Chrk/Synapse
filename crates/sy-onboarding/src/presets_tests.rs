@@ -179,3 +179,13 @@ fn questionnaire_usage_options_point_to_usage_presets() {
     }
     assert_eq!(pointed, ids, "chaque preset d'usage doit être proposé dans la question `usage`");
 }
+
+#[test]
+fn embedded_usage_presets_work_when_disk_dir_missing() {
+    let missing = Path::new("/chemin/presets/inexistant");
+    let listed = list_usage_presets(missing, &minimal()).unwrap();
+    assert!(listed.iter().any(|p| p.id == "dev"));
+    let (next, diff) = apply_usage_preset(missing, &minimal(), "dev").unwrap();
+    assert!(!diff.added_folders.is_empty());
+    assert!(next.validate().is_empty());
+}

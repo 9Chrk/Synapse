@@ -10,6 +10,7 @@ pub mod backup;
 pub mod budget;
 pub mod capture;
 pub mod classify;
+pub mod context;
 pub mod courses;
 pub mod graph;
 pub mod history;
@@ -758,7 +759,8 @@ impl Engine {
     pub fn apply_usage_preset(&self, preset_id: &str) -> SyResult<PresetDiff> {
         let mut last_diff: Option<PresetDiff> = None;
         self.update_profile_retrying(|p| {
-            let (next, diff) = sy_onboarding::apply_usage_preset(&self.presets_dir, p, preset_id)?;
+            let (next, diff) =
+                sy_onboarding::apply_usage_preset_with_user(Some(&self.paths.user_presets()), &self.presets_dir, p, preset_id)?;
             *p = next;
             last_diff = Some(diff);
             Ok(())
@@ -1273,6 +1275,15 @@ impl Engine {
             })
             .collect();
         LlmDetection { ollama, agents }
+    }
+
+    /// Persiste l'option « lancer au démarrage (minimisé dans la barre de menus) » dans `app.launch_at_login`.
+    pub fn set_launch_at_login(&self, enabled: bool) -> SyResult<()> {
+        self.update_profile_retrying(|p| {
+            p.app.launch_at_login = enabled;
+            Ok(())
+        })?;
+        Ok(())
     }
 
     pub fn status(&self) -> SyResult<Status> {
@@ -2190,11 +2201,9 @@ fn sy_vault_bootstrap(root: &Path) -> SyResult<()> {
 }
 
 fn load_pricing(paths: &AppPaths, presets: &Path) -> Pricing {
-    for p in [paths.user_presets().join("pricing.toml"), presets.join("pricing.toml")] {
-        if let Ok(t) = std::fs::read_to_string(&p) {
-            if let Ok(pr) = Pricing::parse(&t) {
-                return pr;
-            }
+    if let Some((t, _)) = sy_config::presets::read_preset(Some(&paths.user_presets()), Some(presets), "pricing.toml") {
+        if let Ok(pr) = Pricing::parse(&t) {
+            return pr;
         }
     }
     Pricing::default()

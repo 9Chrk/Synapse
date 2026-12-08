@@ -130,4 +130,151 @@ describe("Settings profile TOML loading & save guard (SY-101)", () => {
       host.remove();
     }
   });
+
+  it("gère Exporter / Importer un profil et bascule auto_sync_remote", async () => {
+    const toast = vi.fn();
+    const refresh = vi.fn();
+    const exportProfile = vi.fn(async () => "/tmp/export.toml");
+    const importProfile = vi.fn(async () => "/tmp/import.toml");
+    const saveProfileJson = vi.fn(async () => {});
+    const getProfile = vi
+      .fn<() => Promise<string>>()
+      .mockResolvedValueOnce("version = 2\n")
+      .mockResolvedValueOnce("version = 2\n[app]\nauto_sync_remote = true\n");
+
+    state.store = {
+      toast,
+      refresh,
+      startTour: vi.fn(),
+      b: {
+        getProfile,
+        saveProfile: vi.fn(async () => {}),
+        profileJson: vi.fn(async () => ({
+          version: 2,
+          vaults: [],
+          watchers: [],
+          providers: [],
+          llm: { policy: "off", routing: {}, local_fallback: true },
+          routing: { rules: [] },
+          redact: { extra_patterns: [], entropy: true },
+          app: {
+            ascii_background: true,
+            updates: false,
+            language: "fr",
+            default_pipeline: "default",
+            preview_prompts: true,
+            thermal_mode: "balanced",
+            auto_sync_remote: false,
+            launch_at_login: false,
+          },
+        })),
+        saveProfileJson,
+        exportProfile,
+        importProfile,
+      },
+    };
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+
+    try {
+      await act(async () => {
+        root.render(<Settings go={vi.fn()} ascii={false} setAscii={vi.fn()} />);
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      const syncSwitch = host.querySelector('button[role="switch"][aria-label*="Synchronisation Git distante"]') as HTMLButtonElement;
+      expect(syncSwitch.getAttribute("aria-checked")).toBe("false");
+      await act(async () => {
+        syncSwitch.click();
+      });
+      expect(saveProfileJson).toHaveBeenCalledWith(expect.objectContaining({ app: expect.objectContaining({ auto_sync_remote: true }) }));
+
+      const expBtn = Array.from(host.querySelectorAll("button")).find((btn) =>
+        /Exporter mon profil/i.test(btn.textContent ?? ""),
+      ) as HTMLButtonElement;
+      const impBtn = Array.from(host.querySelectorAll("button")).find((btn) =>
+        /Importer un profil/i.test(btn.textContent ?? ""),
+      ) as HTMLButtonElement;
+
+      await act(async () => {
+        expBtn.click();
+      });
+      expect(exportProfile).toHaveBeenCalledTimes(1);
+      expect(toast).toHaveBeenCalledWith(expect.stringContaining("/tmp/export.toml"), "ok");
+
+      await act(async () => {
+        impBtn.click();
+      });
+      expect(importProfile).toHaveBeenCalledTimes(1);
+      expect(toast).toHaveBeenCalledWith(expect.stringContaining("/tmp/import.toml"), "ok");
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
+
+  it("synchronise et bascule l'interrupteur « Lancer au démarrage (minimisé dans la barre de menus) »", async () => {
+    const toast = vi.fn();
+    const refresh = vi.fn();
+    const setLaunchAtLogin = vi.fn(async (enabled: boolean) => enabled);
+    state.store = {
+      toast,
+      refresh,
+      startTour: vi.fn(),
+      b: {
+        getProfile: vi.fn(async () => "version = 2\n"),
+        saveProfile: vi.fn(async () => {}),
+        profileJson: vi.fn(async () => ({
+          version: 2,
+          vaults: [],
+          watchers: [],
+          providers: [],
+          llm: { policy: "off", routing: {}, local_fallback: true },
+          routing: { rules: [] },
+          redact: { extra_patterns: [], entropy: true },
+          app: {
+            ascii_background: true,
+            updates: false,
+            language: "fr",
+            default_pipeline: "default",
+            preview_prompts: true,
+            thermal_mode: "balanced",
+            auto_sync_remote: false,
+            launch_at_login: true,
+          },
+        })),
+        setLaunchAtLogin,
+      },
+    };
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+
+    try {
+      await act(async () => {
+        root.render(<Settings go={vi.fn()} ascii={false} setAscii={vi.fn()} />);
+      });
+      await act(async () => {
+        await Promise.resolve();
+      });
+
+      const sw = host.querySelector('button[role="switch"][aria-label*="Lancer au démarrage"]') as HTMLButtonElement;
+      expect(sw).toBeTruthy();
+      expect(sw.getAttribute("aria-checked")).toBe("true");
+
+      await act(async () => {
+        sw.click();
+      });
+      expect(setLaunchAtLogin).toHaveBeenCalledWith(false);
+      expect(sw.getAttribute("aria-checked")).toBe("false");
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
 });
