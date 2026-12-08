@@ -1304,6 +1304,170 @@ impl Queue {
         rows.collect::<Result<Vec<_>, _>>().map_err(e)
     }
 
+    pub fn recent_usage_with_pipeline(&self, limit: usize) -> SyResult<Vec<(Usage, String)>> {
+        let c = self.c();
+        let mut st = c
+            .prepare(
+                "SELECT u.provider,u.model,u.input_tokens,u.output_tokens,u.cached_tokens,u.cost,u.measured,u.job_id,u.at,u.latency_ms,\
+                 j.pipeline FROM usage u LEFT JOIN jobs j ON j.id = u.job_id ORDER BY u.id DESC LIMIT ?1",
+            )
+            .map_err(e)?;
+        let rows = st
+            .query_map([limit as i64], |r| {
+                let u = Usage {
+                    provider: r.get(0)?,
+                    model: r.get(1)?,
+                    input_tokens: r.get::<_, i64>(2)? as u64,
+                    output_tokens: r.get::<_, i64>(3)? as u64,
+                    cached_tokens: r.get::<_, i64>(4)? as u64,
+                    cost_estimate: r.get(5)?,
+                    measured: r.get::<_, i64>(6)? != 0,
+                    job_id: r.get(7)?,
+                    at: r.get(8)?,
+                    latency_ms: r.get::<_, i64>(9)? as u64,
+                };
+                let raw_pipe: Option<String> = r.get(10)?;
+                Ok((u, normalize_pipeline_name(raw_pipe.as_deref())))
+            })
+            .map_err(e)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(e)
+    }
+
+    /// Agrégation sur les `window_days` derniers jours (par jour, par fournisseur, par pipeline)
+    /// avec prévision linéaire de fin de mois sur le mois civil de `today()`.
+    pub fn usage_breakdown(&self, window_days: u32) -> SyResult<UsageBreakdown> {
+        self.usage_breakdown_at(&today(), window_days)
+    }
+
+    pub fn usage_breakdown_at(&self, today_iso: &str, window_days: u32) -> SyResult<UsageBreakdown> {
+        let (year, month_num, day_num) = parse_ymd(today_iso)?;
+        let dim = civil_days_in_month(year, month_num);
+        let dom = day_num.clamp(1, dim);
+        let w = window_days.clamp(1, 365);
+        let days: Vec<String> = (0..w).rev().map(|back| civil_shift_back_ymd(year, month_num, dom, back)).collect();
+        let start_day = days[0].as_str();
+        let end_day = days[days.len() - 1].as_str();
+        let month_prefix = format!("{year:04}-{month_num:02}");
+
+        let c = self.c();
+        let mut day_map: BTreeMap<String, UsageDay> = BTreeMap::new();
+        {
+            let mut st = c
+                .prepare(
+                    "SELECT substr(at, 1, 10) AS d, COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0),\
+                     COALESCE(SUM(cached_tokens),0), COALESCE(SUM(input_tokens + output_tokens),0), COALESCE(SUM(cost),0), COUNT(*) \
+                     FROM usage WHERE substr(at, 1, 10) >= ?1 AND substr(at, 1, 10) <= ?2 GROUP BY d",
+                )
+                .map_err(e)?;
+            let rows = st
+                .query_map(params![start_day, end_day], |r| {
+                    Ok(UsageDay {
+                        day: r.get(0)?,
+                        input_tokens: r.get::<_, i64>(1)? as u64,
+                        output_tokens: r.get::<_, i64>(2)? as u64,
+                        cached_tokens: r.get::<_, i64>(3)? as u64,
+                        tokens: r.get::<_, i64>(4)? as u64,
+                        cost_usd: r.get(5)?,
+                        calls: r.get::<_, i64>(6)? as u64,
+                    })
+                })
+                .map_err(e)?;
+            for item in rows {
+                let d = item.map_err(e)?;
+                day_map.insert(d.day.clone(), d);
+            }
+        }
+        let by_day = days.iter().map(|d| day_map.remove(d).unwrap_or_else(|| UsageDay { day: d.clone(), ..Default::default() })).collect();
+
+        let mut by_provider: Vec<UsageBucket> = {
+            let mut st = c
+                .prepare(
+                    "SELECT provider, COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0),\
+                     COALESCE(SUM(cached_tokens),0), COALESCE(SUM(input_tokens + output_tokens),0), COALESCE(SUM(cost),0), COUNT(*) \
+                     FROM usage WHERE substr(at, 1, 10) >= ?1 AND substr(at, 1, 10) <= ?2 GROUP BY provider",
+                )
+                .map_err(e)?;
+            let rows = st
+                .query_map(params![start_day, end_day], |r| {
+                    Ok(UsageBucket {
+                        key: r.get(0)?,
+                        input_tokens: r.get::<_, i64>(1)? as u64,
+                        output_tokens: r.get::<_, i64>(2)? as u64,
+                        cached_tokens: r.get::<_, i64>(3)? as u64,
+                        tokens: r.get::<_, i64>(4)? as u64,
+                        cost_usd: r.get(5)?,
+                        calls: r.get::<_, i64>(6)? as u64,
+                    })
+                })
+                .map_err(e)?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(e)?
+        };
+        sort_buckets(&mut by_provider);
+
+        let mut pipe_map: BTreeMap<String, UsageBucket> = BTreeMap::new();
+        {
+            let mut st = c
+                .prepare(
+                    "SELECT j.pipeline, COALESCE(SUM(u.input_tokens),0), COALESCE(SUM(u.output_tokens),0),\
+                     COALESCE(SUM(u.cached_tokens),0), COALESCE(SUM(u.input_tokens + u.output_tokens),0), COALESCE(SUM(u.cost),0), COUNT(*) \
+                     FROM usage u LEFT JOIN jobs j ON j.id = u.job_id \
+                     WHERE substr(u.at, 1, 10) >= ?1 AND substr(u.at, 1, 10) <= ?2 GROUP BY j.pipeline",
+                )
+                .map_err(e)?;
+            let rows = st
+                .query_map(params![start_day, end_day], |r| {
+                    let raw: Option<String> = r.get(0)?;
+                    Ok(UsageBucket {
+                        key: normalize_pipeline_name(raw.as_deref()),
+                        input_tokens: r.get::<_, i64>(1)? as u64,
+                        output_tokens: r.get::<_, i64>(2)? as u64,
+                        cached_tokens: r.get::<_, i64>(3)? as u64,
+                        tokens: r.get::<_, i64>(4)? as u64,
+                        cost_usd: r.get(5)?,
+                        calls: r.get::<_, i64>(6)? as u64,
+                    })
+                })
+                .map_err(e)?;
+            for item in rows {
+                let b = item.map_err(e)?;
+                let slot = pipe_map.entry(b.key.clone()).or_insert_with(|| UsageBucket { key: b.key.clone(), ..Default::default() });
+                slot.input_tokens = slot.input_tokens.saturating_add(b.input_tokens);
+                slot.output_tokens = slot.output_tokens.saturating_add(b.output_tokens);
+                slot.cached_tokens = slot.cached_tokens.saturating_add(b.cached_tokens);
+                slot.tokens = slot.tokens.saturating_add(b.tokens);
+                slot.cost_usd += b.cost_usd;
+                slot.calls = slot.calls.saturating_add(b.calls);
+            }
+        }
+        let mut by_pipeline: Vec<UsageBucket> = pipe_map.into_values().collect();
+        sort_buckets(&mut by_pipeline);
+
+        let (month_tokens, month_cost_usd): (u64, f64) = c
+            .query_row(
+                "SELECT COALESCE(SUM(input_tokens + output_tokens),0), COALESCE(SUM(cost),0) FROM usage WHERE substr(at, 1, 7) = ?1",
+                params![month_prefix],
+                |r| Ok((r.get::<_, i64>(0)? as u64, r.get(1)?)),
+            )
+            .map_err(e)?;
+        let factor = (dim as f64) / (dom as f64);
+        let projected_month_cost_usd = month_cost_usd * factor;
+        let projected_month_tokens = ((month_tokens as f64) * factor).round() as u64;
+
+        Ok(UsageBreakdown {
+            window_days: w,
+            month: month_prefix,
+            day_of_month: dom,
+            days_in_month: dim,
+            month_tokens,
+            month_cost_usd,
+            projected_month_cost_usd,
+            projected_month_tokens,
+            by_day,
+            by_provider,
+            by_pipeline,
+        })
+    }
+
     // ------------------------------------------------------------ undo
 
     pub fn record_undo<T: serde::Serialize>(&self, job: &str, vault: &str, entries: &[T]) -> SyResult<()> {
@@ -1436,6 +1600,59 @@ impl Queue {
             .map_err(e)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(e)
     }
+}
+
+fn parse_ymd(iso: &str) -> SyResult<(i32, u32, u32)> {
+    let date = iso.get(..10).ok_or_else(|| SyError::Other(format!("date ISO invalide : {iso}")))?;
+    let mut parts = date.split('-');
+    let y: i32 = parts.next().and_then(|s| s.parse().ok()).ok_or_else(|| SyError::Other(format!("année invalide : {iso}")))?;
+    let m: u32 = parts.next().and_then(|s| s.parse().ok()).ok_or_else(|| SyError::Other(format!("mois invalide : {iso}")))?;
+    let d: u32 = parts.next().and_then(|s| s.parse().ok()).ok_or_else(|| SyError::Other(format!("jour invalide : {iso}")))?;
+    Ok((y, m.clamp(1, 12), d.max(1)))
+}
+
+fn civil_days_in_month(y: i32, m: u32) -> u32 {
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            if leap {
+                29
+            } else {
+                28
+            }
+        }
+        _ => 30,
+    }
+}
+
+fn civil_shift_back_ymd(mut y: i32, mut m: u32, mut d: u32, back: u32) -> String {
+    for _ in 0..back {
+        if d > 1 {
+            d -= 1;
+        } else if m > 1 {
+            m -= 1;
+            d = civil_days_in_month(y, m);
+        } else {
+            y -= 1;
+            m = 12;
+            d = 31;
+        }
+    }
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+fn normalize_pipeline_name(raw: Option<&str>) -> String {
+    match raw.map(str::trim) {
+        None | Some("") => "direct".into(),
+        Some("default" | "ingest-default") => "ingest".into(),
+        Some(other) => other.to_string(),
+    }
+}
+
+fn sort_buckets(buckets: &mut [UsageBucket]) {
+    buckets.sort_by(|a, b| b.cost_usd.total_cmp(&a.cost_usd).then_with(|| b.tokens.cmp(&a.tokens)).then_with(|| a.key.cmp(&b.key)));
 }
 
 fn decode_artifact_string(bytes: &[u8]) -> Option<String> {
@@ -2100,5 +2317,64 @@ mod tests {
         let p4 = q.list_states_paged(&[JobState::Queued], 2, 10).unwrap();
         assert_eq!((p1.len(), p2.len(), p3.len(), p4.len()), (2, 2, 1, 0));
         assert_ne!(p1[0].id, p2[0].id);
+    }
+
+    #[test]
+    fn usage_breakdown_aggregates_days_providers_pipelines_and_projection() {
+        let q = Queue::open_in_memory().unwrap();
+        let (j_ingest, _) = q.enqueue(JobKind::Ingest, src("note.md"), "ingest-default", Some("main"), 0, 10).unwrap();
+        let (j_capture, _) = q.enqueue(JobKind::Text, src("session.jsonl"), "capture", Some("main"), 0, 10).unwrap();
+
+        let mk = |provider: &str, in_t: u64, out_t: u64, cost: f64, at: &str, job_id: Option<&str>| Usage {
+            provider: provider.into(),
+            model: "m".into(),
+            input_tokens: in_t,
+            output_tokens: out_t,
+            cached_tokens: 0,
+            cost_estimate: cost,
+            measured: true,
+            job_id: job_id.map(String::from),
+            at: at.into(),
+            latency_ms: 10,
+        };
+
+        // 10e jour d'un mois de 30 jours (2026-11-10) -> facteur de projection = 30 / 10 = 3.0.
+        q.insert_usage_with_cloud(&mk("anthropic", 800, 200, 0.30, "2026-11-10T09:00:00Z", Some(&j_ingest.id)), true).unwrap();
+        q.insert_usage_with_cloud(&mk("ollama", 400, 100, 0.0, "2026-11-08T12:00:00Z", Some(&j_capture.id)), false).unwrap();
+        q.insert_usage_with_cloud(&mk("anthropic", 1000, 500, 0.60, "2026-11-01T08:00:00Z", None), true).unwrap();
+        // Hors fenêtre 14j et hors mois 2026-11 : ne doit pas être compté dans la fenêtre ni dans le mois.
+        q.insert_usage_with_cloud(&mk("anthropic", 9999, 1, 9.99, "2026-10-01T08:00:00Z", None), true).unwrap();
+
+        let b = q.usage_breakdown_at("2026-11-10", 14).unwrap();
+        assert_eq!(b.window_days, 14);
+        assert_eq!(b.month, "2026-11");
+        assert_eq!((b.day_of_month, b.days_in_month), (10, 30));
+        assert_eq!(b.by_day.len(), 14);
+        assert_eq!(b.by_day[0].day, "2026-10-28");
+        assert_eq!(b.by_day[13].day, "2026-11-10");
+        assert_eq!(b.by_day[13].tokens, 1000);
+        assert!((b.by_day[13].cost_usd - 0.30).abs() < 1e-9);
+        assert_eq!(b.by_day[12].tokens, 0);
+
+        assert_eq!(b.month_tokens, 3000);
+        assert!((b.month_cost_usd - 0.90).abs() < 1e-9);
+        assert!((b.projected_month_cost_usd - 2.70).abs() < 1e-9);
+        assert_eq!(b.projected_month_tokens, 9000);
+
+        assert_eq!(b.by_provider.len(), 2);
+        assert_eq!(b.by_provider[0].key, "anthropic");
+        assert_eq!(b.by_provider[0].tokens, 2500);
+        assert_eq!(b.by_provider[1].key, "ollama");
+
+        // Normalisation des pipelines (`ingest-default` -> `ingest`, `NULL` -> `direct`, `capture` conservé).
+        let pipes: BTreeMap<&str, u64> = b.by_pipeline.iter().map(|p| (p.key.as_str(), p.tokens)).collect();
+        assert_eq!(pipes.get("ingest").copied(), Some(1000));
+        assert_eq!(pipes.get("capture").copied(), Some(500));
+        assert_eq!(pipes.get("direct").copied(), Some(1500));
+
+        let recent = q.recent_usage_with_pipeline(2).unwrap();
+        assert_eq!(recent.len(), 2);
+        assert_eq!(recent[0].1, "direct");
+        assert_eq!(recent[1].1, "direct");
     }
 }

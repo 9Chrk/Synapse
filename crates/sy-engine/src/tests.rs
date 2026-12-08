@@ -2670,3 +2670,91 @@ fn sy107_manual_garden_indexes_new_wikilinks_in_fts5() {
         "après garden, le wikilien ajouté dans BetaTargetConcept doit être immédiatement trouvable en FTS5 : {after:?}"
     );
 }
+
+#[test]
+fn export_audit_usage_scrub_secrets_and_pricing_override_hot_reloads() {
+    let env = env("auto", "");
+    let fake_secret = ["sk-ant-", "api03-", "AbCdEfGhIjKlMnOpQrStUvWxYz123456"].concat();
+    env.e
+        .queue
+        .record_egress(&EgressRecord {
+            at: today() + "T10:00:00Z",
+            provider: "cloud".into(),
+            host: "api.anthropic.com".into(),
+            bytes_out: 120,
+            bytes_in: 64,
+            tokens: 45,
+            payload_sha256: "abc123def456".into(),
+            allowed: false,
+            reason: format!("erreur auth header {fake_secret}"),
+        })
+        .unwrap();
+
+    let (j, _) = env
+        .e
+        .queue
+        .enqueue(
+            JobKind::Ingest,
+            SourceRef { origin: SourceKind::Drop, path: None, name: "note.md".into(), sha256: "h1".into() },
+            "ingest-default",
+            Some("main"),
+            0,
+            10,
+        )
+        .unwrap();
+    env.e
+        .queue
+        .record_usage(&Usage {
+            provider: "cloud".into(),
+            model: "custom-model".into(),
+            input_tokens: 1_000,
+            output_tokens: 500,
+            cached_tokens: 0,
+            cost_estimate: 0.012,
+            measured: true,
+            job_id: Some(j.id),
+            at: today() + "T10:05:00Z",
+            latency_ms: 42,
+        })
+        .unwrap();
+
+    let audit_csv = env._d.path().join("audit.csv");
+    let audit_json = env._d.path().join("audit.json");
+    let usage_csv = env._d.path().join("usage.csv");
+    let usage_json = env._d.path().join("usage.json");
+
+    assert_eq!(env.e.export_audit_to(&audit_csv, ExportFormat::Csv, 100).unwrap(), 1);
+    assert_eq!(env.e.export_audit_to(&audit_json, ExportFormat::Json, 100).unwrap(), 1);
+    assert_eq!(env.e.export_usage_to(&usage_csv, ExportFormat::Csv, 100).unwrap(), 1);
+    assert_eq!(env.e.export_usage_to(&usage_json, ExportFormat::Json, 100).unwrap(), 1);
+
+    let audit_csv_txt = std::fs::read_to_string(&audit_csv).unwrap();
+    assert!(audit_csv_txt.starts_with("at,provider,host,"));
+    assert!(audit_csv_txt.contains("api.anthropic.com"));
+    assert!(!audit_csv_txt.contains(&fake_secret), "fuite de secret dans l'export CSV d'audit !");
+
+    let audit_json_txt = std::fs::read_to_string(&audit_json).unwrap();
+    assert!(!audit_json_txt.contains(&fake_secret), "fuite de secret dans l'export JSON d'audit !");
+
+    let usage_csv_txt = std::fs::read_to_string(&usage_csv).unwrap();
+    assert!(usage_csv_txt.contains("custom-model"));
+    assert!(usage_csv_txt.contains(",ingest,"));
+
+    let st = env.e.status().unwrap();
+    assert_eq!(st.usage_breakdown.month_tokens, 1500);
+    assert_eq!(st.usage_breakdown.by_pipeline[0].key, "ingest");
+
+    // Surcharge locale pricing.toml + rechargement à chaud
+    let initial = env.e.pricing_toml().unwrap();
+    assert!(!initial.is_override);
+    let custom_toml = r#"
+[models."custom-model"]
+input_per_mtok = 2.0
+output_per_mtok = 8.0
+"#;
+    let saved_path = env.e.save_pricing_toml(custom_toml).unwrap();
+    assert!(std::path::Path::new(&saved_path).exists());
+    assert!(env.e.pricing_toml().unwrap().is_override);
+    let cost = env.e.pricing().cost_opt("custom-model", 1_000_000, 500_000, 0).unwrap();
+    assert!((cost - 6.0).abs() < 1e-9);
+}

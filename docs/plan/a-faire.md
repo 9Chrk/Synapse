@@ -401,8 +401,8 @@ flowchart LR
 ---
 
 ### T-014 · Observabilité avancée des coûts LLM, alertes budget & export Audit/Usage
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-014-cost-observability-budget-export
 - dépend de : —
 - phase : 6
 - critère de fin : l’écran **Modèles** affiche la répartition des tokens et coûts par jour/fournisseur/pipeline avec prévision fin de mois ; une alerte discrète (non bloquante) apparaît à 80 % d’un budget configuré ; bouton d’export CSV/JSON pour l’usage et le journal d’audit (`sy audit --export` / UI) ; `just lint && just test && just gen-bindings` verts

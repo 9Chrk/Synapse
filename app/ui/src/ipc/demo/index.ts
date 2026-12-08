@@ -2,7 +2,7 @@
 // Activé par `VITE_SY_MOCK=1` hors Tauri (voir `api.ts`) ; scénarios documentés dans `scenarios.ts`.
 // Les mutations (approuver, rejeter, réessayer, pause, purge, coffres…) modifient l'état et émettent
 // les événements correspondants ; un petit moteur simulé fait avancer les tâches en cours.
-import type { Backend, LintReport, ProfileJson, Question, RouteDecision, SearchHit, VaultCandidate, VaultDetection } from "../api";
+import type { Backend, LintReport, PricingFile, ProfileJson, Question, RouteDecision, SearchHit, UsageBreakdown, VaultCandidate, VaultDetection } from "../api";
 import { refsOf } from "../../features/vaults/model";
 import { MOCK_QUESTIONNAIRE } from "../mock-questionnaire";
 import { MOCK_PRESETS, applyMockPreset, presetDiff, presetInfo, presetOf } from "../mockPresets";
@@ -216,6 +216,108 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
   const vaultMissing = (id: string | null | undefined) => spec.errors && id === "travail";
 
   let notifSeenAt: string | null = null;
+  let demoPricingToml = `[models."qwen3"]\ninput_per_mtok = 0.0\noutput_per_mtok = 0.0\n\n[models."claude-sonnet-4-5"]\ninput_per_mtok = 3.0\noutput_per_mtok = 15.0\n`;
+  let demoPricingOverride = false;
+
+  const buildUsageBreakdown = (days = 30): UsageBreakdown => {
+    const wdays = Math.max(1, Math.min(365, days));
+    const end = new Date();
+    const y = end.getUTCFullYear();
+    const m = end.getUTCMonth() + 1;
+    const dom = Math.max(1, end.getUTCDate());
+    const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const month = `${y}-${String(m).padStart(2, "0")}`;
+    const byDayMap = new Map<string, { input: number; output: number; cached: number; tokens: number; cost: number; calls: number }>();
+    const provMap = new Map<string, { input: number; output: number; cached: number; tokens: number; cost: number; calls: number }>();
+    const pipeMap = new Map<string, { input: number; output: number; cached: number; tokens: number; cost: number; calls: number }>();
+    const jobPipe = new Map(w.jobs.map((j) => [j.id, j.pipeline === "default" || j.pipeline === "ingest-default" ? "ingest" : j.pipeline]));
+
+    const dayList: string[] = [];
+    for (let i = wdays - 1; i >= 0; i--) {
+      const dt = new Date(end.getTime() - i * 86_400_000);
+      dayList.push(dt.toISOString().slice(0, 10));
+    }
+    const startDay = dayList[0];
+    let monthTokens = 0;
+    let monthCost = 0;
+
+    for (const u of w.usage) {
+      const dStr = u.at.slice(0, 10);
+      const tok = u.input_tokens + u.output_tokens;
+      if (u.at.slice(0, 7) === month) {
+        monthTokens += tok;
+        monthCost += u.cost_estimate;
+      }
+      if (dStr < startDay) continue;
+      const d = byDayMap.get(dStr) ?? { input: 0, output: 0, cached: 0, tokens: 0, cost: 0, calls: 0 };
+      d.input += u.input_tokens;
+      d.output += u.output_tokens;
+      d.cached += u.cached_tokens;
+      d.tokens += tok;
+      d.cost += u.cost_estimate;
+      d.calls += 1;
+      byDayMap.set(dStr, d);
+
+      const pv = provMap.get(u.provider) ?? { input: 0, output: 0, cached: 0, tokens: 0, cost: 0, calls: 0 };
+      pv.input += u.input_tokens;
+      pv.output += u.output_tokens;
+      pv.cached += u.cached_tokens;
+      pv.tokens += tok;
+      pv.cost += u.cost_estimate;
+      pv.calls += 1;
+      provMap.set(u.provider, pv);
+
+      const pipe = u.job_id ? (jobPipe.get(u.job_id) ?? "ingest") : "direct";
+      const pp = pipeMap.get(pipe) ?? { input: 0, output: 0, cached: 0, tokens: 0, cost: 0, calls: 0 };
+      pp.input += u.input_tokens;
+      pp.output += u.output_tokens;
+      pp.cached += u.cached_tokens;
+      pp.tokens += tok;
+      pp.cost += u.cost_estimate;
+      pp.calls += 1;
+      pipeMap.set(pipe, pp);
+    }
+
+    const toBuckets = (src: Map<string, { input: number; output: number; cached: number; tokens: number; cost: number; calls: number }>) =>
+      Array.from(src.entries())
+        .map(([key, v]) => ({
+          key,
+          input_tokens: v.input,
+          output_tokens: v.output,
+          cached_tokens: v.cached,
+          tokens: v.tokens,
+          cost_usd: v.cost,
+          calls: v.calls,
+        }))
+        .sort((a, b) => b.cost_usd - a.cost_usd || b.tokens - a.tokens || a.key.localeCompare(b.key));
+
+    const factor = dim / dom;
+    return {
+      window_days: wdays,
+      month,
+      day_of_month: dom,
+      days_in_month: dim,
+      month_tokens: monthTokens,
+      month_cost_usd: monthCost,
+      projected_month_cost_usd: monthCost * factor,
+      projected_month_tokens: Math.round(monthTokens * factor),
+      by_day: dayList.map((dayStr) => {
+        const v = byDayMap.get(dayStr);
+        return {
+          day: dayStr,
+          input_tokens: v?.input ?? 0,
+          output_tokens: v?.output ?? 0,
+          cached_tokens: v?.cached ?? 0,
+          tokens: v?.tokens ?? 0,
+          cost_usd: v?.cost ?? 0,
+          calls: v?.calls ?? 0,
+        };
+      }),
+      by_provider: toBuckets(provMap),
+      by_pipeline: toBuckets(pipeMap),
+    };
+  };
+
   /* ---- statut ---- */
   const status = (): Status => {
     const counts: Status["counts"] = {};
@@ -280,6 +382,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       watcher_errors: {},
       audit_errors: 0,
       tool_missing: 0,
+      usage_breakdown: buildUsageBreakdown(30),
       paused: pauses.slice(),
       providers,
       vaults: w.profile.vaults.map((v) => [v.id, v.path, !vaultMissing(v.id)] as [string, string, boolean]),
@@ -762,7 +865,21 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       return u;
     },
     recentUsage: async (limit) => w.usage.slice(0, limit),
+    usageBreakdown: async (days = 30) => buildUsageBreakdown(days),
+    pricingToml: async (): Promise<PricingFile> => ({
+      content: demoPricingToml,
+      path: "~/.config/synapse/presets/pricing.toml",
+      is_override: demoPricingOverride,
+    }),
+    savePricingToml: async (toml) => {
+      if (!toml.includes("[models.")) throw new Error("pricing.toml invalide : section [models.<id>] requise");
+      demoPricingToml = toml;
+      demoPricingOverride = true;
+      return "~/.config/synapse/presets/pricing.toml";
+    },
     audit: async (limit) => w.egress.slice(0, limit),
+    exportAudit: async (format) => `~/Downloads/synapse-audit-demo.${format}`,
+    exportUsage: async (format) => `~/Downloads/synapse-usage-demo.${format}`,
     lint: async (vault) => lintWorld(w, vault),
     garden: async (vault) => {
       if (!w.profile.vaults.some((v) => v.id === vault)) throw `coffre introuvable : « ${vault} »`;

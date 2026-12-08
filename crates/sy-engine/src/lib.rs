@@ -174,6 +174,9 @@ pub struct Status {
     /// Nombre de jobs ignorés faute d'outil local (`tesseract`, `whisper`) (SY-08).
     #[serde(default)]
     pub tool_missing: u64,
+    /// Ventilation des coûts et tokens (30 derniers jours + prévision fin de mois) (T-014).
+    #[serde(default)]
+    pub usage_breakdown: UsageBreakdown,
 }
 
 pub struct Engine {
@@ -188,7 +191,7 @@ pub struct Engine {
     pub queue: Arc<Queue>,
     pub hub: Arc<EventHub>,
     registry: Registry,
-    pricing: Arc<Pricing>,
+    pricing: RwLock<Arc<Pricing>>,
     http: RwLock<GuardedHttp>,
     /// Cache compilé du masqueur de secrets (invalidé dans `commit_profile`).
     redactor_cache: RwLock<Arc<Redactor>>,
@@ -249,7 +252,7 @@ impl Engine {
         hub.set_log_file(paths.logs_dir.join("sy.log"));
         hub.log("info", format!("démarrage Synapse v{} ({}/{})", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH));
         let audit_errors = Arc::new(AtomicU64::new(0));
-        let pricing = Arc::new(load_pricing(&paths, &presets_dir));
+        let pricing = RwLock::new(Arc::new(load_pricing(&paths, &presets_dir)));
         let sink: Arc<dyn EgressSink> = Arc::new(AuditSink { queue: queue.clone(), hub: hub.clone(), audit_errors: audit_errors.clone() });
         let http = GuardedHttp::new(EgressGuard::from_profile(&profile)?, sink);
         let redactor_cache = Arc::new(Redactor::new(&profile.redact.extra_patterns, profile.redact.entropy));
@@ -1225,7 +1228,7 @@ impl Engine {
         }
         let key = if cfg.kind == ProviderKind::Api { self.secrets.reveal_for_provider(id)? } else { None };
         let http = self.http.read().unwrap_or_else(|x| x.into_inner()).clone();
-        Ok(Arc::new(sy_llm::providers::build(cfg, http, key, self.pricing.clone())?))
+        Ok(Arc::new(sy_llm::providers::build(cfg, http, key, self.pricing())?))
     }
 
     /// Test de connexion d'un fournisseur (bouton « tester » de l'écran LLM).
@@ -1344,6 +1347,7 @@ impl Engine {
             watcher_errors: self.watcher_errors(),
             audit_errors: self.audit_errors.load(Ordering::Relaxed),
             tool_missing,
+            usage_breakdown: self.queue.usage_breakdown(30)?,
         })
     }
 
@@ -1902,8 +1906,162 @@ impl Engine {
         pipeline::load(&self.paths.user_presets(), &self.presets_dir, name)
     }
 
-    pub fn pricing(&self) -> &Pricing {
-        &self.pricing
+    pub fn pricing(&self) -> Arc<Pricing> {
+        self.pricing.read().unwrap_or_else(|x| x.into_inner()).clone()
+    }
+
+    pub fn usage_breakdown(&self, days: Option<u32>) -> SyResult<UsageBreakdown> {
+        self.queue.usage_breakdown(days.unwrap_or(30))
+    }
+
+    pub fn pricing_toml(&self) -> SyResult<PricingFile> {
+        let override_path = self.paths.user_presets().join("pricing.toml");
+        if override_path.exists() {
+            let content = std::fs::read_to_string(&override_path)
+                .map_err(|e| SyError::Config(format!("lecture {} : {e}", override_path.display())))?;
+            return Ok(PricingFile { content, path: override_path.display().to_string(), is_override: true });
+        }
+        let default_path = self.presets_dir.join("pricing.toml");
+        let content = std::fs::read_to_string(&default_path).unwrap_or_else(|_| {
+            "# Prix locaux par million de tokens (aucun appel réseau).\n\
+             [models.\"exemple\"]\n\
+             input_per_mtok = 1.0\n\
+             output_per_mtok = 5.0\n"
+                .into()
+        });
+        Ok(PricingFile { content, path: override_path.display().to_string(), is_override: false })
+    }
+
+    pub fn save_pricing_toml(&self, toml: &str) -> SyResult<String> {
+        let parsed = Pricing::parse(toml)?;
+        let dest = sy_config::save_user_pricing(&self.paths, toml)?;
+        let mut guard = self.pricing.write().unwrap_or_else(|x| x.into_inner());
+        *guard = Arc::new(parsed);
+        Ok(dest.display().to_string())
+    }
+
+    fn render_audit_export(&self, format: ExportFormat, limit: usize) -> SyResult<(String, usize)> {
+        let rows = self.queue.list_egress(limit.clamp(1, 50_000))?;
+        let count = rows.len();
+        let redactor = self.redactor();
+        let scrubbed: Vec<EgressRecord> = rows
+            .into_iter()
+            .map(|r| EgressRecord {
+                at: r.at,
+                provider: redactor.scrub(&r.provider),
+                host: redactor.scrub(&r.host),
+                bytes_out: r.bytes_out,
+                bytes_in: r.bytes_in,
+                tokens: r.tokens,
+                payload_sha256: redactor.scrub(&r.payload_sha256),
+                allowed: r.allowed,
+                reason: redactor.scrub(&r.reason),
+            })
+            .collect();
+        let body = match format {
+            ExportFormat::Json => serde_json::to_string_pretty(&scrubbed).map_err(|e| SyError::Other(e.to_string()))?,
+            ExportFormat::Csv => {
+                let mut out = String::from("at,provider,host,bytes_out,bytes_in,tokens,payload_sha256,allowed,reason\n");
+                for r in &scrubbed {
+                    out.push_str(&format!(
+                        "{},{},{},{},{},{},{},{},{}\n",
+                        csv_escape(&r.at),
+                        csv_escape(&r.provider),
+                        csv_escape(&r.host),
+                        r.bytes_out,
+                        r.bytes_in,
+                        r.tokens,
+                        csv_escape(&r.payload_sha256),
+                        r.allowed,
+                        csv_escape(&r.reason)
+                    ));
+                }
+                out
+            }
+        };
+        Ok((body, count))
+    }
+
+    fn render_usage_export(&self, format: ExportFormat, limit: usize) -> SyResult<(String, usize)> {
+        #[derive(serde::Serialize)]
+        struct UsageExportRow {
+            at: String,
+            provider: String,
+            model: String,
+            pipeline: String,
+            input_tokens: u64,
+            output_tokens: u64,
+            cached_tokens: u64,
+            cost_estimate: f64,
+            measured: bool,
+            latency_ms: u64,
+            job_id: Option<String>,
+        }
+        let rows = self.queue.recent_usage_with_pipeline(limit.clamp(1, 50_000))?;
+        let count = rows.len();
+        let redactor = self.redactor();
+        let clean: Vec<UsageExportRow> = rows
+            .into_iter()
+            .map(|(u, pipeline)| UsageExportRow {
+                at: u.at,
+                provider: redactor.scrub(&u.provider),
+                model: redactor.scrub(&u.model),
+                pipeline: redactor.scrub(&pipeline),
+                input_tokens: u.input_tokens,
+                output_tokens: u.output_tokens,
+                cached_tokens: u.cached_tokens,
+                cost_estimate: u.cost_estimate,
+                measured: u.measured,
+                latency_ms: u.latency_ms,
+                job_id: u.job_id.map(|j| redactor.scrub(&j)),
+            })
+            .collect();
+        let body = match format {
+            ExportFormat::Json => serde_json::to_string_pretty(&clean).map_err(|e| SyError::Other(e.to_string()))?,
+            ExportFormat::Csv => {
+                let mut out = String::from(
+                    "at,provider,model,pipeline,input_tokens,output_tokens,cached_tokens,cost_estimate,measured,latency_ms,job_id\n",
+                );
+                for r in &clean {
+                    out.push_str(&format!(
+                        "{},{},{},{},{},{},{},{:.6},{},{},{}\n",
+                        csv_escape(&r.at),
+                        csv_escape(&r.provider),
+                        csv_escape(&r.model),
+                        csv_escape(&r.pipeline),
+                        r.input_tokens,
+                        r.output_tokens,
+                        r.cached_tokens,
+                        r.cost_estimate,
+                        r.measured,
+                        r.latency_ms,
+                        csv_escape(r.job_id.as_deref().unwrap_or("")),
+                    ));
+                }
+                out
+            }
+        };
+        Ok((body, count))
+    }
+
+    pub fn format_audit_export(&self, format: ExportFormat, limit: usize) -> SyResult<String> {
+        Ok(self.render_audit_export(format, limit)?.0)
+    }
+
+    pub fn format_usage_export(&self, format: ExportFormat, limit: usize) -> SyResult<String> {
+        Ok(self.render_usage_export(format, limit)?.0)
+    }
+
+    pub fn export_audit_to(&self, path: &Path, format: ExportFormat, limit: usize) -> SyResult<usize> {
+        let (body, count) = self.render_audit_export(format, limit)?;
+        sy_config::write_text_atomic(path, &body)?;
+        Ok(count)
+    }
+
+    pub fn export_usage_to(&self, path: &Path, format: ExportFormat, limit: usize) -> SyResult<usize> {
+        let (body, count) = self.render_usage_export(format, limit)?;
+        sy_config::write_text_atomic(path, &body)?;
+        Ok(count)
     }
 
     pub fn registry(&self) -> &Registry {
@@ -1922,6 +2080,28 @@ impl Engine {
     /// Relance le démon en ne scannant initialement que les watchers nouvellement ajoutés ou repris.
     pub fn respawn_daemon(self: &Arc<Self>, known: &BTreeSet<(String, PathBuf)>) -> SyResult<sy_watch_handle::Handle> {
         sy_watch_handle::spawn_incremental(self.clone(), known)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct PricingFile {
+    pub content: String,
+    pub path: String,
+    pub is_override: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExportFormat {
+    Csv,
+    Json,
+}
+
+fn csv_escape(s: &str) -> String {
+    if s.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_string()
     }
 }
 

@@ -6,7 +6,7 @@
 - Requêtes paramétrées uniquement (test d'injection SQL).
 - Jamais de secret ni de contenu envoyé à un fournisseur (l'audit garde un hash).
 - `recover()` remet en file les jobs `running` sous le verrou exclusif du moteur. Les intentions d'écriture sont rapprochées des fichiers avant la reprise.
-- `reserve_budget` arbitre les appels LLM dans une transaction immédiate. `settle_budget` remplace la réservation par l'usage mesuré dans une seule transaction.
+- `reserve_budget` arbitre les appels LLM dans une transaction immédiate. `settle_budget` remplace la réservation par l'usage mesuré dans une seule transaction. `cloud_cost_for_month`, `usage_breakdown` / `usage_breakdown_at` et `recent_usage_with_pipeline` agrègent les coûts par jour, fournisseur et pipeline.
 - Déduplication par contenu (sha256) + coffre.
 
 - **Recherche** (`search.rs`) : FTS5 `notes_fts` + `notes_fts_meta` (empreintes) dans la base interne, jamais dans un coffre. API `index_note`, `remove_missing`, `indexed_count`, `search` ; `sanitize_fts_query` : saisie libre sans erreur de syntaxe. Score = -bm25 (grand = meilleur), titre x5, tags x2. Index reconstructible.

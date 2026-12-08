@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use sy_config::{AppPaths, Profile};
-use sy_engine::{Engine, PurgeReport, Status};
+use sy_engine::{Engine, ExportFormat, PricingFile, PurgeReport, Status};
 use sy_onboarding::{Answer, Questionnaire};
 use sy_types::*;
 use tauri::{AppHandle, Emitter, Manager, State};
@@ -625,8 +625,77 @@ fn recent_usage(s: State<'_, ManagedState>, limit: usize) -> R<Vec<Usage>> {
 }
 
 #[tauri::command]
+fn usage_breakdown(s: State<'_, ManagedState>, days: Option<u32>) -> R<UsageBreakdown> {
+    ready_engine(&s)?.engine.usage_breakdown(days).map_err(e)
+}
+
+#[tauri::command]
+fn pricing_toml(s: State<'_, ManagedState>) -> R<PricingFile> {
+    ready_engine(&s)?.engine.pricing_toml().map_err(e)
+}
+
+#[tauri::command]
+fn save_pricing_toml(s: State<'_, ManagedState>, toml: String) -> R<String> {
+    ready_engine(&s)?.engine.save_pricing_toml(&toml).map_err(e)
+}
+
+fn parse_export_format(format: &str) -> R<(ExportFormat, &'static str)> {
+    match format.trim().to_ascii_lowercase().as_str() {
+        "csv" => Ok((ExportFormat::Csv, "csv")),
+        "json" => Ok((ExportFormat::Json, "json")),
+        other => Err(format!("format d'export invalide : {other} (attendu : csv ou json)")),
+    }
+}
+
+#[tauri::command]
 fn audit(s: State<'_, ManagedState>, limit: usize) -> R<Vec<EgressRecord>> {
     ready_engine(&s)?.engine.queue.list_egress(limit.min(5000)).map_err(e)
+}
+
+#[tauri::command]
+async fn export_audit(app: AppHandle, s: State<'_, ManagedState>, format: String, limit: Option<usize>) -> R<Option<String>> {
+    let (fmt, ext) = parse_export_format(&format)?;
+    let eng = ready_engine(&s)?.engine;
+    let lim = limit.unwrap_or(5000).clamp(1, 50_000);
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog()
+        .file()
+        .set_title("Exporter le journal d'audit")
+        .set_file_name(format!("synapse-audit.{ext}"))
+        .add_filter(ext.to_ascii_uppercase(), &[ext])
+        .save_file(move |file| {
+            let path = file.and_then(|fp| fp.into_path().ok());
+            let _ = tx.send(path);
+        });
+    let Some(path) = tauri::async_runtime::spawn_blocking(move || rx.recv().unwrap_or(None)).await.map_err(e)? else {
+        return Ok(None);
+    };
+    let dest = path.to_string_lossy().into_owned();
+    tauri::async_runtime::spawn_blocking(move || eng.export_audit_to(&path, fmt, lim)).await.map_err(e)?.map_err(e)?;
+    Ok(Some(dest))
+}
+
+#[tauri::command]
+async fn export_usage(app: AppHandle, s: State<'_, ManagedState>, format: String, limit: Option<usize>) -> R<Option<String>> {
+    let (fmt, ext) = parse_export_format(&format)?;
+    let eng = ready_engine(&s)?.engine;
+    let lim = limit.unwrap_or(5000).clamp(1, 50_000);
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog()
+        .file()
+        .set_title("Exporter l'usage LLM")
+        .set_file_name(format!("synapse-usage.{ext}"))
+        .add_filter(ext.to_ascii_uppercase(), &[ext])
+        .save_file(move |file| {
+            let path = file.and_then(|fp| fp.into_path().ok());
+            let _ = tx.send(path);
+        });
+    let Some(path) = tauri::async_runtime::spawn_blocking(move || rx.recv().unwrap_or(None)).await.map_err(e)? else {
+        return Ok(None);
+    };
+    let dest = path.to_string_lossy().into_owned();
+    tauri::async_runtime::spawn_blocking(move || eng.export_usage_to(&path, fmt, lim)).await.map_err(e)?.map_err(e)?;
+    Ok(Some(dest))
 }
 
 #[tauri::command]
@@ -1012,7 +1081,12 @@ pub fn run() {
             remove_provider,
             test_provider,
             recent_usage,
+            usage_breakdown,
+            pricing_toml,
+            save_pricing_toml,
             audit,
+            export_audit,
+            export_usage,
             diagnostic_bundle,
             lint,
             garden,

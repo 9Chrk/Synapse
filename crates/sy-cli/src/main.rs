@@ -8,7 +8,7 @@ use std::io::{BufRead, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sy_config::{AppPaths, Profile};
-use sy_engine::Engine;
+use sy_engine::{Engine, ExportFormat};
 use sy_onboarding::{Answer, Answers, Questionnaire};
 use sy_types::*;
 
@@ -129,10 +129,19 @@ enum Cmd {
         #[arg(long)]
         no_push: bool,
     },
-    /// Journal des sorties réseau.
+    /// Journal des sorties réseau (ou export audit/usage CSV/JSON sans secret).
     Audit {
         #[arg(long, default_value_t = 50)]
         limit: usize,
+        /// Format de sortie : `table` (défaut), `csv` ou `json`.
+        #[arg(long, value_parser = ["table", "csv", "json"])]
+        format: Option<String>,
+        /// Exporte vers ce fichier (sans aucun secret).
+        #[arg(long)]
+        export: Option<PathBuf>,
+        /// Exporte l'usage LLM (tokens, coûts, pipeline) au lieu du journal réseau.
+        #[arg(long)]
+        usage: bool,
     },
     /// Où irait ce fichier ?
     RouteTest {
@@ -447,6 +456,14 @@ fn main() -> Result<()> {
                         p.cost_month
                     );
                 }
+                println!(
+                    "Mois {} : {} tok / {:.3} $  ·  prévision fin de mois : {:.3} $ ({} tok)",
+                    s.usage_breakdown.month,
+                    s.usage_breakdown.month_tokens,
+                    s.usage_breakdown.month_cost_usd,
+                    s.usage_breakdown.projected_month_cost_usd,
+                    s.usage_breakdown.projected_month_tokens
+                );
                 println!("Hôtes réseau autorisés : {:?}", s.allowed_hosts);
                 for err in &s.profile_errors {
                     println!("⚠ {err}");
@@ -497,6 +514,7 @@ fn main() -> Result<()> {
                     Event::JobUpdated { job } => print_job(&job),
                     Event::Log { level, message } => println!("[{level}] {message}"),
                     Event::Egress { record } => println!("[réseau] {} → {} ({})", record.provider, record.host, record.reason),
+                    Event::BudgetWarning { scope, ratio } => println!("[budget] {scope} : {:.0} % du plafond atteint", ratio * 100.0),
                     _ => {}
                 }
             }
@@ -652,23 +670,46 @@ fn main() -> Result<()> {
                 }
             });
         }
-        Cmd::Audit { limit } => {
-            let r = e.queue.list_egress(limit)?;
-            out(json, &r, || {
-                for x in &r {
-                    println!(
-                        "{} {:<5} {:<12} {:<28} ↑{} ↓{} {} {}",
-                        x.at,
-                        if x.allowed { "OK" } else { "REFUS" },
-                        x.provider,
-                        x.host,
-                        x.bytes_out,
-                        x.bytes_in,
-                        &x.payload_sha256[..12.min(x.payload_sha256.len())],
-                        x.reason
-                    );
+        Cmd::Audit { limit, format, export, usage } => {
+            let resolve_fmt = |path: Option<&Path>| -> ExportFormat {
+                match format.as_deref() {
+                    Some("csv") => ExportFormat::Csv,
+                    Some("json") => ExportFormat::Json,
+                    _ if json => ExportFormat::Json,
+                    _ if path.and_then(|p| p.extension()).and_then(|s| s.to_str()).is_some_and(|ext| ext.eq_ignore_ascii_case("csv")) => {
+                        ExportFormat::Csv
+                    }
+                    _ => ExportFormat::Json,
                 }
-            });
+            };
+            if let Some(dest) = export {
+                let fmt = resolve_fmt(Some(&dest));
+                let n = if usage { e.export_usage_to(&dest, fmt, limit)? } else { e.export_audit_to(&dest, fmt, limit)? };
+                out(json, &serde_json::json!({ "path": dest, "rows": n, "kind": if usage { "usage" } else { "audit" } }), || {
+                    println!("✓ {n} ligne(s) exportée(s) (sans secret) → {}", dest.display())
+                });
+            } else if usage || matches!(format.as_deref(), Some("csv" | "json")) {
+                let fmt = resolve_fmt(None);
+                let text = if usage { e.format_usage_export(fmt, limit)? } else { e.format_audit_export(fmt, limit)? };
+                println!("{text}");
+            } else {
+                let r = e.queue.list_egress(limit)?;
+                out(json, &r, || {
+                    for x in &r {
+                        println!(
+                            "{} {:<5} {:<12} {:<28} ↑{} ↓{} {} {}",
+                            x.at,
+                            if x.allowed { "OK" } else { "REFUS" },
+                            x.provider,
+                            x.host,
+                            x.bytes_out,
+                            x.bytes_in,
+                            &x.payload_sha256[..12.min(x.payload_sha256.len())],
+                            x.reason
+                        );
+                    }
+                });
+            }
         }
         Cmd::RouteTest { name, content } => {
             let d = e.route_test(&name, &content, None)?;
