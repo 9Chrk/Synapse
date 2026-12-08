@@ -25,8 +25,8 @@ const HOOK_DIAG_MAX_DETAIL_CHARS: usize = 120;
 pub struct CaptureArgs {
     /// Transcript JSONL de la session (requis hors `--hook`).
     pub transcript: Option<PathBuf>,
-    /// Client émetteur du hook (`claude` ou `codex` ; défaut : auto-détection / `claude`).
-    #[arg(long, value_parser = ["claude", "codex"])]
+    /// Client émetteur du hook (`claude`, `codex`, `gemini` ou `generic` ; défaut : auto-détection / `claude`).
+    #[arg(long, value_parser = ["claude", "codex", "gemini", "generic"])]
     pub client: Option<String>,
     /// Évènement : Stop (défaut), PreCompact ou SessionEnd.
     #[arg(long)]
@@ -55,6 +55,9 @@ pub struct ContextArgs {
     pub hook: bool,
     #[arg(long)]
     pub cwd: Option<String>,
+    /// Force le nom du projet ciblé au lieu de le déduire de `cwd`.
+    #[arg(long)]
+    pub project: Option<String>,
 }
 
 /// Résumé des anomalies de `<sy_home>/hook-diagnostics.log` (statuts autres que `queued` / `skipped`).
@@ -188,12 +191,21 @@ fn normalize_client(raw: Option<&str>) -> Option<&'static str> {
     match raw.map(str::trim) {
         Some("claude") => Some("claude"),
         Some("codex") => Some("codex"),
+        Some("gemini") => Some("gemini"),
+        Some("generic") => Some("generic"),
         _ => None,
     }
 }
 
 fn detect_client_from_envelope(v: &Value) -> Option<&'static str> {
-    if v.get("rollout_path").is_some()
+    if let Some(c) = v.get("client").and_then(Value::as_str).and_then(|s| normalize_client(Some(s))) {
+        return Some(c);
+    }
+    let ev = v.get("hook_event_name").or_else(|| v.get("event")).and_then(Value::as_str);
+    let path = v.get("transcript_path").or_else(|| v.get("path")).and_then(Value::as_str);
+    if matches!(ev, Some("AfterAgent" | "PreCompress")) || path.is_some_and(|p| p.contains(".gemini")) {
+        Some("gemini")
+    } else if v.get("rollout_path").is_some()
         || v.get("thread_id").is_some()
         || v.get("rollout_id").is_some()
         || v.get("workspace").is_some()
@@ -207,7 +219,7 @@ fn detect_client_from_envelope(v: &Value) -> Option<&'static str> {
     }
 }
 
-/// Requête de capture depuis le JSON d'un hook (Claude Code ou Codex).
+/// Requête de capture depuis le JSON d'un hook (Claude Code, Codex, Gemini CLI ou JSONL générique).
 pub fn request_from_hook(stdin: &str, a: &CaptureArgs) -> std::result::Result<ParsedHookEnvelope, HookEnvelopeError> {
     let explicit_client = normalize_client(a.client.as_deref());
     let fallback_event = a.event.clone().unwrap_or_else(|| "Stop".into());
@@ -236,7 +248,7 @@ pub fn request_from_hook(stdin: &str, a: &CaptureArgs) -> std::result::Result<Pa
     if path.is_empty() {
         return Err(HookEnvelopeError::MissingTranscriptPath { client, event });
     }
-    let session_id = a.session.clone().unwrap_or_else(|| first_str(&v, &["session_id", "thread_id", "rollout_id"]));
+    let session_id = a.session.clone().unwrap_or_else(|| first_str(&v, &["session_id", "thread_id", "rollout_id", "sessionId"]));
     let cwd = a.cwd.clone().unwrap_or_else(|| first_str(&v, &["cwd", "workspace"]));
     Ok(ParsedHookEnvelope {
         req: CaptureRequest { event, transcript_path: PathBuf::from(path), session_id, cwd, force_recap: a.recap },
@@ -302,7 +314,7 @@ pub fn cmd_capture(e: &Engine, json: bool, a: &CaptureArgs) -> Result<()> {
     if matches!(check_transcript_format(&req.transcript_path), TranscriptCheck::UnknownFormat) {
         let client = normalize_client(a.client.as_deref()).unwrap_or("claude");
         record_hook_diag(&e.paths, client, &req.event, "unknown_transcript_format", Some("no_recognized_records"));
-        bail!("format de transcript inconnu (aucun enregistrement Claude Code ou Codex reconnu)");
+        bail!("format de transcript inconnu (aucun enregistrement Claude Code, Codex, Gemini CLI ou JSONL générique reconnu)");
     }
     do_capture(e, json, &req, a.now)
 }
@@ -335,7 +347,7 @@ where
     match check_transcript_format(&parsed.req.transcript_path) {
         TranscriptCheck::UnknownFormat => {
             record_hook_diag(paths, &client, &parsed.req.event, "unknown_transcript_format", Some("no_recognized_records"));
-            eprintln!("sy capture : format de transcript inconnu (aucun enregistrement Claude Code ou Codex reconnu)");
+            eprintln!("sy capture : format de transcript inconnu (aucun enregistrement Claude Code, Codex, Gemini CLI ou JSONL générique reconnu)");
             return 0;
         }
         TranscriptCheck::Ok(Some(TranscriptFormat::CodexRollout)) if !parsed.client_explicit => {
@@ -343,6 +355,12 @@ where
         }
         TranscriptCheck::Ok(Some(TranscriptFormat::ClaudeCode)) if !parsed.client_explicit => {
             client = "claude".to_string();
+        }
+        TranscriptCheck::Ok(Some(TranscriptFormat::GeminiCli)) if !parsed.client_explicit => {
+            client = "gemini".to_string();
+        }
+        TranscriptCheck::Ok(Some(TranscriptFormat::GenericJsonl)) if !parsed.client_explicit => {
+            client = "generic".to_string();
         }
         TranscriptCheck::Ok(_) => {}
     }
@@ -396,59 +414,8 @@ pub fn run_capture_hook(json: bool, a: &CaptureArgs) -> i32 {
     run_capture_hook_with_io(&paths, &stdin, json, a, env_client.as_deref(), || crate::engine_for(paths.clone()))
 }
 
-fn norm(s: &str) -> String {
-    let l: String = s.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
-    l.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-")
-}
-
-/// Texte du hook SessionStart (pur, testable).
-/// `note` = (nom, contenu) de la fiche projet ; sinon première ligne des fichiers de suivi de `cwd`.
-pub fn render_context(project: &str, note: Option<(&str, &str)>, cwd: &Path) -> String {
-    let mut lines = vec![format!("=== MÉMOIRE (projet: {}) ===", if project.is_empty() { "aucun" } else { project })];
-    if let Some((name, content)) = note {
-        let body = strip_frontmatter(content);
-        lines.push(format!("--- Fiche projet ({name}) ---"));
-        lines.push(body.lines().take(25).collect::<Vec<_>>().join("\n"));
-    } else {
-        for track in ["task_plan.md", "findings.md", "progress.md"] {
-            if let Ok(t) = std::fs::read_to_string(cwd.join(track)) {
-                let first: String = t.lines().next().unwrap_or("").trim().chars().take(100).collect();
-                lines.push(format!("[{track}] {first}"));
-            }
-        }
-    }
-    lines.push("\n> Pour retrouver une décision ou un correctif : utilise `sy search \"<mots-clés>\"`".into());
-    lines.join("\n")
-}
-
-fn strip_frontmatter(c: &str) -> String {
-    let c = c.replace("\r\n", "\n");
-    if let Some(rest) = c.strip_prefix("---\n") {
-        if let Some(i) = rest.find("\n---") {
-            let after = &rest[i + 4..];
-            return after.trim_start_matches('\n').trim().to_string();
-        }
-    }
-    c.trim().to_string()
-}
-
-pub fn cmd_context(e: &Engine, cwd: &str) -> Result<String> {
-    let project = sy_ingest::capture::project_of(cwd);
-    let cfg = e.profile().capture;
-    let mut note = None;
-    if let (Some(vid), false) = (cfg.vault.as_deref(), project.is_empty()) {
-        let vault = e.open_vault(vid)?;
-        let prefix = format!("{}/", cfg.projects_dir);
-        let want = norm(&project);
-        let found = vault.iter_notes().into_iter().find(|n| n.strip_prefix(&prefix).is_some_and(|r| !r.contains('/') && norm(r) == want));
-        if let Some(n) = found {
-            if let Ok(Some(text)) = vault.read(&format!("{n}.md")) {
-                let name = n.rsplit('/').next().unwrap_or(&n).to_string();
-                note = Some((name, text));
-            }
-        }
-    }
-    Ok(render_context(&project, note.as_ref().map(|(a, b)| (a.as_str(), b.as_str())), Path::new(cwd)))
+pub fn cmd_context(e: &Engine, cwd: &str, project: Option<&str>) -> Result<String> {
+    Ok(e.project_context(cwd, project)?)
 }
 
 fn cwd_or_current(c: Option<&str>) -> String {
@@ -466,7 +433,7 @@ pub fn run_context(a: &ContextArgs, engine: Option<&Engine>) -> Result<()> {
         }
     }
     let Some(e) = engine else { return Ok(()) };
-    println!("{}", cmd_context(e, &cwd)?);
+    println!("{}", cmd_context(e, &cwd, a.project.as_deref())?);
     Ok(())
 }
 
@@ -736,6 +703,16 @@ mod tests {
         assert_eq!(summary.by_status.get("engine_unavailable"), Some(&20));
     }
 
+    fn render_context(project: &str, note: Option<(&str, &str)>, cwd: &Path) -> String {
+        let data = sy_engine::context::ContextData {
+            project: project.to_string(),
+            project_note: note.map(|(n, c)| (n.to_string(), c.to_string())),
+            local_plan: if note.is_none() { sy_engine::context::read_local_plan(cwd) } else { None },
+            ..Default::default()
+        };
+        sy_engine::context::render_briefing(&data, sy_engine::context::DEFAULT_CONTEXT_MAX_CHARS)
+    }
+
     #[test]
     fn context_rendering() {
         let d = tempfile::tempdir().unwrap();
@@ -743,5 +720,86 @@ mod tests {
         let s = render_context("x", Some(("x.md", note)), d.path());
         assert!(s.starts_with("=== MÉMOIRE (projet: x) ===") && s.contains("# X\nligne") && !s.contains("title: X"));
         assert!(s.contains("sy search"));
+    }
+
+    #[test]
+    fn gemini_and_generic_hook_envelopes_queue_jobs_and_log_clients() {
+        let a = hook_args(None);
+        let parsed_gem = request_from_hook(
+            r#"{"transcript_path":"/home/u/.gemini/tmp/h/chats/s.json","hook_event_name":"AfterAgent","sessionId":"gem-9","cwd":"/repo/app"}"#,
+            &a,
+        )
+        .unwrap();
+        assert_eq!(parsed_gem.client, "gemini");
+        assert_eq!(parsed_gem.req.event, "AfterAgent");
+        assert_eq!(parsed_gem.req.session_id, "gem-9");
+
+        let parsed_gen = request_from_hook(
+            r#"{"client":"generic","transcript_path":"/tmp/other.jsonl","event":"Stop","session_id":"gen-1","cwd":"/repo/app"}"#,
+            &a,
+        )
+        .unwrap();
+        assert_eq!(parsed_gen.client, "generic");
+
+        // Bout-en-bout Gemini CLI (session JSON complète sans \n final, auto-détectée)
+        let d = tempfile::tempdir().unwrap();
+        let (paths, _) = setup_sy_home(d.path());
+        let gem_path = d.path().join("session.json");
+        let gem_json = serde_json::json!({
+            "sessionId": "gem-e2e-1",
+            "messages": [
+                {"type": "user", "content": "Premier point architecture."},
+                {"type": "gemini", "content": "Réponse Gemini 1."},
+                {"type": "user", "content": "Deuxième décision SQLite."},
+                {"type": "gemini", "content": "Réponse Gemini 2."},
+                {"type": "user", "content": "Troisième validation tests."}
+            ]
+        })
+        .to_string();
+        std::fs::write(&gem_path, &gem_json).unwrap();
+        let stdin_gem = serde_json::json!({
+            "transcript_path": gem_path,
+            "hook_event_name": "AfterAgent",
+            "session_id": "gem-e2e-1",
+            "cwd": "/home/u/mon-projet"
+        })
+        .to_string();
+        let rc = run_capture_hook_with_io(&paths, &stdin_gem, false, &a, None, || open_test_engine(&paths));
+        assert_eq!(rc, 0);
+
+        // Bout-en-bout JSONL générique (client raffiné automatiquement à `generic` depuis le transcript)
+        let gen_path = d.path().join("generic.jsonl");
+        let gen_jsonl = [
+            serde_json::json!({"role": "user", "content": "Tour générique un."}).to_string(),
+            serde_json::json!({"role": "assistant", "content": "Réponse générique un."}).to_string(),
+            serde_json::json!({"role": "user", "content": "Tour générique deux."}).to_string(),
+            serde_json::json!({"role": "assistant", "content": "Réponse générique deux."}).to_string(),
+            serde_json::json!({"role": "user", "content": "Tour générique trois."}).to_string(),
+        ]
+        .join("\n")
+            + "\n";
+        std::fs::write(&gen_path, &gen_jsonl).unwrap();
+        let stdin_gen = serde_json::json!({
+            "path": gen_path,
+            "hook_event_name": "Stop",
+            "session_id": "gen-e2e-1",
+            "cwd": "/home/u/mon-projet"
+        })
+        .to_string();
+        let rc = run_capture_hook_with_io(&paths, &stdin_gen, false, &a, None, || open_test_engine(&paths));
+        assert_eq!(rc, 0);
+
+        let engine = open_test_engine(&paths).unwrap();
+        let jobs = engine.queue.list(None, 20).unwrap();
+        assert_eq!(jobs.len(), 2);
+        let raws: Vec<String> =
+            jobs.iter().map(|j| String::from_utf8(engine.queue.get_artifact(&j.id, "raw").unwrap().unwrap()).unwrap()).collect();
+        assert!(raws.iter().any(|r| r.contains("Premier point architecture.")));
+        assert!(raws.iter().any(|r| r.contains("Tour générique un.")));
+
+        let diag = std::fs::read_to_string(hook_diagnostics_path(&paths)).unwrap();
+        assert!(diag.contains("client=gemini event=AfterAgent status=queued"), "{diag}");
+        assert!(diag.contains("client=generic event=Stop status=queued"), "{diag}");
+        assert!(!diag.contains("Premier point architecture"), "{diag}");
     }
 }

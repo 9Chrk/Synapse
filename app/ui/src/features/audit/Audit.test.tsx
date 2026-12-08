@@ -60,4 +60,45 @@ describe("Audit (SY-64)", () => {
       cleanup();
     }
   });
+
+  it("déclenche exportAudit en CSV et JSON et affiche un toast de confirmation", async () => {
+    const exportAudit = vi.fn(async (fmt: "csv" | "json") => `/tmp/synapse-audit.${fmt}`);
+    const toast = vi.fn();
+    state.store = {
+      status: { allowed_hosts: [] },
+      toast,
+      b: {
+        audit: vi.fn(async () => []),
+        profileJson: vi.fn(async () => ({ app: { updates: false } })),
+        exportAudit,
+      },
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => {
+        root.render(<Audit go={vi.fn()} ascii={false} setAscii={vi.fn()} />);
+      });
+      const csvBtn = Array.from(host.querySelectorAll("button")).find((x) => x.textContent === "Exporter CSV") as HTMLButtonElement;
+      const jsonBtn = Array.from(host.querySelectorAll("button")).find((x) => x.textContent === "Exporter JSON") as HTMLButtonElement;
+      expect(csvBtn).toBeTruthy();
+      expect(jsonBtn).toBeTruthy();
+
+      await act(async () => {
+        csvBtn.click();
+      });
+      await act(async () => {
+        jsonBtn.click();
+      });
+
+      expect(exportAudit).toHaveBeenNthCalledWith(1, "csv", 5000);
+      expect(exportAudit).toHaveBeenNthCalledWith(2, "json", 5000);
+      expect(toast).toHaveBeenCalledWith(expect.stringContaining("/tmp/synapse-audit.csv"), "ok");
+      expect(toast).toHaveBeenCalledWith(expect.stringContaining("/tmp/synapse-audit.json"), "ok");
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
 });

@@ -183,4 +183,111 @@ describe("Llm (SY-37 & SY-48)", () => {
       host.remove();
     }
   });
+
+  it("affiche l'observabilité coûts (SVG, prévision, ventilations), alerte 80 %, export usage et surcharge pricing.toml", async () => {
+    const usageBreakdown = vi.fn(async (days = 30) => ({
+      window_days: days,
+      month: "2026-12",
+      day_of_month: 10,
+      days_in_month: 30,
+      month_tokens: 12_000,
+      month_cost_usd: 4.5,
+      projected_month_cost_usd: 13.5,
+      projected_month_tokens: 36_000,
+      by_day: Array.from({ length: days }, (_, i) => ({
+        day: new Date(Date.UTC(2026, 11, 1) + i * 86_400_000).toISOString().slice(0, 10),
+        input_tokens: 300,
+        output_tokens: 100,
+        cached_tokens: 0,
+        tokens: 400,
+        cost_usd: i === days - 1 ? 1.2 : 0.1,
+        calls: 2,
+      })),
+      by_provider: [{ key: "anthropic", input_tokens: 9000, output_tokens: 3000, cached_tokens: 0, tokens: 12_000, cost_usd: 4.5, calls: 10 }],
+      by_pipeline: [{ key: "capture", input_tokens: 6000, output_tokens: 2000, cached_tokens: 0, tokens: 8_000, cost_usd: 3.1, calls: 6 }],
+    }));
+    const exportUsage = vi.fn(async (fmt: "csv" | "json") => `/tmp/usage.${fmt}`);
+    const pricingToml = vi.fn(async () => ({ content: "[models.\"m\"]\ninput_per_mtok = 1.0\n", path: "/cfg/presets/pricing.toml", is_override: false }));
+    const savePricingToml = vi.fn(async () => "/cfg/presets/pricing.toml");
+    const toast = vi.fn();
+    const refresh = vi.fn(async () => {});
+
+    state.store = {
+      status: {
+        providers: [
+          {
+            id: "anthropic",
+            kind: "api",
+            model: "claude",
+            paused: false,
+            enabled: true,
+            priority: 10,
+            has_key: true,
+            key_error: null,
+            key_needs_confirm: false,
+            tokens_today: 500,
+            cost_today: 0.4,
+            tokens_month: 12_000,
+            cost_month: 4.2,
+            calls_today: 2,
+          },
+        ],
+      },
+      toast,
+      refresh,
+      b: {
+        recentUsage: async () => [],
+        profileJson: async () => ({
+          ...baseProfile,
+          llm: { ...baseProfile.llm, monthly_budget: 5.0 },
+        }),
+        usageBreakdown,
+        exportUsage,
+        pricingToml,
+        savePricingToml,
+      },
+    };
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => {
+        root.render(<Llm />);
+      });
+
+      const txt = host.textContent ?? "";
+      expect(txt).toContain("Observabilité & coûts");
+      expect(txt).toContain("13,50 $"); // prévision fin de mois
+      expect(txt).toContain("Budget cloud mensuel : 84 %");
+      expect(txt).toContain("capture");
+      expect(host.querySelectorAll("svg.llm-chart rect").length).toBe(30);
+
+      const tab14 = Array.from(host.querySelectorAll("button")).find((b) => b.textContent === "14 j") as HTMLButtonElement;
+      await act(async () => {
+        tab14.click();
+      });
+      expect(usageBreakdown).toHaveBeenCalledWith(14);
+      expect(host.querySelectorAll("svg.llm-chart rect").length).toBe(14);
+
+      const csvBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent === "Exporter CSV") as HTMLButtonElement;
+      await act(async () => {
+        csvBtn.click();
+      });
+      expect(exportUsage).toHaveBeenCalledWith("csv", 5000);
+
+      const editPricingBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent === "Modifier pricing.toml") as HTMLButtonElement;
+      await act(async () => {
+        editPricingBtn.click();
+      });
+      const saveBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent === "Enregistrer pricing.toml") as HTMLButtonElement;
+      await act(async () => {
+        saveBtn.click();
+      });
+      expect(savePricingToml).toHaveBeenCalledTimes(1);
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
 });

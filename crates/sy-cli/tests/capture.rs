@@ -123,19 +123,75 @@ fn codex_hook_and_doctor_surface_diagnostics_storage_and_updates_notice() {
     assert!(diag.contains("client=codex event=Stop status=unknown_transcript_format"), "{diag}");
     assert!(!diag.contains("NE_DOIT_PAS_FUITER"), "{diag}");
 
-    // 3. `sy doctor` affiche le stockage SQLite (SY-06), la notice app.updates (SY-64) et le résumé des incidents hooks (SY-62).
+    // 3. `sy doctor` affiche le stockage SQLite (SY-06), l'intégrité SQLite (T-013), la notice app.updates (SY-64) et le résumé des incidents hooks (SY-62).
     let (code, out, err) = sy(&home, &["doctor"], "");
     assert_eq!(code, Some(0), "{out}{err}");
+    assert!(out.contains("intégrité SQLite : ok"), "{out}");
     assert!(out.contains("stockage SQLite : pages="), "{out}");
+    assert!(out.contains("jobs SQLite :"), "{out}");
     assert!(out.contains("freelist=") && out.contains("auto_vacuum="), "{out}");
     assert!(out.contains("app.updates = true") && out.contains("GitHub Releases"), "{out}");
     assert!(out.contains("diagnostics hooks : 1 incident(s) récent(s)") && out.contains("unknown_transcript_format=1"), "{out}");
 
-    // 4. `sy doctor --bundle` inclut aussi storage_stats, app_updates_notice et hook_diagnostics.
+    // 4. `sy doctor --bundle` inclut aussi storage_stats, db_integrity, app_updates_notice et hook_diagnostics.
     let (code, bundle_out, err) = sy(&home, &["doctor", "--bundle"], "");
     assert_eq!(code, Some(0), "{bundle_out}{err}");
     let v: serde_json::Value = serde_json::from_str(&bundle_out).unwrap();
     assert!(v["storage_stats"]["page_count"].as_u64().unwrap_or(0) > 0);
+    assert!(v["db_bytes"].as_u64().unwrap_or(0) > 0);
+    assert_eq!(v["db_integrity"]["ok"].as_bool(), Some(true));
     assert!(v["app_updates_notice"].as_str().unwrap().contains("GitHub Releases"));
     assert_eq!(v["hook_diagnostics"]["failure_count"].as_u64(), Some(1));
+
+    // 5. `sy db compact --json` fonctionne sans erreur et renvoie un CompactReport JSON.
+    let (code, compact_out, err) = sy(&home, &["--json", "db", "compact", "--retention-days", "90"], "");
+    assert_eq!(code, Some(0), "{compact_out}{err}");
+    let rep: serde_json::Value = serde_json::from_str(&compact_out).unwrap();
+    assert!(rep["bytes_after"].as_u64().unwrap_or(0) > 0);
+}
+
+#[test]
+fn context_enriched_briefing_combines_vault_and_docs_plan() {
+    let d = tempfile::tempdir().unwrap();
+    let (home, vault) = setup(d.path());
+    let prefs = d.path().join("Personal");
+    for sub in ["01-Projets", "02-Architecture", "03-Debug-Runbooks", "04-APIs", "05-Sessions/2026-12"] {
+        std::fs::create_dir_all(vault.join(sub)).unwrap();
+    }
+    std::fs::create_dir_all(prefs.join("03-Ressources")).unwrap();
+
+    let proj_dir = d.path().join("mon-api");
+    std::fs::create_dir_all(proj_dir.join("docs/plan")).unwrap();
+    std::fs::write(proj_dir.join("docs/plan/phases.md"), "---\nphase: 2\nnom: API\n---\n").unwrap();
+    std::fs::write(proj_dir.join("docs/plan/a-faire.md"), "### T-01 · Router\n- statut : en cours\n").unwrap();
+    std::fs::write(proj_dir.join("docs/plan/constats.md"), "## Ouverts\n### C-01 · Cache lent\n").unwrap();
+
+    std::fs::write(vault.join("01-Projets/mon-api.md"), "---\ntitle: mon-api\n---\n# mon-api\n- Toujours valider les entrées.\n").unwrap();
+    std::fs::write(
+        vault.join("05-Sessions/2026-12/2026-12-07-sync.md"),
+        "---\ntitle: Session Sync\ntags: [session, mon-api]\n---\n# Session Sync\n- [ ] Publier la route v2.\n",
+    )
+    .unwrap();
+    std::fs::write(vault.join("03-Debug-Runbooks/db-lock.md"), "# Lock SQLite\nConcerne [[mon-api]] en WAL.\n").unwrap();
+    std::fs::write(prefs.join("03-Ressources/profil-et-preferences.md"), "# Prefs\n- Code en anglais, docs en français.\n").unwrap();
+
+    std::fs::write(
+        home.join("config/profile.toml"),
+        format!(
+            "version = 2\n[[vaults]]\nid='mem'\npath='{}'\n[[vaults]]\nid='prefs'\npath='{}'\n[capture]\nvault='mem'\nprefs_vault='prefs'\ncontext_max_chars=2400\n",
+            vault.display(),
+            prefs.display()
+        ),
+    )
+    .unwrap();
+
+    let (code, out, err) = sy(&home, &["context", "--hook", "--project", "mon-api"], &serde_json::json!({"cwd": proj_dir}).to_string());
+    assert_eq!(code, Some(0), "{err}");
+    assert!(out.contains("Toujours valider les entrées"), "{out}");
+    assert!(out.contains("Publier la route v2"), "{out}");
+    assert!(out.contains("Lock SQLite"), "{out}");
+    assert!(out.contains("Code en anglais"), "{out}");
+    assert!(out.contains("Phase : 2 (API)") && out.contains("T-01") && out.contains("C-01"), "{out}");
+    assert!(out.contains("search_memory"), "{out}");
+    assert!(out.chars().count() <= 2400);
 }

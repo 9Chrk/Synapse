@@ -20,8 +20,10 @@ use sy_types::{ProviderKind, ReviewPolicy, Sensitivity, SyError, SyResult};
 
 pub mod capture;
 pub mod kb_import;
+pub mod presets;
 pub mod vaults;
 pub use capture::CaptureCfg;
+pub use presets::PresetOrigin;
 pub use vaults::{VaultCandidate, VaultDetection, VaultHealth, VaultRefs};
 
 pub const PROFILE_VERSION: u32 = 2;
@@ -166,6 +168,28 @@ pub struct Profile {
     /// Clé `default` = repli ; absent = valeurs intégrées ([`default_required_fields`]).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub note_types: BTreeMap<String, NoteTypeCfg>,
+    /// Réglages d'hygiène et de consolidation mémoire (`sy garden --consolidate`).
+    #[serde(default, skip_serializing_if = "GardenCfg::is_default")]
+    pub garden: GardenCfg,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct GardenCfg {
+    /// Déplace les récaps datés plus vieux que N jours vers `01-Projets/Archives/<projet>-YYYY.md` (défaut 30).
+    pub archive_recaps_after_days: u32,
+}
+
+impl Default for GardenCfg {
+    fn default() -> Self {
+        Self { archive_recaps_after_days: 30 }
+    }
+}
+
+impl GardenCfg {
+    pub fn is_default(&self) -> bool {
+        self == &Self::default()
+    }
 }
 
 impl Default for Profile {
@@ -183,6 +207,7 @@ impl Default for Profile {
             capture: CaptureCfg::default(),
             graph: GraphCfg::default(),
             note_types: BTreeMap::new(),
+            garden: GardenCfg::default(),
         }
     }
 }
@@ -586,10 +611,23 @@ pub struct AppCfg {
     /// Modèle d'embeddings local Ollama (opt-in : `None` par défaut, ex. `nomic-embed-text`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub embed_model: Option<String>,
+    /// Rétention (jours) des gros artefacts transitoires (`raw`/`doc`/`redacted`) avant purge (`sy db compact`).
+    #[serde(default = "d_artifact_retention_days")]
+    pub artifact_retention_days: u32,
+    /// Synchronisation distante Git automatique périodique (démarrage + toutes les 20 min) pour les coffres `git_push = true`.
+    #[serde(default)]
+    pub auto_sync_remote: bool,
+    /// Lancer Synapse automatiquement à l'ouverture de session (minimisé dans la barre de menus).
+    #[serde(default)]
+    pub launch_at_login: bool,
 }
 
 fn d_lang() -> String {
     "fr".into()
+}
+
+fn d_artifact_retention_days() -> u32 {
+    90
 }
 
 impl Default for AppCfg {
@@ -606,6 +644,9 @@ impl Default for AppCfg {
             whisper_model: None,
             allow_url_fetch: false,
             embed_model: None,
+            artifact_retention_days: d_artifact_retention_days(),
+            auto_sync_remote: false,
+            launch_at_login: false,
         }
     }
 }
@@ -699,6 +740,23 @@ fn write_atomic(path: &Path, text: &str) -> SyResult<()> {
         return Err(SyError::Config(e.to_string()));
     }
     Ok(())
+}
+
+/// Écriture atomique générique dans un fichier utilisateur (export CSV/JSON, overrides `presets/`).
+pub fn write_text_atomic(path: &Path, text: &str) -> SyResult<()> {
+    if let Some(d) = path.parent() {
+        if !d.as_os_str().is_empty() {
+            std::fs::create_dir_all(d).map_err(|e| SyError::Config(e.to_string()))?;
+        }
+    }
+    write_atomic(path, text)
+}
+
+/// Écrit la surcharge locale `<config>/presets/pricing.toml` de façon atomique et retourne son chemin.
+pub fn save_user_pricing(paths: &AppPaths, toml: &str) -> SyResult<PathBuf> {
+    let dest = paths.user_presets().join("pricing.toml");
+    write_text_atomic(&dest, toml)?;
+    Ok(dest)
 }
 
 impl Profile {

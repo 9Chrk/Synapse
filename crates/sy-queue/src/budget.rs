@@ -55,6 +55,18 @@ impl Queue {
         insert_usage_tx(&self.c(), u, cloud)
     }
 
+    pub fn cloud_cost_for_month(&self, month: &str, cloud_providers: &[&str]) -> SyResult<f64> {
+        let providers_json = serde_json::to_string(cloud_providers).map_err(|err| SyError::Other(err.to_string()))?;
+        self.c()
+            .query_row(
+                "SELECT COALESCE(SUM(cost), 0) FROM usage \
+                 WHERE substr(at, 1, 7) = ?1 AND (cloud = 1 OR provider IN (SELECT value FROM json_each(?2)))",
+                params![month, providers_json],
+                |row| row.get::<_, f64>(0),
+            )
+            .map_err(e)
+    }
+
     pub fn reserve_budget<T>(
         &self,
         estimate: BudgetEstimate<'_>,

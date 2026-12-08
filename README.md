@@ -48,14 +48,14 @@ Captures prises avec le backend de démonstration (`npm run dev:mock`) : les don
 
 ## ✨ Fonctionnalités
 
-- **Glisser-déposer et dossiers surveillés** : PDF (avec réparation de xref et OCR des scans), Word / LibreOffice, Markdown, HTML, CSV / JSON, exports ChatGPT et Claude, images (OCR) et audio (transcription) en option.
+- **Glisser-déposer et dossiers surveillés** : PDF (avec réparation de xref et OCR des scans), Word / LibreOffice, Markdown, HTML, CSV / JSON, exports ChatGPT, Claude et Notion (ZIP Markdown + CSV avec déduplication par élément), images (OCR) et audio (transcription) en option.
 - **Un LLM au choix** : local (Ollama, LM Studio, llama.cpp), API (Anthropic, OpenAI, Mistral, OpenRouter, tout endpoint compatible OpenAI) ou agent CLI (Claude Code, Codex, Gemini) lancé dans un bac à sable.
 - **Aiguillage** : des règles déterministes (regex sur le nom ou le contenu) décident du coffre et du dossier ; le LLM ne tranche que si aucune règle ne s’applique.
 - **Plans d’écriture révisables** : chaque écriture est un `WritePlan` affiché en diff, que l’on accepte, modifie, rejette ou annule après coup.
 - **Compteur de tokens et budgets** : coût en direct par fournisseur, budgets souples ou stricts, pause globale, par fournisseur ou par source (⌘/Ctrl + Shift + P).
 - **Cortex** : l’accueil affiche les coffres sous forme de cerveau 3D (three.js) ; chaque note est un nœud, les liens sont des fibres, les jobs en cours s’y allument.
 - **Recherche locale** : index plein texte SQLite FTS5 (classement BM25) avec filtres `tag:`, `folder:`, phrase exacte et exclusion.
-- **Capture des sessions d’agents** : les hooks de Claude Code et Codex envoient la session à Synapse, qui en extrait les faits durables et un récapitulatif.
+- **Capture des sessions d’agents** : les hooks de Claude Code, Codex, Gemini CLI ou d'un transcript JSONL générique (`{"role":"user"|"assistant","content":"..."}`) envoient la session à Synapse, qui en extrait les faits durables et un récapitulatif.
 - **Jardinage** : liens automatiques entre notes, rapport qualité et couleurs du graphe Obsidian.
 - **Sauvegarde git des coffres** : commit local périodique, et push optionnel vers votre propre dépôt — uniquement quand des fichiers ont réellement changé.
 - **Onboarding par QCM** : environ trois minutes de questions produisent un `profile.toml` lisible, exportable et réimportable sur une autre machine.

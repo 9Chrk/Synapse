@@ -129,6 +129,23 @@ pub struct StorageStats {
     pub artifacts_by_state: Vec<(String, u64)>,
 }
 
+/// Résultat d'une compaction de la base SQLite (`Queue::compact`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct CompactReport {
+    pub pruned_artifacts: usize,
+    pub bytes_before: u64,
+    pub bytes_after: u64,
+    pub pages_before: u64,
+    pub pages_after: u64,
+}
+
+/// Résultat de vérification d'intégrité SQLite (`Queue::integrity_check`).
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct DbIntegrity {
+    pub ok: bool,
+    pub messages: Vec<String>,
+}
+
 /// Empreinte SHA-256 hexadécimale minuscule.
 pub fn sha256_hex(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
@@ -223,19 +240,82 @@ fn e(err: rusqlite::Error) -> SyError {
     SyError::Other(format!("sqlite: {err}"))
 }
 
+const MAX_MIGRATION_BACKUPS: usize = 3;
+
+/// Sauvegarde atomique `<db>.bak-v<old>` avant une migration de schéma, en conservant
+/// au plus `MAX_MIGRATION_BACKUPS` sauvegardes récentes. Sûr face aux ouvertures concurrentes.
+fn backup_before_migration(conn: &Connection, path: &Path, old_version: i64) -> SyResult<()> {
+    let Some(parent) = path.parent() else { return Ok(()) };
+    let Some(fname) = path.file_name().and_then(|n| n.to_str()) else { return Ok(()) };
+    let dst = parent.join(format!("{fname}.bak-v{old_version}"));
+    if dst.exists() {
+        return Ok(());
+    }
+    let _ = conn.execute_batch("PRAGMA wal_checkpoint(TRUNCATE);");
+    let seq = ID_COUNTER.fetch_add(1, Ordering::Relaxed);
+    let tmp = parent.join(format!("{fname}.bak-tmp-{}-{seq}", std::process::id()));
+    std::fs::copy(path, &tmp).map_err(|err| SyError::Other(format!("backup pré-migration : {err}")))?;
+    let link_res = std::fs::hard_link(&tmp, &dst);
+    match link_res {
+        Ok(()) => {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => {
+            let _ = std::fs::remove_file(&tmp);
+        }
+        Err(_) => {
+            if !dst.exists() {
+                std::fs::rename(&tmp, &dst).map_err(|e2| {
+                    let _ = std::fs::remove_file(&tmp);
+                    SyError::Other(format!("backup pré-migration : {e2}"))
+                })?;
+            } else {
+                let _ = std::fs::remove_file(&tmp);
+            }
+        }
+    }
+    prune_migration_backups(path, MAX_MIGRATION_BACKUPS)?;
+    Ok(())
+}
+
+fn prune_migration_backups(path: &Path, keep: usize) -> SyResult<()> {
+    let Some(parent) = path.parent() else { return Ok(()) };
+    let Some(fname) = path.file_name().and_then(|n| n.to_str()) else { return Ok(()) };
+    let prefix = format!("{fname}.bak-v");
+    let Ok(rd) = std::fs::read_dir(parent) else { return Ok(()) };
+    let mut backups: Vec<(std::time::SystemTime, u64, std::path::PathBuf)> = vec![];
+    for entry in rd.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if let Some(rest) = name.strip_prefix(&prefix) {
+            if let Ok(ver) = rest.parse::<u64>() {
+                let mtime = entry.metadata().and_then(|m| m.modified()).unwrap_or(std::time::SystemTime::UNIX_EPOCH);
+                backups.push((mtime, ver, entry.path()));
+            }
+        }
+    }
+    if backups.len() <= keep {
+        return Ok(());
+    }
+    backups.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)));
+    for (_, _, old_path) in backups.into_iter().skip(keep) {
+        let _ = std::fs::remove_file(old_path);
+    }
+    Ok(())
+}
+
 impl Queue {
     pub fn open(path: &Path) -> SyResult<Self> {
         if let Some(d) = path.parent() {
             std::fs::create_dir_all(d).map_err(|x| SyError::Other(x.to_string()))?;
         }
-        Self::init(Connection::open(path).map_err(e)?)
+        Self::init(Connection::open(path).map_err(e)?, Some(path))
     }
 
     pub fn open_in_memory() -> SyResult<Self> {
-        Self::init(Connection::open_in_memory().map_err(e)?)
+        Self::init(Connection::open_in_memory().map_err(e)?, None)
     }
 
-    fn init(mut conn: Connection) -> SyResult<Self> {
+    fn init(mut conn: Connection, db_path: Option<&Path>) -> SyResult<Self> {
         conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(e)?;
 
         // Vérifier la version AVANT tout PRAGMA d'écriture ou DDL afin de ne jamais
@@ -256,6 +336,11 @@ impl Queue {
         conn.execute_batch(CONNECTION_PRAGMAS).map_err(e)?;
 
         if !has_meta || current < SCHEMA_VERSION || uv < SCHEMA_VERSION || meta_v != Some(SCHEMA_VERSION) {
+            if let Some(path) = db_path {
+                if page_count > 0 && current < SCHEMA_VERSION {
+                    backup_before_migration(&conn, path, current)?;
+                }
+            }
             migrate(&mut conn)?;
         }
         Ok(Self { conn: Mutex::new(conn), high_prio_streak: AtomicU32::new(0) })
@@ -950,6 +1035,49 @@ impl Queue {
         self.c().execute_batch(&format!("PRAGMA incremental_vacuum({pages});")).map_err(e)
     }
 
+    /// Supprime les gros artefacts transitoires (`raw`, `doc`, `redacted`) des jobs terminaux
+    /// (`applied` / `skipped`) antérieurs à `older_than_iso`. Préserve `undo`, `audit`, `plan` et `applied`.
+    pub fn prune_old_raw_artifacts(&self, older_than_iso: &str) -> SyResult<usize> {
+        self.c()
+            .execute(
+                "DELETE FROM artifacts
+                 WHERE key IN ('raw', 'doc', 'redacted')
+                   AND job_id IN (
+                     SELECT id FROM jobs
+                     WHERE state IN ('applied', 'skipped') AND updated_at < ?1
+                   )",
+                [older_than_iso],
+            )
+            .map_err(e)
+    }
+
+    /// Purge les artefacts anciens puis exécute un checkpoint WAL suivi d'un `VACUUM` complet.
+    pub fn compact(&self, older_than_iso: &str) -> SyResult<CompactReport> {
+        let before = self.storage_stats()?;
+        let pruned_artifacts = self.prune_old_raw_artifacts(older_than_iso)?;
+        {
+            let c = self.c();
+            c.execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM;").map_err(e)?;
+        }
+        let after = self.storage_stats()?;
+        Ok(CompactReport {
+            pruned_artifacts,
+            bytes_before: before.page_count.saturating_mul(before.page_size),
+            bytes_after: after.page_count.saturating_mul(after.page_size),
+            pages_before: before.page_count,
+            pages_after: after.page_count,
+        })
+    }
+
+    /// Vérifie la cohérence structurelle de la base (`PRAGMA integrity_check(10)`).
+    pub fn integrity_check(&self) -> SyResult<DbIntegrity> {
+        let c = self.c();
+        let mut st = c.prepare("PRAGMA integrity_check(10)").map_err(e)?;
+        let messages: Vec<String> = st.query_map([], |r| r.get(0)).map_err(e)?.collect::<Result<Vec<_>, _>>().map_err(e)?;
+        let ok = messages.len() == 1 && messages[0].eq_ignore_ascii_case("ok");
+        Ok(DbIntegrity { ok, messages })
+    }
+
     /// Trace d'une purge — jamais de contenu du document, seulement des compteurs.
     pub fn record_purge(&self, job: &str, vault: Option<&str>, reverted: usize, kept: usize, archive_removed: bool) -> SyResult<()> {
         self.c()
@@ -1304,6 +1432,170 @@ impl Queue {
         rows.collect::<Result<Vec<_>, _>>().map_err(e)
     }
 
+    pub fn recent_usage_with_pipeline(&self, limit: usize) -> SyResult<Vec<(Usage, String)>> {
+        let c = self.c();
+        let mut st = c
+            .prepare(
+                "SELECT u.provider,u.model,u.input_tokens,u.output_tokens,u.cached_tokens,u.cost,u.measured,u.job_id,u.at,u.latency_ms,\
+                 j.pipeline FROM usage u LEFT JOIN jobs j ON j.id = u.job_id ORDER BY u.id DESC LIMIT ?1",
+            )
+            .map_err(e)?;
+        let rows = st
+            .query_map([limit as i64], |r| {
+                let u = Usage {
+                    provider: r.get(0)?,
+                    model: r.get(1)?,
+                    input_tokens: r.get::<_, i64>(2)? as u64,
+                    output_tokens: r.get::<_, i64>(3)? as u64,
+                    cached_tokens: r.get::<_, i64>(4)? as u64,
+                    cost_estimate: r.get(5)?,
+                    measured: r.get::<_, i64>(6)? != 0,
+                    job_id: r.get(7)?,
+                    at: r.get(8)?,
+                    latency_ms: r.get::<_, i64>(9)? as u64,
+                };
+                let raw_pipe: Option<String> = r.get(10)?;
+                Ok((u, normalize_pipeline_name(raw_pipe.as_deref())))
+            })
+            .map_err(e)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(e)
+    }
+
+    /// Agrégation sur les `window_days` derniers jours (par jour, par fournisseur, par pipeline)
+    /// avec prévision linéaire de fin de mois sur le mois civil de `today()`.
+    pub fn usage_breakdown(&self, window_days: u32) -> SyResult<UsageBreakdown> {
+        self.usage_breakdown_at(&today(), window_days)
+    }
+
+    pub fn usage_breakdown_at(&self, today_iso: &str, window_days: u32) -> SyResult<UsageBreakdown> {
+        let (year, month_num, day_num) = parse_ymd(today_iso)?;
+        let dim = civil_days_in_month(year, month_num);
+        let dom = day_num.clamp(1, dim);
+        let w = window_days.clamp(1, 365);
+        let days: Vec<String> = (0..w).rev().map(|back| civil_shift_back_ymd(year, month_num, dom, back)).collect();
+        let start_day = days[0].as_str();
+        let end_day = days[days.len() - 1].as_str();
+        let month_prefix = format!("{year:04}-{month_num:02}");
+
+        let c = self.c();
+        let mut day_map: BTreeMap<String, UsageDay> = BTreeMap::new();
+        {
+            let mut st = c
+                .prepare(
+                    "SELECT substr(at, 1, 10) AS d, COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0),\
+                     COALESCE(SUM(cached_tokens),0), COALESCE(SUM(input_tokens + output_tokens),0), COALESCE(SUM(cost),0), COUNT(*) \
+                     FROM usage WHERE substr(at, 1, 10) >= ?1 AND substr(at, 1, 10) <= ?2 GROUP BY d",
+                )
+                .map_err(e)?;
+            let rows = st
+                .query_map(params![start_day, end_day], |r| {
+                    Ok(UsageDay {
+                        day: r.get(0)?,
+                        input_tokens: r.get::<_, i64>(1)? as u64,
+                        output_tokens: r.get::<_, i64>(2)? as u64,
+                        cached_tokens: r.get::<_, i64>(3)? as u64,
+                        tokens: r.get::<_, i64>(4)? as u64,
+                        cost_usd: r.get(5)?,
+                        calls: r.get::<_, i64>(6)? as u64,
+                    })
+                })
+                .map_err(e)?;
+            for item in rows {
+                let d = item.map_err(e)?;
+                day_map.insert(d.day.clone(), d);
+            }
+        }
+        let by_day = days.iter().map(|d| day_map.remove(d).unwrap_or_else(|| UsageDay { day: d.clone(), ..Default::default() })).collect();
+
+        let mut by_provider: Vec<UsageBucket> = {
+            let mut st = c
+                .prepare(
+                    "SELECT provider, COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0),\
+                     COALESCE(SUM(cached_tokens),0), COALESCE(SUM(input_tokens + output_tokens),0), COALESCE(SUM(cost),0), COUNT(*) \
+                     FROM usage WHERE substr(at, 1, 10) >= ?1 AND substr(at, 1, 10) <= ?2 GROUP BY provider",
+                )
+                .map_err(e)?;
+            let rows = st
+                .query_map(params![start_day, end_day], |r| {
+                    Ok(UsageBucket {
+                        key: r.get(0)?,
+                        input_tokens: r.get::<_, i64>(1)? as u64,
+                        output_tokens: r.get::<_, i64>(2)? as u64,
+                        cached_tokens: r.get::<_, i64>(3)? as u64,
+                        tokens: r.get::<_, i64>(4)? as u64,
+                        cost_usd: r.get(5)?,
+                        calls: r.get::<_, i64>(6)? as u64,
+                    })
+                })
+                .map_err(e)?;
+            rows.collect::<Result<Vec<_>, _>>().map_err(e)?
+        };
+        sort_buckets(&mut by_provider);
+
+        let mut pipe_map: BTreeMap<String, UsageBucket> = BTreeMap::new();
+        {
+            let mut st = c
+                .prepare(
+                    "SELECT j.pipeline, COALESCE(SUM(u.input_tokens),0), COALESCE(SUM(u.output_tokens),0),\
+                     COALESCE(SUM(u.cached_tokens),0), COALESCE(SUM(u.input_tokens + u.output_tokens),0), COALESCE(SUM(u.cost),0), COUNT(*) \
+                     FROM usage u LEFT JOIN jobs j ON j.id = u.job_id \
+                     WHERE substr(u.at, 1, 10) >= ?1 AND substr(u.at, 1, 10) <= ?2 GROUP BY j.pipeline",
+                )
+                .map_err(e)?;
+            let rows = st
+                .query_map(params![start_day, end_day], |r| {
+                    let raw: Option<String> = r.get(0)?;
+                    Ok(UsageBucket {
+                        key: normalize_pipeline_name(raw.as_deref()),
+                        input_tokens: r.get::<_, i64>(1)? as u64,
+                        output_tokens: r.get::<_, i64>(2)? as u64,
+                        cached_tokens: r.get::<_, i64>(3)? as u64,
+                        tokens: r.get::<_, i64>(4)? as u64,
+                        cost_usd: r.get(5)?,
+                        calls: r.get::<_, i64>(6)? as u64,
+                    })
+                })
+                .map_err(e)?;
+            for item in rows {
+                let b = item.map_err(e)?;
+                let slot = pipe_map.entry(b.key.clone()).or_insert_with(|| UsageBucket { key: b.key.clone(), ..Default::default() });
+                slot.input_tokens = slot.input_tokens.saturating_add(b.input_tokens);
+                slot.output_tokens = slot.output_tokens.saturating_add(b.output_tokens);
+                slot.cached_tokens = slot.cached_tokens.saturating_add(b.cached_tokens);
+                slot.tokens = slot.tokens.saturating_add(b.tokens);
+                slot.cost_usd += b.cost_usd;
+                slot.calls = slot.calls.saturating_add(b.calls);
+            }
+        }
+        let mut by_pipeline: Vec<UsageBucket> = pipe_map.into_values().collect();
+        sort_buckets(&mut by_pipeline);
+
+        let (month_tokens, month_cost_usd): (u64, f64) = c
+            .query_row(
+                "SELECT COALESCE(SUM(input_tokens + output_tokens),0), COALESCE(SUM(cost),0) FROM usage WHERE substr(at, 1, 7) = ?1",
+                params![month_prefix],
+                |r| Ok((r.get::<_, i64>(0)? as u64, r.get(1)?)),
+            )
+            .map_err(e)?;
+        let factor = (dim as f64) / (dom as f64);
+        let projected_month_cost_usd = month_cost_usd * factor;
+        let projected_month_tokens = ((month_tokens as f64) * factor).round() as u64;
+
+        Ok(UsageBreakdown {
+            window_days: w,
+            month: month_prefix,
+            day_of_month: dom,
+            days_in_month: dim,
+            month_tokens,
+            month_cost_usd,
+            projected_month_cost_usd,
+            projected_month_tokens,
+            by_day,
+            by_provider,
+            by_pipeline,
+        })
+    }
+
     // ------------------------------------------------------------ undo
 
     pub fn record_undo<T: serde::Serialize>(&self, job: &str, vault: &str, entries: &[T]) -> SyResult<()> {
@@ -1436,6 +1728,59 @@ impl Queue {
             .map_err(e)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(e)
     }
+}
+
+fn parse_ymd(iso: &str) -> SyResult<(i32, u32, u32)> {
+    let date = iso.get(..10).ok_or_else(|| SyError::Other(format!("date ISO invalide : {iso}")))?;
+    let mut parts = date.split('-');
+    let y: i32 = parts.next().and_then(|s| s.parse().ok()).ok_or_else(|| SyError::Other(format!("année invalide : {iso}")))?;
+    let m: u32 = parts.next().and_then(|s| s.parse().ok()).ok_or_else(|| SyError::Other(format!("mois invalide : {iso}")))?;
+    let d: u32 = parts.next().and_then(|s| s.parse().ok()).ok_or_else(|| SyError::Other(format!("jour invalide : {iso}")))?;
+    Ok((y, m.clamp(1, 12), d.max(1)))
+}
+
+fn civil_days_in_month(y: i32, m: u32) -> u32 {
+    let leap = (y % 4 == 0 && y % 100 != 0) || y % 400 == 0;
+    match m {
+        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+        4 | 6 | 9 | 11 => 30,
+        2 => {
+            if leap {
+                29
+            } else {
+                28
+            }
+        }
+        _ => 30,
+    }
+}
+
+fn civil_shift_back_ymd(mut y: i32, mut m: u32, mut d: u32, back: u32) -> String {
+    for _ in 0..back {
+        if d > 1 {
+            d -= 1;
+        } else if m > 1 {
+            m -= 1;
+            d = civil_days_in_month(y, m);
+        } else {
+            y -= 1;
+            m = 12;
+            d = 31;
+        }
+    }
+    format!("{y:04}-{m:02}-{d:02}")
+}
+
+fn normalize_pipeline_name(raw: Option<&str>) -> String {
+    match raw.map(str::trim) {
+        None | Some("") => "direct".into(),
+        Some("default" | "ingest-default") => "ingest".into(),
+        Some(other) => other.to_string(),
+    }
+}
+
+fn sort_buckets(buckets: &mut [UsageBucket]) {
+    buckets.sort_by(|a, b| b.cost_usd.total_cmp(&a.cost_usd).then_with(|| b.tokens.cmp(&a.tokens)).then_with(|| a.key.cmp(&b.key)));
 }
 
 fn decode_artifact_string(bytes: &[u8]) -> Option<String> {
@@ -2100,5 +2445,179 @@ mod tests {
         let p4 = q.list_states_paged(&[JobState::Queued], 2, 10).unwrap();
         assert_eq!((p1.len(), p2.len(), p3.len(), p4.len()), (2, 2, 1, 0));
         assert_ne!(p1[0].id, p2[0].id);
+    }
+
+    #[test]
+    fn usage_breakdown_aggregates_days_providers_pipelines_and_projection() {
+        let q = Queue::open_in_memory().unwrap();
+        let (j_ingest, _) = q.enqueue(JobKind::Ingest, src("note.md"), "ingest-default", Some("main"), 0, 10).unwrap();
+        let (j_capture, _) = q.enqueue(JobKind::Text, src("session.jsonl"), "capture", Some("main"), 0, 10).unwrap();
+
+        let mk = |provider: &str, in_t: u64, out_t: u64, cost: f64, at: &str, job_id: Option<&str>| Usage {
+            provider: provider.into(),
+            model: "m".into(),
+            input_tokens: in_t,
+            output_tokens: out_t,
+            cached_tokens: 0,
+            cost_estimate: cost,
+            measured: true,
+            job_id: job_id.map(String::from),
+            at: at.into(),
+            latency_ms: 10,
+        };
+
+        // 10e jour d'un mois de 30 jours (2026-11-10) -> facteur de projection = 30 / 10 = 3.0.
+        q.insert_usage_with_cloud(&mk("anthropic", 800, 200, 0.30, "2026-11-10T09:00:00Z", Some(&j_ingest.id)), true).unwrap();
+        q.insert_usage_with_cloud(&mk("ollama", 400, 100, 0.0, "2026-11-08T12:00:00Z", Some(&j_capture.id)), false).unwrap();
+        q.insert_usage_with_cloud(&mk("anthropic", 1000, 500, 0.60, "2026-11-01T08:00:00Z", None), true).unwrap();
+        // Hors fenêtre 14j et hors mois 2026-11 : ne doit pas être compté dans la fenêtre ni dans le mois.
+        q.insert_usage_with_cloud(&mk("anthropic", 9999, 1, 9.99, "2026-10-01T08:00:00Z", None), true).unwrap();
+
+        let b = q.usage_breakdown_at("2026-11-10", 14).unwrap();
+        assert_eq!(b.window_days, 14);
+        assert_eq!(b.month, "2026-11");
+        assert_eq!((b.day_of_month, b.days_in_month), (10, 30));
+        assert_eq!(b.by_day.len(), 14);
+        assert_eq!(b.by_day[0].day, "2026-10-28");
+        assert_eq!(b.by_day[13].day, "2026-11-10");
+        assert_eq!(b.by_day[13].tokens, 1000);
+        assert!((b.by_day[13].cost_usd - 0.30).abs() < 1e-9);
+        assert_eq!(b.by_day[12].tokens, 0);
+
+        assert_eq!(b.month_tokens, 3000);
+        assert!((b.month_cost_usd - 0.90).abs() < 1e-9);
+        assert!((b.projected_month_cost_usd - 2.70).abs() < 1e-9);
+        assert_eq!(b.projected_month_tokens, 9000);
+
+        assert_eq!(b.by_provider.len(), 2);
+        assert_eq!(b.by_provider[0].key, "anthropic");
+        assert_eq!(b.by_provider[0].tokens, 2500);
+        assert_eq!(b.by_provider[1].key, "ollama");
+
+        // Normalisation des pipelines (`ingest-default` -> `ingest`, `NULL` -> `direct`, `capture` conservé).
+        let pipes: BTreeMap<&str, u64> = b.by_pipeline.iter().map(|p| (p.key.as_str(), p.tokens)).collect();
+        assert_eq!(pipes.get("ingest").copied(), Some(1000));
+        assert_eq!(pipes.get("capture").copied(), Some(500));
+        assert_eq!(pipes.get("direct").copied(), Some(1500));
+
+        let recent = q.recent_usage_with_pipeline(2).unwrap();
+        assert_eq!(recent.len(), 2);
+        assert_eq!(recent[0].1, "direct");
+        assert_eq!(recent[1].1, "direct");
+    }
+
+    #[test]
+    fn migration_creates_backup_and_rotates_to_three_max() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sy.sqlite");
+        {
+            let c = Connection::open(&path).unwrap();
+            c.execute_batch(
+                "CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                 INSERT INTO meta VALUES('schema','1');
+                 CREATE TABLE jobs (id TEXT PRIMARY KEY, kind TEXT NOT NULL, source TEXT NOT NULL, sha256 TEXT NOT NULL,
+                  state TEXT NOT NULL, stage TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, priority INTEGER NOT NULL DEFAULT 0,
+                  est_tokens INTEGER NOT NULL DEFAULT 0, vault TEXT, pipeline TEXT NOT NULL, last_error TEXT,
+                  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+                 CREATE TABLE usage (id INTEGER PRIMARY KEY AUTOINCREMENT, provider TEXT NOT NULL, model TEXT NOT NULL,
+                  input_tokens INTEGER NOT NULL, output_tokens INTEGER NOT NULL, cached_tokens INTEGER NOT NULL,
+                  cost REAL NOT NULL, measured INTEGER NOT NULL, job_id TEXT, at TEXT NOT NULL, latency_ms INTEGER NOT NULL);
+                 CREATE TABLE undo (id INTEGER PRIMARY KEY AUTOINCREMENT, job_id TEXT NOT NULL, vault TEXT NOT NULL,
+                  entry TEXT NOT NULL, applied_at TEXT NOT NULL, reverted INTEGER NOT NULL DEFAULT 0);
+                 CREATE TABLE note_embeddings (vault TEXT NOT NULL, path TEXT NOT NULL, model TEXT NOT NULL,
+                  dims INTEGER NOT NULL, vec BLOB NOT NULL, fingerprint TEXT NOT NULL, PRIMARY KEY (vault, path));",
+            )
+            .unwrap();
+        }
+        // Pré-peuple 3 anciennes sauvegardes pour vérifier la rétention max = 3 après création de `.bak-v1`.
+        std::fs::write(dir.path().join("sy.sqlite.bak-v0"), b"old0").unwrap();
+        std::fs::write(dir.path().join("sy.sqlite.bak-v2"), b"old2").unwrap();
+        std::fs::write(dir.path().join("sy.sqlite.bak-v3"), b"old3").unwrap();
+
+        let _q = Queue::open(&path).unwrap();
+        let mut kept: Vec<String> = std::fs::read_dir(dir.path())
+            .unwrap()
+            .flatten()
+            .filter_map(|e| e.file_name().into_string().ok())
+            .filter(|n| n.strip_prefix("sy.sqlite.bak-v").is_some_and(|s| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())))
+            .collect();
+        kept.sort();
+        assert!(kept.len() <= 3, "maximum 3 sauvegardes conservées : {kept:?}");
+
+        let bak_v1 = dir.path().join("sy.sqlite.bak-v1");
+        assert!(bak_v1.is_file(), "backup pré-migration .bak-v1 attendu");
+        let bak_conn = Connection::open(&bak_v1).unwrap();
+        let old_schema: String = bak_conn.query_row("SELECT value FROM meta WHERE key='schema'", [], |r| r.get(0)).unwrap();
+        assert_eq!(old_schema, "1");
+    }
+
+    #[test]
+    fn compact_prunes_old_transient_artifacts_and_preserves_undo_audit_and_recent() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("compact.sqlite");
+        let q = Queue::open(&path).unwrap();
+
+        let (j_old_app, _) = q.enqueue(JobKind::Ingest, src("old-app"), "p", Some("v"), 0, 1).unwrap();
+        let (j_old_skip, _) = q.enqueue(JobKind::Ingest, src("old-skip"), "p", Some("v"), 0, 1).unwrap();
+        let (j_recent, _) = q.enqueue(JobKind::Ingest, src("recent"), "p", Some("v"), 0, 1).unwrap();
+        let (j_failed, _) = q.enqueue(JobKind::Ingest, src("failed"), "p", Some("v"), 0, 1).unwrap();
+
+        let big = vec![b'a'; 64 * 1024];
+        q.put_artifact(&j_old_app.id, "raw", &big).unwrap();
+        q.put_artifact(&j_old_app.id, "doc", b"doc").unwrap();
+        q.put_artifact(&j_old_app.id, "redacted", b"red").unwrap();
+        q.put_artifact(&j_old_app.id, "plan", b"keep-plan").unwrap();
+        q.put_artifact(&j_old_app.id, "applied", b"keep-applied").unwrap();
+
+        q.put_artifact(&j_old_skip.id, "raw", &big).unwrap();
+        q.put_artifact(&j_recent.id, "raw", b"keep-recent").unwrap();
+        q.put_artifact(&j_failed.id, "raw", b"keep-failed").unwrap();
+
+        q.set_state(&j_old_app.id, JobState::Applied, None).unwrap();
+        q.set_state(&j_old_skip.id, JobState::Skipped, Some("skip")).unwrap();
+        q.set_state(&j_recent.id, JobState::Applied, None).unwrap();
+        q.set_state(&j_failed.id, JobState::Failed, Some("err")).unwrap();
+
+        {
+            let c = q.c();
+            c.execute(
+                "UPDATE jobs SET updated_at = '2020-01-01T00:00:00Z' WHERE id IN (?1, ?2, ?3)",
+                params![j_old_app.id, j_old_skip.id, j_failed.id],
+            )
+            .unwrap();
+        }
+        q.record_undo(&j_old_app.id, "v", &[serde_json::json!({"vault": "v", "path": "n.md"})]).unwrap();
+        q.record_egress(&EgressRecord {
+            at: now_iso(),
+            provider: "p".into(),
+            host: "api.example.com".into(),
+            bytes_out: 10,
+            bytes_in: 20,
+            tokens: 5,
+            payload_sha256: "sha".into(),
+            allowed: true,
+            reason: "ok".into(),
+        })
+        .unwrap();
+
+        let rep = q.compact(&sy_types::iso_hours_ago(90 * 24)).unwrap();
+        assert_eq!(rep.pruned_artifacts, 4);
+        assert!(rep.bytes_after <= rep.bytes_before);
+
+        assert!(q.get_artifact(&j_old_app.id, "raw").unwrap().is_none());
+        assert!(q.get_artifact(&j_old_app.id, "doc").unwrap().is_none());
+        assert!(q.get_artifact(&j_old_app.id, "redacted").unwrap().is_none());
+        assert!(q.get_artifact(&j_old_app.id, "plan").unwrap().is_some());
+        assert!(q.get_artifact(&j_old_app.id, "applied").unwrap().is_some());
+        assert!(q.get_artifact(&j_old_skip.id, "raw").unwrap().is_none());
+        assert!(q.get_artifact(&j_recent.id, "raw").unwrap().is_some());
+        assert!(q.get_artifact(&j_failed.id, "raw").unwrap().is_some());
+
+        assert_eq!(q.undo_for_job(&j_old_app.id).unwrap().len(), 1);
+        assert_eq!(q.list_egress(10).unwrap().len(), 1);
+
+        let chk = q.integrity_check().unwrap();
+        assert!(chk.ok, "{chk:?}");
+        assert_eq!(chk.messages, vec!["ok".to_string()]);
     }
 }

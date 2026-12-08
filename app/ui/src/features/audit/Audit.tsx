@@ -8,17 +8,30 @@ const PAGE = 50;
 
 /** Audit & Sécurité : chaque sortie réseau (jamais le contenu), hôtes autorisés, trousseau, exceptions. */
 export function Audit({ go }: ScreenProps) {
-  const { b, status } = useSy();
+  const { b, status, toast } = useSy();
   const [rows, setRows] = useState<EgressRecord[]>([]);
   const [updates, setUpdates] = useState(false);
   const [filter, setFilter] = useState<"all" | "ok" | "denied">("all");
   const [limit, setLimit] = useState(PAGE);
+  const [exporting, setExporting] = useState<string | null>(null);
   useEffect(() => {
     b?.audit(500).then(setRows);
     b?.profileJson().then((p) => setUpdates(p.app.updates));
   }, [b, status]);
   const filtered = rows.filter((r) => (filter === "all" ? true : filter === "ok" ? r.allowed : !r.allowed));
   const shown = filtered.slice(0, limit);
+  const doExport = async (fmt: "csv" | "json") => {
+    if (!b || typeof b.exportAudit !== "function" || exporting) return;
+    setExporting(fmt);
+    try {
+      const saved = await b.exportAudit(fmt, 5000);
+      if (saved) toast?.(`Journal exporté → ${saved}`, "ok");
+    } catch (err) {
+      toast?.(String(err), "error");
+    } finally {
+      setExporting(null);
+    }
+  };
   return (
     <div className="stack stagger">
       <Panel title="Garanties">
@@ -52,27 +65,35 @@ export function Audit({ go }: ScreenProps) {
       <Panel
         title={`Journal des sorties réseau (${filtered.length})`}
         actions={
-          <div className="chips" role="tablist" aria-label="Filtrer les sorties réseau">
-            {(
-              [
-                ["all", "Toutes"],
-                ["ok", "Autorisées"],
-                ["denied", "Refusées"],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                role="tab"
-                aria-selected={filter === id}
-                className={`chip ${filter === id ? "on" : ""}`}
-                onClick={() => {
-                  setFilter(id);
-                  setLimit(PAGE);
-                }}
-              >
-                {label}
-              </button>
-            ))}
+          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <div className="chips" role="tablist" aria-label="Filtrer les sorties réseau">
+              {(
+                [
+                  ["all", "Toutes"],
+                  ["ok", "Autorisées"],
+                  ["denied", "Refusées"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  role="tab"
+                  aria-selected={filter === id}
+                  className={`chip ${filter === id ? "on" : ""}`}
+                  onClick={() => {
+                    setFilter(id);
+                    setLimit(PAGE);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <button type="button" className="btn btn-sm" disabled={exporting !== null} onClick={() => void doExport("csv")}>
+              Exporter CSV
+            </button>
+            <button type="button" className="btn btn-sm" disabled={exporting !== null} onClick={() => void doExport("json")}>
+              Exporter JSON
+            </button>
           </div>
         }
       >

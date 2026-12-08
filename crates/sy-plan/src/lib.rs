@@ -234,7 +234,12 @@ pub fn redirect_to_inbox(plan: &mut WritePlan, vault: &Vault) -> SyResult<()> {
     let mut taken: Vec<String> = Vec::new();
     for op in &plan.ops {
         let orig = match op {
-            WriteOp::CreateNote { path, .. } | WriteOp::AppendSection { path, .. } | WriteOp::AppendBullet { path, .. } => path,
+            WriteOp::CreateNote { path, .. }
+            | WriteOp::AppendSection { path, .. }
+            | WriteOp::AppendBullet { path, .. }
+            | WriteOp::ReplaceMarkedBlock { path, .. }
+            | WriteOp::PruneBullets { path, .. }
+            | WriteOp::ArchiveSection { path, .. } => path,
             WriteOp::AddLink { .. } | WriteOp::MoveToInbox { .. } => continue,
         };
         let key = Vault::note_rel(orig);
@@ -298,6 +303,24 @@ pub fn redirect_to_inbox(plan: &mut WritePlan, vault: &Vault) -> SyResult<()> {
                 }
             }
             WriteOp::MoveToInbox { path, reason } => next_ops.push(WriteOp::MoveToInbox { path, reason }),
+            WriteOp::ReplaceMarkedBlock { path, start_marker, end_marker, body } => {
+                let key = Vault::note_rel(&path);
+                let target = remap.get(&key).cloned().unwrap_or(path);
+                let body = rewrite_wikilinks(&body, &remap_no_md);
+                next_ops.push(WriteOp::ReplaceMarkedBlock { path: target, start_marker, end_marker, body });
+            }
+            WriteOp::PruneBullets { path, bullets } => {
+                let key = Vault::note_rel(&path);
+                let target = remap.get(&key).cloned().unwrap_or(path);
+                next_ops.push(WriteOp::PruneBullets { path: target, bullets });
+            }
+            WriteOp::ArchiveSection { path, heading, archive_path } => {
+                let key = Vault::note_rel(&path);
+                let target = remap.get(&key).cloned().unwrap_or(path);
+                let arch_key = Vault::note_rel(&archive_path);
+                let next_arch = remap.get(&arch_key).cloned().unwrap_or(archive_path);
+                next_ops.push(WriteOp::ArchiveSection { path: target, heading, archive_path: next_arch });
+            }
             WriteOp::AddLink { from, to, label } => {
                 let from_key = Vault::note_rel(&from);
                 if let Some(new_from) = remap.get(&from_key) {

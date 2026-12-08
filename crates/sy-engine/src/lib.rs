@@ -10,6 +10,7 @@ pub mod backup;
 pub mod budget;
 pub mod capture;
 pub mod classify;
+pub mod context;
 pub mod courses;
 pub mod graph;
 pub mod history;
@@ -174,6 +175,9 @@ pub struct Status {
     /// Nombre de jobs ignorés faute d'outil local (`tesseract`, `whisper`) (SY-08).
     #[serde(default)]
     pub tool_missing: u64,
+    /// Ventilation des coûts et tokens (30 derniers jours + prévision fin de mois) (T-014).
+    #[serde(default)]
+    pub usage_breakdown: UsageBreakdown,
 }
 
 pub struct Engine {
@@ -188,7 +192,7 @@ pub struct Engine {
     pub queue: Arc<Queue>,
     pub hub: Arc<EventHub>,
     registry: Registry,
-    pricing: Arc<Pricing>,
+    pricing: RwLock<Arc<Pricing>>,
     http: RwLock<GuardedHttp>,
     /// Cache compilé du masqueur de secrets (invalidé dans `commit_profile`).
     redactor_cache: RwLock<Arc<Redactor>>,
@@ -249,7 +253,7 @@ impl Engine {
         hub.set_log_file(paths.logs_dir.join("sy.log"));
         hub.log("info", format!("démarrage Synapse v{} ({}/{})", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH));
         let audit_errors = Arc::new(AtomicU64::new(0));
-        let pricing = Arc::new(load_pricing(&paths, &presets_dir));
+        let pricing = RwLock::new(Arc::new(load_pricing(&paths, &presets_dir)));
         let sink: Arc<dyn EgressSink> = Arc::new(AuditSink { queue: queue.clone(), hub: hub.clone(), audit_errors: audit_errors.clone() });
         let http = GuardedHttp::new(EgressGuard::from_profile(&profile)?, sink);
         let redactor_cache = Arc::new(Redactor::new(&profile.redact.extra_patterns, profile.redact.entropy));
@@ -561,6 +565,15 @@ impl Engine {
         Ok(())
     }
 
+    /// Active ou désactive `app.allow_url_fetch` (avec repli CAS disque).
+    pub fn set_allow_url_fetch(&self, enabled: bool) -> SyResult<bool> {
+        self.update_profile_retrying(|p| {
+            p.app.allow_url_fetch = enabled;
+            Ok(())
+        })?;
+        Ok(enabled)
+    }
+
     /// Confirme que la clé API stockée pour `provider` peut être utilisée avec son origine/protocole courant (SY-48).
     pub fn confirm_secret_binding(&self, provider: &str) -> SyResult<()> {
         let p = self.profile();
@@ -758,7 +771,8 @@ impl Engine {
     pub fn apply_usage_preset(&self, preset_id: &str) -> SyResult<PresetDiff> {
         let mut last_diff: Option<PresetDiff> = None;
         self.update_profile_retrying(|p| {
-            let (next, diff) = sy_onboarding::apply_usage_preset(&self.presets_dir, p, preset_id)?;
+            let (next, diff) =
+                sy_onboarding::apply_usage_preset_with_user(Some(&self.paths.user_presets()), &self.presets_dir, p, preset_id)?;
             *p = next;
             last_diff = Some(diff);
             Ok(())
@@ -1225,7 +1239,7 @@ impl Engine {
         }
         let key = if cfg.kind == ProviderKind::Api { self.secrets.reveal_for_provider(id)? } else { None };
         let http = self.http.read().unwrap_or_else(|x| x.into_inner()).clone();
-        Ok(Arc::new(sy_llm::providers::build(cfg, http, key, self.pricing.clone())?))
+        Ok(Arc::new(sy_llm::providers::build(cfg, http, key, self.pricing())?))
     }
 
     /// Test de connexion d'un fournisseur (bouton « tester » de l'écran LLM).
@@ -1273,6 +1287,15 @@ impl Engine {
             })
             .collect();
         LlmDetection { ollama, agents }
+    }
+
+    /// Persiste l'option « lancer au démarrage (minimisé dans la barre de menus) » dans `app.launch_at_login`.
+    pub fn set_launch_at_login(&self, enabled: bool) -> SyResult<()> {
+        self.update_profile_retrying(|p| {
+            p.app.launch_at_login = enabled;
+            Ok(())
+        })?;
+        Ok(())
     }
 
     pub fn status(&self) -> SyResult<Status> {
@@ -1344,6 +1367,7 @@ impl Engine {
             watcher_errors: self.watcher_errors(),
             audit_errors: self.audit_errors.load(Ordering::Relaxed),
             tool_missing,
+            usage_breakdown: self.queue.usage_breakdown(30)?,
         })
     }
 
@@ -1972,22 +1996,65 @@ impl Engine {
         Ok(n)
     }
 
+    /// Consolidation mémoire déterministe (`sy garden --consolidate`) : déduplication de puces,
+    /// archivage des récaps anciens et mise à jour de `00-Index/MEMORY.md` via `WritePlan`
+    /// appliqué et annulable par `sy-vault` (`--dry-run` ne modifie rien).
+    pub fn garden_consolidate(&self, vault: &str, dry_run: bool) -> SyResult<sy_garden::ConsolidateReport> {
+        let profile = self.profile();
+        let v = self.open_vault_existing(vault)?;
+        let cp = sy_garden::consolidate_plan(&v, &profile, &today())?;
+        let mut rep = cp.report;
+        rep.dry_run = dry_run;
+        let Some(plan) = cp.plan else {
+            return Ok(rep);
+        };
+        if dry_run {
+            return Ok(rep);
+        }
+
+        let _gate = self.lock_writes()?;
+        let mut consolidate_id: Option<String> = None;
+        let res = v.apply_with_intent(&plan, &today(), |applied_rep| {
+            let j = self.create_garden_job(&v.id, "garden-consolidate")?;
+            self.queue.begin_vault_write(&j.id, &GardenWriteIntent { vault: &v.id, report: applied_rep })?;
+            consolidate_id = Some(j.id);
+            Ok(())
+        });
+        match res {
+            Ok(r) => {
+                if let Some(id) = consolidate_id {
+                    self.queue.commit_vault_write(&id, &v.id, "garden_consolidate", &r.written, &r.undo)?;
+                    self.index_written(&v.id, &r.written);
+                    rep.job_id = Some(id);
+                }
+                rep.files_touched = r.written;
+                Ok(rep)
+            }
+            Err(err) => {
+                if let Some(id) = consolidate_id {
+                    let _ = self.queue.discard_write_intent(&id);
+                    let _ = self.queue.set_state(&id, JobState::Cancelled, Some("consolidation interrompue"));
+                }
+                Err(err)
+            }
+        }
+    }
+
     pub(crate) fn egress_sink(&self) -> Arc<dyn EgressSink> {
         Arc::new(AuditSink { queue: self.queue.clone(), hub: self.hub.clone(), audit_errors: self.audit_errors.clone() })
     }
 
     /// Capture Web opt-in (`app.allow_url_fetch = true`) : télécharge la page HTTPS via
-    /// [`sy_llm::GuardedHttp::fetch_public_url`] (anti-SSRF, auditée), retire le bruit HTML
-    /// (`nav`/`footer`/`aside`/`header`) et soumet le document dans le pipeline standard.
+    /// [`sy_llm::GuardedHttp::fetch_public_url_with_final`] (anti-SSRF, redirections validées,
+    /// auditée) et soumet le HTML balisé avec son URL finale canonique pour extraction propre.
     pub fn clip_url(&self, url: &str, vault: Option<&str>) -> SyResult<(Job, bool)> {
         if !self.profile().app.allow_url_fetch {
             return Err(SyError::Config(
                 "capture d'URL désactivée par défaut (activez `app.allow_url_fetch = true` dans les réglages)".into(),
             ));
         }
-        let html = sy_llm::GuardedHttp::fetch_public_url(self.egress_sink(), url)?;
-        let stripped = strip_html_landmarks(&html);
-        let slug = url
+        let (final_url, html) = sy_llm::GuardedHttp::fetch_public_url_with_final(self.egress_sink(), url)?;
+        let slug = final_url
             .trim()
             .trim_start_matches("https://")
             .trim_end_matches('/')
@@ -1997,7 +2064,7 @@ impl Engine {
             .collect::<String>();
         let clean_slug = slug.trim_matches('-');
         let name = format!("{}.html", if clean_slug.is_empty() { "page-web" } else { clean_slug });
-        let tagged = format!("<!-- source_url: {} -->\n{}", url.trim(), stripped);
+        let tagged = format!("<!-- source_url: {} -->\n{}", final_url.trim(), html);
         self.submit_bytes(&name, None, tagged.into_bytes(), SourceKind::Drop, vault)
     }
 
@@ -2014,8 +2081,175 @@ impl Engine {
         pipeline::load(&self.paths.user_presets(), &self.presets_dir, name)
     }
 
-    pub fn pricing(&self) -> &Pricing {
-        &self.pricing
+    pub fn pricing(&self) -> Arc<Pricing> {
+        self.pricing.read().unwrap_or_else(|x| x.into_inner()).clone()
+    }
+
+    pub fn usage_breakdown(&self, days: Option<u32>) -> SyResult<UsageBreakdown> {
+        self.queue.usage_breakdown(days.unwrap_or(30))
+    }
+
+    pub fn pricing_toml(&self) -> SyResult<PricingFile> {
+        let override_path = self.paths.user_presets().join("pricing.toml");
+        if override_path.exists() {
+            let content = std::fs::read_to_string(&override_path)
+                .map_err(|e| SyError::Config(format!("lecture {} : {e}", override_path.display())))?;
+            return Ok(PricingFile { content, path: override_path.display().to_string(), is_override: true });
+        }
+        let default_path = self.presets_dir.join("pricing.toml");
+        let content = std::fs::read_to_string(&default_path).unwrap_or_else(|_| {
+            "# Prix locaux par million de tokens (aucun appel réseau).\n\
+             [models.\"exemple\"]\n\
+             input_per_mtok = 1.0\n\
+             output_per_mtok = 5.0\n"
+                .into()
+        });
+        Ok(PricingFile { content, path: override_path.display().to_string(), is_override: false })
+    }
+
+    pub fn save_pricing_toml(&self, toml: &str) -> SyResult<String> {
+        let parsed = Pricing::parse(toml)?;
+        let dest = sy_config::save_user_pricing(&self.paths, toml)?;
+        let mut guard = self.pricing.write().unwrap_or_else(|x| x.into_inner());
+        *guard = Arc::new(parsed);
+        Ok(dest.display().to_string())
+    }
+
+    fn render_audit_export(&self, format: ExportFormat, limit: usize) -> SyResult<(String, usize)> {
+        let rows = self.queue.list_egress(limit.clamp(1, 50_000))?;
+        let count = rows.len();
+        let redactor = self.redactor();
+        let scrubbed: Vec<EgressRecord> = rows
+            .into_iter()
+            .map(|r| EgressRecord {
+                at: r.at,
+                provider: redactor.scrub(&r.provider),
+                host: redactor.scrub(&r.host),
+                bytes_out: r.bytes_out,
+                bytes_in: r.bytes_in,
+                tokens: r.tokens,
+                payload_sha256: redactor.scrub(&r.payload_sha256),
+                allowed: r.allowed,
+                reason: redactor.scrub(&r.reason),
+            })
+            .collect();
+        let body = match format {
+            ExportFormat::Json => serde_json::to_string_pretty(&scrubbed).map_err(|e| SyError::Other(e.to_string()))?,
+            ExportFormat::Csv => {
+                let mut out = String::from("at,provider,host,bytes_out,bytes_in,tokens,payload_sha256,allowed,reason\n");
+                for r in &scrubbed {
+                    out.push_str(&format!(
+                        "{},{},{},{},{},{},{},{},{}\n",
+                        csv_escape(&r.at),
+                        csv_escape(&r.provider),
+                        csv_escape(&r.host),
+                        r.bytes_out,
+                        r.bytes_in,
+                        r.tokens,
+                        csv_escape(&r.payload_sha256),
+                        r.allowed,
+                        csv_escape(&r.reason)
+                    ));
+                }
+                out
+            }
+        };
+        Ok((body, count))
+    }
+
+    fn render_usage_export(&self, format: ExportFormat, limit: usize) -> SyResult<(String, usize)> {
+        #[derive(serde::Serialize)]
+        struct UsageExportRow {
+            at: String,
+            provider: String,
+            model: String,
+            pipeline: String,
+            input_tokens: u64,
+            output_tokens: u64,
+            cached_tokens: u64,
+            cost_estimate: f64,
+            measured: bool,
+            latency_ms: u64,
+            job_id: Option<String>,
+        }
+        let rows = self.queue.recent_usage_with_pipeline(limit.clamp(1, 50_000))?;
+        let count = rows.len();
+        let redactor = self.redactor();
+        let clean: Vec<UsageExportRow> = rows
+            .into_iter()
+            .map(|(u, pipeline)| UsageExportRow {
+                at: u.at,
+                provider: redactor.scrub(&u.provider),
+                model: redactor.scrub(&u.model),
+                pipeline: redactor.scrub(&pipeline),
+                input_tokens: u.input_tokens,
+                output_tokens: u.output_tokens,
+                cached_tokens: u.cached_tokens,
+                cost_estimate: u.cost_estimate,
+                measured: u.measured,
+                latency_ms: u.latency_ms,
+                job_id: u.job_id.map(|j| redactor.scrub(&j)),
+            })
+            .collect();
+        let body = match format {
+            ExportFormat::Json => serde_json::to_string_pretty(&clean).map_err(|e| SyError::Other(e.to_string()))?,
+            ExportFormat::Csv => {
+                let mut out = String::from(
+                    "at,provider,model,pipeline,input_tokens,output_tokens,cached_tokens,cost_estimate,measured,latency_ms,job_id\n",
+                );
+                for r in &clean {
+                    out.push_str(&format!(
+                        "{},{},{},{},{},{},{},{:.6},{},{},{}\n",
+                        csv_escape(&r.at),
+                        csv_escape(&r.provider),
+                        csv_escape(&r.model),
+                        csv_escape(&r.pipeline),
+                        r.input_tokens,
+                        r.output_tokens,
+                        r.cached_tokens,
+                        r.cost_estimate,
+                        r.measured,
+                        r.latency_ms,
+                        csv_escape(r.job_id.as_deref().unwrap_or("")),
+                    ));
+                }
+                out
+            }
+        };
+        Ok((body, count))
+    }
+
+    pub fn format_audit_export(&self, format: ExportFormat, limit: usize) -> SyResult<String> {
+        Ok(self.render_audit_export(format, limit)?.0)
+    }
+
+    pub fn format_usage_export(&self, format: ExportFormat, limit: usize) -> SyResult<String> {
+        Ok(self.render_usage_export(format, limit)?.0)
+    }
+
+    pub fn export_audit_to(&self, path: &Path, format: ExportFormat, limit: usize) -> SyResult<usize> {
+        let (body, count) = self.render_audit_export(format, limit)?;
+        sy_config::write_text_atomic(path, &body)?;
+        Ok(count)
+    }
+
+    pub fn export_usage_to(&self, path: &Path, format: ExportFormat, limit: usize) -> SyResult<usize> {
+        let (body, count) = self.render_usage_export(format, limit)?;
+        sy_config::write_text_atomic(path, &body)?;
+        Ok(count)
+    }
+
+    /// Purge les artefacts transitoires anciens (`raw`/`doc`/`redacted`) et compacte SQLite (`VACUUM`).
+    pub fn compact_db(&self, retention_days: Option<u32>) -> SyResult<sy_queue::CompactReport> {
+        let _owner = sy_vault::lock_shared(&self.lock_dir.join("jobs.lock"))?;
+        let days = retention_days.unwrap_or(self.profile().app.artifact_retention_days);
+        let cutoff = if days == 0 { sy_types::iso_hours_ago(-1) } else { sy_types::iso_hours_ago(i64::from(days) * 24) };
+        let rep = self.queue.compact(&cutoff)?;
+        self.hub.log(
+            "info",
+            format!("compaction SQLite : {} artefact(s) purgé(s), {} B -> {} B", rep.pruned_artifacts, rep.bytes_before, rep.bytes_after),
+        );
+        Ok(rep)
     }
 
     pub fn registry(&self) -> &Registry {
@@ -2037,136 +2271,31 @@ impl Engine {
     }
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum HtmlLandmark {
-    Nav = 0,
-    Footer = 1,
-    Aside = 2,
-    Header = 3,
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[cfg_attr(feature = "ts", derive(ts_rs::TS), ts(export))]
+pub struct PricingFile {
+    pub content: String,
+    pub path: String,
+    pub is_override: bool,
 }
 
-impl HtmlLandmark {
-    fn from_bytes(tag: &[u8]) -> Option<Self> {
-        if tag.eq_ignore_ascii_case(b"nav") {
-            Some(Self::Nav)
-        } else if tag.eq_ignore_ascii_case(b"footer") {
-            Some(Self::Footer)
-        } else if tag.eq_ignore_ascii_case(b"aside") {
-            Some(Self::Aside)
-        } else if tag.eq_ignore_ascii_case(b"header") {
-            Some(Self::Header)
-        } else {
-            None
-        }
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ExportFormat {
+    Csv,
+    Json,
+}
+
+fn csv_escape(s: &str) -> String {
+    if s.contains([',', '"', '\n', '\r']) {
+        format!("\"{}\"", s.replace('"', "\"\""))
+    } else {
+        s.to_string()
     }
 }
 
-/// Retire les blocs HTML appariés `<nav>...</nav>`, `<footer>...</footer>`, `<aside>...</aside>`,
-/// `<header>...</header>` en respectant exactement les frontières de noms de balises (sans toucher
-/// `<header-bar>`, `<navigation>`, `<footer-wrapper>`), en ignorant les balises auto-fermantes
-/// (`<header class="top" />`) et en gérant l'imbrication sans tronquer `<main>` (SY-98).
+#[cfg(test)]
 pub(crate) fn strip_html_landmarks(html: &str) -> String {
-    let bytes = html.as_bytes();
-    let len = bytes.len();
-    let mut stack: Vec<(HtmlLandmark, usize)> = Vec::new();
-    let mut open_counts = [0usize; 4];
-    let mut ranges: Vec<(usize, usize)> = Vec::new();
-
-    let mut i = 0;
-    while i < len {
-        if bytes[i] != b'<' {
-            i += 1;
-            continue;
-        }
-        if bytes[i..].starts_with(b"<!--") {
-            if let Some(rel_end) = html[i + 4..].find("-->") {
-                i = i + 4 + rel_end + 3;
-            } else {
-                break;
-            }
-            continue;
-        }
-        let tag_start = i;
-        let mut j = i + 1;
-        let is_close = j < len && bytes[j] == b'/';
-        if is_close {
-            j += 1;
-        }
-        let name_start = j;
-        while j < len && (bytes[j].is_ascii_alphanumeric() || bytes[j] == b'-' || bytes[j] == b'_' || bytes[j] == b':') {
-            j += 1;
-        }
-        let name = &bytes[name_start..j];
-        let boundary_ok = j < len && matches!(bytes[j], b'>' | b'/' | b' ' | b'\t' | b'\n' | b'\r' | 0x0c);
-        let landmark = if boundary_ok { HtmlLandmark::from_bytes(name) } else { None };
-        let Some(kind) = landmark else {
-            i += 1;
-            continue;
-        };
-        let mut quote: Option<u8> = None;
-        let mut k = j;
-        while k < len {
-            let b = bytes[k];
-            if let Some(q) = quote {
-                if b == q {
-                    quote = None;
-                }
-            } else if b == b'"' || b == b'\'' {
-                quote = Some(b);
-            } else if b == b'>' {
-                break;
-            }
-            k += 1;
-        }
-        if k >= len {
-            break;
-        }
-        let tag_end = k + 1;
-        if is_close {
-            if bytes[j..k].iter().all(|b| b.is_ascii_whitespace()) && open_counts[kind as usize] > 0 {
-                if let Some(idx) = stack.iter().rposition(|(k_open, _)| *k_open == kind) {
-                    let (_, start) = stack[idx];
-                    for (popped, _) in stack.drain(idx..) {
-                        open_counts[popped as usize] -= 1;
-                    }
-                    ranges.push((start, tag_end));
-                }
-            }
-        } else {
-            let prev_non_ws = bytes[j..k].iter().rposition(|b| !b.is_ascii_whitespace()).map(|p| bytes[j + p]);
-            if prev_non_ws != Some(b'/') {
-                stack.push((kind, tag_start));
-                open_counts[kind as usize] += 1;
-            }
-        }
-        i = tag_end;
-    }
-
-    if ranges.is_empty() {
-        return html.to_string();
-    }
-    ranges.sort_unstable_by_key(|&(s, _)| s);
-    let mut merged: Vec<(usize, usize)> = Vec::with_capacity(ranges.len());
-    for (s, e) in ranges {
-        if let Some(last) = merged.last_mut() {
-            if s <= last.1 {
-                if e > last.1 {
-                    last.1 = e;
-                }
-                continue;
-            }
-        }
-        merged.push((s, e));
-    }
-
-    let mut out = String::with_capacity(html.len());
-    let mut cursor = 0;
-    for (s, e) in merged {
-        out.push_str(&html[cursor..s]);
-        cursor = e;
-    }
-    out.push_str(&html[cursor..]);
-    out
+    sy_ingest::strip_html_landmarks(html)
 }
 
 #[derive(serde::Serialize)]
@@ -2289,11 +2418,9 @@ fn sy_vault_bootstrap(root: &Path) -> SyResult<()> {
 }
 
 fn load_pricing(paths: &AppPaths, presets: &Path) -> Pricing {
-    for p in [paths.user_presets().join("pricing.toml"), presets.join("pricing.toml")] {
-        if let Ok(t) = std::fs::read_to_string(&p) {
-            if let Ok(pr) = Pricing::parse(&t) {
-                return pr;
-            }
+    if let Some((t, _)) = sy_config::presets::read_preset(Some(&paths.user_presets()), Some(presets), "pricing.toml") {
+        if let Ok(pr) = Pricing::parse(&t) {
+            return pr;
         }
     }
     Pricing::default()
@@ -2599,5 +2726,26 @@ mod wave3b1_tests {
         e.queue.set_state(&j.id, JobState::Running, None).unwrap();
         assert!(e.recover_abandoned_jobs_inner(true).unwrap());
         assert_eq!(e.queue.get(&j.id).unwrap().unwrap().state, JobState::Failed);
+    }
+
+    #[test]
+    fn t013_compact_db_and_reopen_running_to_queued() {
+        let (dir, vault, _inbox, e) = make_engine(Arc::new(sy_secrets::MemoryStore::default()));
+        let paths = e.paths.clone();
+        let (j_run, _) = e.submit_bytes("crash-open.md", None, b"open crash".to_vec(), SourceKind::Drop, None).unwrap();
+        let (j_old, _) = e.submit_bytes("old-done.md", None, b"x".repeat(4096), SourceKind::Drop, None).unwrap();
+        e.queue.set_state(&j_run.id, JobState::Running, None).unwrap();
+        e.queue.set_state(&j_old.id, JobState::Applied, None).unwrap();
+        drop(e);
+
+        // Réouverture après crash : `Running` repasse en `Queued`.
+        let reopened = Engine::open(paths, dir.path().join("presets"), Arc::new(sy_secrets::MemoryStore::default())).unwrap();
+        assert_eq!(reopened.queue.get(&j_run.id).unwrap().unwrap().state, JobState::Queued);
+        assert!(reopened.queue.get_artifact(&j_old.id, "raw").unwrap().is_some());
+
+        let rep = reopened.compact_db(Some(0)).unwrap();
+        assert_eq!(rep.pruned_artifacts, 1);
+        assert!(reopened.queue.get_artifact(&j_old.id, "raw").unwrap().is_none());
+        let _ = vault;
     }
 }

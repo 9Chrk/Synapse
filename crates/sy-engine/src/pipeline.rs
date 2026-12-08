@@ -31,6 +31,9 @@ pub struct PipelineCfg {
     /// Nature de la sortie du LLM : une note (défaut) ou des faits de capture de session.
     #[serde(default)]
     pub output: PipelineOutput,
+    /// Indique si ce pipeline privilégie l'application automatique fluide (ex. `capture.toml`).
+    #[serde(default)]
+    pub auto_apply: bool,
 }
 
 /// Contrat de sortie d'un pipeline. `Capture` : pas de routage, plans construits par `sy-plan::capture`.
@@ -55,24 +58,22 @@ fn d_out() -> u32 {
     4_000
 }
 
-/// Charge `pipelines/<name>.toml` (presets utilisateur d'abord).
+/// Charge `pipelines/<name>.toml` (presets utilisateur > disque > embarqués).
 pub fn load(user: &Path, bundled: &Path, name: &str) -> SyResult<PipelineCfg> {
     if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
         return Err(SyError::Config(format!("nom de pipeline invalide : {name}")));
     }
-    for dir in [user, bundled] {
-        let p = dir.join("pipelines").join(format!("{name}.toml"));
-        if let Ok(t) = std::fs::read_to_string(&p) {
-            let cfg: PipelineCfg = toml::from_str(&t).map_err(|e| SyError::Config(format!("{} : {e}", p.display())))?;
-            for must in [Stage::Detect, Stage::Convert, Stage::Archive, Stage::Redact, Stage::Plan, Stage::Review, Stage::Apply] {
-                if !cfg.stages.contains(&must) {
-                    return Err(SyError::Config(format!("pipeline {name} : l'étape {must} est obligatoire (sécurité / traçabilité)")));
-                }
-            }
-            return Ok(cfg);
+    let rel = format!("pipelines/{name}.toml");
+    let Some((t, origin)) = sy_config::presets::read_preset(Some(user), Some(bundled), &rel) else {
+        return Err(SyError::Config(format!("pipeline introuvable : {name}")));
+    };
+    let cfg: PipelineCfg = toml::from_str(&t).map_err(|e| SyError::Config(format!("{origin}:{rel} : {e}")))?;
+    for must in [Stage::Detect, Stage::Convert, Stage::Archive, Stage::Redact, Stage::Plan, Stage::Review, Stage::Apply] {
+        if !cfg.stages.contains(&must) {
+            return Err(SyError::Config(format!("pipeline {name} : l'étape {must} est obligatoire (sécurité / traçabilité)")));
         }
     }
-    Err(SyError::Config(format!("pipeline introuvable : {name}")))
+    Ok(cfg)
 }
 
 /// Estimation de tokens d'un job selon son pipeline : 0 sans étape LLM ; sinon distill
@@ -444,6 +445,13 @@ impl Engine {
             _ => None,
         };
         let pol = w.and_then(|w| w.policy).or(v.map(|v| v.policy)).unwrap_or_default();
+        if job.pipeline == "capture"
+            && p.capture.auto_apply
+            && p.capture.vault.as_deref().is_some_and(|cv| job.vault.as_deref() == Some(cv))
+            && pol != ReviewPolicy::NeverLlm
+        {
+            return (ReviewPolicy::Auto, 0.0);
+        }
         (pol, v.map(|v| v.auto_threshold).unwrap_or(0.8))
     }
 
@@ -655,18 +663,59 @@ impl Engine {
                 if docs.is_empty() || docs.iter().all(|d| d.text.trim().is_empty()) {
                     return Ok(Flow::Stop(JobState::Skipped, Some("document vide".into())));
                 }
-                // Un export de conversations produit plusieurs documents : un job par conversation.
-                if docs.len() > 1 {
+                let has_item_sha = docs.iter().any(|d| d.meta.iter().any(|(k, _)| k == "item_sha256"));
+                let d = if has_item_sha {
                     if self.queue.job_run_id(&id)? != Some(run_id) {
                         return Err(SyError::Cancelled);
                     }
-                    for d in docs.drain(1..) {
+                    let mut seen_in_job = std::collections::HashSet::new();
+                    let mut kept = Vec::with_capacity(docs.len());
+                    for d in docs {
+                        let sha = d.meta.iter().find(|(k, _)| k == "item_sha256").map(|(_, v)| v.clone());
+                        if let Some(ref s) = sha {
+                            if !seen_in_job.insert(s.clone()) {
+                                continue;
+                            }
+                            let key = format!("export_item:{s}");
+                            if let Some(prev_id) = self.queue.get_meta(&key)? {
+                                if prev_id != id && self.queue.get(&prev_id)?.is_some_and(|j| j.state != JobState::Cancelled) {
+                                    continue;
+                                }
+                            }
+                        }
+                        kept.push((d, sha));
+                    }
+                    if kept.is_empty() {
+                        return Ok(Flow::Stop(JobState::Skipped, Some("tous les éléments de l'export ont déjà été importés".into())));
+                    }
+                    let (first, first_sha) = kept.remove(0);
+                    if let Some(s) = first_sha {
+                        self.queue.set_meta(&format!("export_item:{s}"), &id)?;
+                    }
+                    for (d, sha) in kept {
                         let body = format!("# {}\n\n{}", d.title, d.text);
                         let name = format!("{}.md", sy_vault::render::slugify(&d.title, 80));
-                        self.submit_bytes(&name, None, body.into_bytes(), job.source.origin.clone(), job.vault.as_deref())?;
+                        let (child, _) =
+                            self.submit_bytes(&name, None, body.into_bytes(), job.source.origin.clone(), job.vault.as_deref())?;
+                        if let Some(s) = sha {
+                            self.queue.set_meta(&format!("export_item:{s}"), &child.id)?;
+                        }
                     }
-                }
-                let d = docs.remove(0);
+                    first
+                } else {
+                    // Un export de conversations produit plusieurs documents : un job par conversation.
+                    if docs.len() > 1 {
+                        if self.queue.job_run_id(&id)? != Some(run_id) {
+                            return Err(SyError::Cancelled);
+                        }
+                        for d in docs.drain(1..) {
+                            let body = format!("# {}\n\n{}", d.title, d.text);
+                            let name = format!("{}.md", sy_vault::render::slugify(&d.title, 80));
+                            self.submit_bytes(&name, None, body.into_bytes(), job.source.origin.clone(), job.vault.as_deref())?;
+                        }
+                    }
+                    docs.remove(0)
+                };
                 // SY-08 : met à jour l'estimation réelle après extraction (notamment pour les PDF/scans soumis à 0).
                 let classifier_chars = self.profile().llm.classifier.max_input_chars;
                 let doc_tokens = estimate_tokens(&d.text.chars().take(pipe.max_input_chars.max(classifier_chars)).collect::<String>());
@@ -902,6 +951,24 @@ impl Engine {
                                     *body = format!("{h}\n\n{embed}\n\n{rest}");
                                 } else {
                                     *body = format!("{body}\n\n{embed}");
+                                }
+                            }
+                        }
+                    }
+                }
+                // Injecte les métadonnées Web/document (`source_url`, `author`, `published`) dans le frontmatter.
+                let doc_meta = self.queue.get_json::<sy_ingest::Doc>(&id, "doc")?.map(|d| d.meta).unwrap_or_default();
+                if !doc_meta.is_empty() {
+                    for op in &mut plan.ops {
+                        if let WriteOp::CreateNote { frontmatter, .. } = op {
+                            for key in ["source_url", "author", "published"] {
+                                if let Some((_, val)) = doc_meta.iter().find(|(k, v)| k == key && !v.trim().is_empty()) {
+                                    if !frontmatter.iter().any(|(k, _)| k == key) {
+                                        let clean = self.redactor().scrub(val.trim());
+                                        if !clean.trim().is_empty() {
+                                            frontmatter.push((key.to_string(), clean));
+                                        }
+                                    }
                                 }
                             }
                         }

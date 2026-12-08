@@ -13,7 +13,10 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
   const [toml, setToml] = useState("");
   const [loaded, setLoaded] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [allowUrlFetch, setAllowUrlFetch] = useState(false);
   const [tint, setTint] = useState<Tint>(() => readPref<Tint>("sy.search.tint", "theme"));
+  const [autoSyncRemote, setAutoSyncRemote] = useState(false);
+  const [launchAtLogin, setLaunchAtLoginState] = useState(false);
   const pickTint = (t: Tint) => {
     setTint(t);
     writePref("sy.search.tint", t);
@@ -34,12 +37,83 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
         setLoadError(String(e));
         toast(String(e), "error");
       });
+    b.profileJson?.()
+      .then((prof) => {
+        if (!cancelled) {
+          setAllowUrlFetch(Boolean(prof.app?.allow_url_fetch));
+          setAutoSyncRemote(Boolean(prof.app?.auto_sync_remote));
+          setLaunchAtLoginState(Boolean(prof.app?.launch_at_login));
+        }
+      })
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [b, toast]);
 
+  const toggleAllowUrlFetch = () => {
+    if (!b || typeof b.setAllowUrlFetch !== "function") return;
+    const next = !allowUrlFetch;
+    b.setAllowUrlFetch(next)
+      .then((saved) => {
+        setAllowUrlFetch(saved);
+        if (typeof b.getProfile === "function") {
+          b.getProfile().then((text) => setToml(text)).catch(() => {});
+        }
+        toast(saved ? "Capture Web HTTPS activée (SSRF gardée, auditée)" : "Capture Web HTTPS désactivée", "ok");
+        refresh();
+      })
+      .catch((e) => toast(String(e), "error"));
+  };
+
   const canSave = loaded && !loadError && toml.trim().length > 0;
+  const toggleLaunchAtLogin = async () => {
+    const next = !launchAtLogin;
+    try {
+      const saved = await b?.setLaunchAtLogin?.(next);
+      setLaunchAtLoginState(saved ?? next);
+      toast(next ? "Lancement au démarrage activé" : "Lancement au démarrage désactivé", "ok");
+      refresh();
+    } catch (e) {
+      toast(String(e), "error");
+    }
+  };
+
+  const toggleAutoSyncRemote = async () => {
+    if (!b?.profileJson || !b?.saveProfileJson) return;
+    const next = !autoSyncRemote;
+    try {
+      const prof = await b.profileJson();
+      await b.saveProfileJson({ ...prof, app: { ...prof.app, auto_sync_remote: next } });
+      setAutoSyncRemote(next);
+      toast(next ? "Synchro Git distante automatique activée" : "Synchro Git distante automatique coupée", "ok");
+      refresh();
+    } catch (e) {
+      toast(String(e), "error");
+    }
+  };
+
+  const handleExportProfile = async () => {
+    try {
+      const saved = await b?.exportProfile?.();
+      if (saved) toast(`Profil exporté : ${saved}`, "ok");
+    } catch (e) {
+      toast(String(e), "error");
+    }
+  };
+
+  const handleImportProfile = async () => {
+    try {
+      const loadedPath = await b?.importProfile?.();
+      if (!loadedPath) return;
+      const nextToml = await b?.getProfile();
+      if (typeof nextToml === "string") setToml(nextToml);
+      toast(`Profil importé : ${loadedPath}`, "ok");
+      refresh();
+    } catch (e) {
+      toast(String(e), "error");
+    }
+  };
 
   return (
     <div className="stack">
@@ -85,6 +159,65 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
 
       <Panel title="Configuration et prise en main" tour="tour-restart">
         <div className="settings-rows">
+          <div className="setting">
+            <div>
+              <b>Capture Web (URL HTTPS)</b>
+              <p className="hint">
+                Autorise la capture d'articles Web depuis Déposer ou la CLI (opt-in, HTTPS seul, garde-fou SSRF strict et journalisé dans Audit).
+              </p>
+            </div>
+            <button
+              className="switch"
+              role="switch"
+              aria-checked={allowUrlFetch}
+              aria-label="Capture Web (URL HTTPS)"
+              onClick={toggleAllowUrlFetch}
+            />
+          </div>
+          <div className="setting">
+            <div>
+              <b>Synchronisation Git distante automatique</b>
+              <p className="hint">
+                Au démarrage puis toutes les 20 minutes, tire et pousse les coffres autorisés (« Synchroniser avec origin », hors contenu secret).
+              </p>
+            </div>
+            <button
+              className="switch"
+              role="switch"
+              aria-checked={autoSyncRemote}
+              aria-label="Synchronisation Git distante automatique"
+              onClick={toggleAutoSyncRemote}
+            />
+          </div>
+          <div className="setting">
+            <div>
+              <b>Lancer au démarrage (minimisé dans la barre de menus)</b>
+              <p className="hint">
+                Démarre Synapse en arrière-plan à l'ouverture de session pour absorber les captures et dossiers suivis sans ouvrir la fenêtre.
+              </p>
+            </div>
+            <button
+              className="switch"
+              role="switch"
+              aria-checked={launchAtLogin}
+              aria-label="Lancer au démarrage (minimisé dans la barre de menus)"
+              onClick={toggleLaunchAtLogin}
+            />
+          </div>
+          <div className="setting">
+            <div>
+              <b>Partager ou restaurer la configuration</b>
+              <p className="hint">Exporte ou importe un profil complet au format TOML, sans aucune clé API (les secrets restent dans le trousseau OS).</p>
+            </div>
+            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <button className="btn" onClick={handleExportProfile}>
+                Exporter mon profil (sans secrets)
+              </button>
+              <button className="btn" onClick={handleImportProfile}>
+                Importer un profil
+              </button>
+            </div>
+          </div>
           <div className="setting">
             <div>
               <b>Assistant de configuration</b>
