@@ -3,3 +3,17 @@
 | Id | Tâche | Statut | Date | PR | Notes |
 | --- | --- | --- | --- | --- | --- |
 | T-000 | Socle v0.1.0 : 17 crates Rust, CLI `sy`, app Tauri 2 + Cortex 3D, garde-fous, workflow release | fait | 2026-12-07 | #1, #2, #3 | Tag `sy-v0.1.0` |
+| T-010 | Nettoyage des références personnelles (`Accueil ULB`, `INSTALL.md` legacy) | fait | 2026-12-08 | #6 | `318a651` · Résout C-004 |
+| T-001 | Embarquer `presets/` par défaut dans le binaire `sy` (`user > disk > embedded`) | fait | 2026-12-08 | #7 | `fa4006c` · Résout C-002 |
+| T-007 | Briefing mémoire enrichi `sy context --hook` + `context.rs` | fait | 2026-12-08 | #11 | `ed75fb2` |
+| T-005 | Pont automatique `agent-brain` → Synapse (`sy init --from-brain` + onboarding) | fait | 2026-12-08 | #8 | `8dae736` |
+| T-004 | Lancement automatique au démarrage (`autostart` `--minimized` + `sy daemon install`) | fait | 2026-12-08 | #9 | `dbab5fc` |
+| T-011 | Synchro Git multi-machines (pull avant push) & import/export profil UI | fait | 2026-12-08 | #10 | `a1cb0ca` · Résout C-003 |
+| T-013 | Résilience SQLite, reprise après crash, backup `.bak-vN` & `sy db compact` | fait | 2026-12-08 | #12 | `5a46aa7` |
+| T-015 | Ingestion multi-agents (Gemini CLI, JSONL générique) & exports ZIP Notion/ChatGPT dédupliqués | fait | 2026-12-08 | #15 | `f4a4d17` |
+| T-012 | Capture Web opt-in propre, garde-fou SSRF (`sy-llm`) & `sy add-url` | fait | 2026-12-08 | #13 | `1b1e054` |
+| T-008 | Consolidation mémoire `sy garden --consolidate` (`WritePlan` annulable) & capture fluide | fait | 2026-12-08 | #14 | `5666346` |
+| T-014 | Observabilité coûts LLM, alertes budget 80 % & export CSV/JSON Audit/Usage | fait | 2026-12-08 | #16 | `f2743e4` |
+| T-016 | Revue par lots (`batch_review`), filtres, édition inline & raccourcis clavier | fait | 2026-12-08 | #17 | `eaea08f` |
+| T-017 | Gestionnaire de plugins WASM dans l’UI & plugins `normaliser-frontmatter` / `nettoyer-transcript` | fait | 2026-12-08 | #18 | `332dd16` |
+| T-020 | Performance 10 000+ notes, index SQLite v4, pagination UI & sobriété Cortex 3D | fait | 2026-12-08 | #19 | `be69e99` |

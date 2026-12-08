@@ -1,5 +1,12 @@
 # Progression — Synapse
 
+## 2026-12-08 · Intégration et fusion de la vague 1 (PR #6 à #19)
+
+- **Fait** : intégration complète, résolution des conflits et fusion dans `main` des 14 PR de la vague (`#6` `T-010`, `#7` `T-001`, `#11` `T-007`, `#8` `T-005`, `#9` `T-004`, `#10` `T-011`, `#12` `T-013`, `#15` `T-015`, `#13` `T-012`, `#14` `T-008`, `#16` `T-014`, `#17` `T-016`, `#18` `T-017`, `#19` `T-020`), incluant la migration SQLite v4 avec index de performance, la découverte des pipelines embarqués dans le gestionnaire WASM et la régénération complète des bindings TypeScript IPC.
+- **Vérifié** : `cargo fmt`, `cargo clippy --workspace --all-targets -- -D warnings`, `./scripts/check-boundaries.sh`, `cargo test --workspace` (y compris `perf_10k`), `npm --prefix app/ui test -- --run`, `typecheck`, `vite build` et `export_bindings` verts.
+- **Constats** : C-002 (`T-001`), C-003 (`T-011`) et C-004 (`T-010`) résolus et déplacés dans `docs/plan/constats.md`.
+- **Suite** : exécution des tâches restantes débloquées (`T-002`, `T-006`, puis `T-003`, `T-009`, Vague 3) depuis `main` (1 tâche = 1 branche = 1 PR).
+
 ## 2026-12-07 · Extension de la feuille de route complète A → Z (V1 → V3, T-001 à T-024)
 
 - **Fait** : enrichissement de `docs/plan/a-faire.md` et `docs/plan/phases.md` avec l’ensemble des tâches V2 et V3 (`T-012` à `T-024`) : capture Web SSRF-safe, résilience SQLite/crash, observabilité coûts LLM, multi-agents/exports Notion, batch review clavier + édition inline, UI plugins WASM, audit pixel-perfect 16 écrans, accessibilité WCAG AA, perf 10 000+ notes & Cortex 3D, i18n FR/EN + multi-OS, Tour/Aide/captures automatisées, E2E + fuzzing et distribution Homebrew/Winget.
