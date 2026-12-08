@@ -361,8 +361,8 @@ flowchart LR
 ## Vague 2 — Fiabilité, Ingestion avancée & Productivité (V2)
 
 ### T-012 · Capture Web propre & sécurisée (URL → note distillée + garde-fou SSRF)
-- statut : à faire
-- propriétaire : —
+- statut : en revue
+- propriétaire : Jrcanas @ feat/t-012-web-capture-ssrf
 - dépend de : —
 - phase : 6
 - critère de fin : coller une URL `https://…` dans **Déposer** ou `sy add-url` (quand `app.allow_url_fetch = true`) extrait proprement l’article principal en Markdown (sans bruit de navigation/scripts), respecte un garde-fou SSRF strict dans `crates/sy-llm` (blocage IP privées/loopback/link-local/metadata cloud, HTTPS seul, redirections validées, taille et timeout bornés), trace la sortie dans `sy audit`, et les tests SSRF + `zero_network.rs` sont verts

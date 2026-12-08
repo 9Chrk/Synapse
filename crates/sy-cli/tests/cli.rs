@@ -166,3 +166,53 @@ fn retry_exige_un_job_ou_le_drapeau_failed() {
     let (ok, _) = sy(&home, &["retry", "abc", "--failed"], None);
     assert!(!ok, "job et --failed sont exclusifs");
 }
+
+#[test]
+fn t012_add_url_requires_opt_in_and_logs_ssrf_refusals() {
+    let d = tempfile::tempdir().unwrap();
+    let home = d.path().join("home");
+    let answers = d.path().join("answers.json");
+    std::fs::write(
+        &answers,
+        serde_json::json!({
+            "vault_path": d.path().join("Coffre").display().to_string(),
+            "usage": ["dev"], "llm_mode": ["none"], "automation": ["auto"]
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let (ok, o) = sy(&home, &["init", "--answers", answers.to_str().unwrap()], None);
+    assert!(ok, "{o}");
+
+    // 1) Par défaut (`allow_url_fetch = false`) : refus clair.
+    let (ok, o) = sy(&home, &["add-url", "https://example.com/article"], None);
+    assert!(!ok, "add-url doit refuser par défaut : {o}");
+    assert!(o.contains("allow_url_fetch"), "message d'activation attendu : {o}");
+
+    // 2) Active `app.allow_url_fetch = true` : les URL non HTTPS ou IP privées sont bloquées et journalisées.
+    let prof_path = home.join("config/profile.toml");
+    let prof = std::fs::read_to_string(&prof_path).unwrap();
+    let prof = if prof.contains("allow_url_fetch = false") {
+        prof.replacen("allow_url_fetch = false", "allow_url_fetch = true", 1)
+    } else if prof.contains("[app]") {
+        prof.replacen("[app]", "[app]\nallow_url_fetch = true", 1)
+    } else {
+        format!("{prof}\n[app]\nallow_url_fetch = true\n")
+    };
+    std::fs::write(&prof_path, prof).unwrap();
+
+    let (ok, o) = sy(&home, &["add-url", "http://example.com/article"], None);
+    assert!(!ok && o.contains("HTTPS"), "HTTP refusé : {o}");
+
+    let (ok, o) = sy(&home, &["add-url", "https://127.0.0.1/secret"], None);
+    assert!(!ok, "loopback refusée : {o}");
+
+    let (ok, audit_json) = sy(&home, &["--json", "audit"], None);
+    assert!(ok, "{audit_json}");
+    let entries: serde_json::Value = serde_json::from_str(audit_json.trim()).unwrap();
+    let arr = entries.as_array().unwrap();
+    assert!(
+        arr.iter().filter(|e| e["provider"] == "web-clipper" && e["allowed"] == false).count() >= 2,
+        "audit SSRF attendu : {audit_json}"
+    );
+}

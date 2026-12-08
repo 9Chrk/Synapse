@@ -707,6 +707,12 @@ async fn clip_url(s: State<'_, ManagedState>, url: String, vault: Option<String>
     Ok(j)
 }
 
+/// Active ou désactive la capture Web opt-in (`app.allow_url_fetch`).
+#[tauri::command]
+fn set_allow_url_fetch(s: State<'_, ManagedState>, enabled: bool) -> R<bool> {
+    ready_engine(&s)?.engine.set_allow_url_fetch(enabled).map_err(e)
+}
+
 /// Sauvegarde Git des coffres (`git_backup = true`, ou un coffre précis), avec synchro distante optionnelle.
 #[tauri::command]
 async fn backup_vaults(s: State<'_, ManagedState>, vault: Option<String>, push: Option<bool>) -> R<Vec<sy_engine::backup::VaultBackup>> {
@@ -1109,6 +1115,7 @@ pub fn run() {
             open_note,
             read_note,
             clip_url,
+            set_allow_url_fetch,
             backup_vaults,
             export_profile,
             import_profile,

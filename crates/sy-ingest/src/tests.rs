@@ -112,6 +112,54 @@ fn html_strips_scripts_and_never_fetches() {
 }
 
 #[test]
+fn t012_html_extracts_clean_article_and_web_metadata() {
+    let html = r#"<!-- source_url: https://example.com/posts/rust-ssrf -->
+<html>
+  <head>
+    <title>Guide SSRF &amp; Sécurité | MonBlog</title>
+    <meta property="og:title" content="Guide SSRF &amp; Sécurité">
+    <meta name="author" content="Alice Martin">
+    <meta property="article:published_time" content="2026-12-01">
+    <style>.banner { display: none; }</style>
+    <script>console.log("tracker")</script>
+  </head>
+  <body>
+    <header><nav><a href="/accueil">Accueil Menu</a></nav></header>
+    <aside>Publicité latérale</aside>
+    <main>
+      <article>
+        <h1>Guide SSRF</h1>
+        <p>Première section utile de l'article.</p>
+        <p>Deuxième paragraphe technique.</p>
+      </article>
+    </main>
+    <footer>Mentions légales</footer>
+  </body>
+</html>"#;
+    let d = docs(Registry::default().convert("guide.html", html.as_bytes()).unwrap().1);
+    let doc = &d[0];
+    assert_eq!(doc.title, "Guide SSRF & Sécurité");
+    assert!(doc.text.contains("Première section utile"));
+    assert!(doc.text.contains("Deuxième paragraphe technique"));
+    assert!(!doc.text.contains("Accueil Menu"));
+    assert!(!doc.text.contains("Publicité latérale"));
+    assert!(!doc.text.contains("Mentions légales"));
+    assert!(!doc.text.contains("tracker"));
+    assert!(!doc.text.contains("display: none"));
+    assert!(doc.meta.iter().any(|(k, v)| k == "source_url" && v == "https://example.com/posts/rust-ssrf"));
+    assert!(doc.meta.iter().any(|(k, v)| k == "author" && v == "Alice Martin"));
+    assert!(doc.meta.iter().any(|(k, v)| k == "published" && v == "2026-12-01"));
+
+    // Sans <article>/<main> explicite : repli propre sans nav/footer + canonical link.
+    let fallback_html = r#"<html><head><link href="https://example.com/canon" rel="canonical"></head><body><nav>SkipNav</nav><h1>Note brute</h1><p>Contenu principal</p><footer>SkipFoot</footer></body></html>"#;
+    let d2 = docs(Registry::default().convert("fallback.html", fallback_html.as_bytes()).unwrap().1);
+    assert_eq!(d2[0].title, "Note brute");
+    assert!(d2[0].text.contains("Contenu principal"));
+    assert!(!d2[0].text.contains("SkipNav") && !d2[0].text.contains("SkipFoot"));
+    assert!(d2[0].meta.iter().any(|(k, v)| k == "source_url" && v == "https://example.com/canon"));
+}
+
+#[test]
 fn csv_to_markdown_table() {
     let d = docs(Registry::default().convert("t.csv", b"a,b\n1,2|3\n").unwrap().1);
     assert_eq!(d[0].text, "| a | b |\n|---|---|\n| 1 | 2\\|3 |");

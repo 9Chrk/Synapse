@@ -131,6 +131,45 @@ describe("Settings profile TOML loading & save guard (SY-101)", () => {
     }
   });
 
+  it("bascule l'interrupteur Capture Web (URL HTTPS) via setAllowUrlFetch (T-012)", async () => {
+    const setAllowUrlFetch = vi.fn(async (enabled: boolean) => enabled);
+    const toast = vi.fn();
+    const refresh = vi.fn();
+    state.store = {
+      toast,
+      refresh,
+      startTour: vi.fn(),
+      b: {
+        getProfile: vi.fn(async () => "version = 2\n"),
+        saveProfile: vi.fn(async () => {}),
+        profileJson: vi.fn(async () => ({ app: { allow_url_fetch: false } })),
+        setAllowUrlFetch,
+      },
+    };
+
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+
+    try {
+      await act(async () => {
+        root.render(<Settings go={vi.fn()} ascii={false} setAscii={vi.fn()} />);
+      });
+      const sw = host.querySelector('button[aria-label="Capture Web (URL HTTPS)"]') as HTMLButtonElement;
+      expect(sw).toBeTruthy();
+      expect(sw.getAttribute("aria-checked")).toBe("false");
+
+      await act(async () => {
+        sw.click();
+      });
+      expect(setAllowUrlFetch).toHaveBeenCalledWith(true);
+      expect(sw.getAttribute("aria-checked")).toBe("true");
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
+
   it("gère Exporter / Importer un profil et bascule auto_sync_remote", async () => {
     const toast = vi.fn();
     const refresh = vi.fn();

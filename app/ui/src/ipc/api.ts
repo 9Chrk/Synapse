@@ -246,7 +246,17 @@ export interface ProfileJson {
   llm: { policy: LlmPolicy; routing: Record<string, string>; local_fallback: boolean; monthly_budget?: number; routes?: LlmRouteJson[] };
   routing: { rules: RoutingRule[] };
   redact: { extra_patterns: string[]; entropy: boolean };
-  app: { ascii_background: boolean; updates: boolean; language: string; default_pipeline: string; preview_prompts: boolean; thermal_mode: ThermalMode; auto_sync_remote?: boolean; launch_at_login?: boolean };
+  app: {
+    ascii_background: boolean;
+    updates: boolean;
+    language: string;
+    default_pipeline: string;
+    preview_prompts: boolean;
+    thermal_mode: ThermalMode;
+    allow_url_fetch?: boolean;
+    auto_sync_remote?: boolean;
+    launch_at_login?: boolean;
+  };
 }
 
 export interface QuestionOption {
@@ -345,6 +355,8 @@ export interface Backend {
   readNote(vault: string, path: string): Promise<string>;
   /** Capture Web opt-in (HTTPS uniquement, nécessite app.allow_url_fetch = true). */
   clipUrl(url: string, vault?: string): Promise<Job>;
+  /** Active ou désactive la capture Web opt-in (`app.allow_url_fetch`). */
+  setAllowUrlFetch?(enabled: boolean): Promise<boolean>;
   /** Sauvegarde Git locale ou distante des coffres. */
   backupVaults(vault?: string, push?: boolean): Promise<VaultBackup[]>;
   /** Exporte le profil courant (sans secret) via sélecteur OS. */
@@ -437,6 +449,7 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     openNote: (vault, path) => invoke("open_note", { vault, path }),
     readNote: (vault, path) => invoke("read_note", { vault, path }),
     clipUrl: (url, vault) => invoke("clip_url", { url, vault: vault ?? null }),
+    setAllowUrlFetch: (enabled) => invoke("set_allow_url_fetch", { enabled }),
     backupVaults: (vault, push) => invoke("backup_vaults", { vault: vault ?? null, push: push ?? false }),
     exportProfile: () => invoke("export_profile"),
     importProfile: () => invoke("import_profile"),

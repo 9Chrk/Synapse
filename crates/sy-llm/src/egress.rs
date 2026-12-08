@@ -107,6 +107,63 @@ fn is_private(ip: &IpAddr) -> bool {
     }
 }
 
+const WEB_CLIP_TIMEOUT: Duration = Duration::from_secs(15);
+const WEB_CLIP_MAX_BYTES: usize = 5 * 1024 * 1024;
+const WEB_CLIP_MAX_REDIRECTS: usize = 5;
+
+fn validate_public_url(raw_url: &str) -> SyResult<(Url, AllowedHost)> {
+    let u = Url::parse(raw_url.trim()).map_err(|e| SyError::Egress(format!("URL invalide : {e}")))?;
+    if u.scheme() != "https" {
+        return Err(SyError::Egress("capture web : HTTPS obligatoire".into()));
+    }
+    if !u.username().is_empty() || u.password().is_some() {
+        return Err(SyError::Egress("capture web : identifiants dans l'URL refusés".into()));
+    }
+    let host = u.host_str().filter(|h| !h.is_empty()).ok_or_else(|| SyError::Egress("hôte manquant".into()))?;
+    if is_loopback_host(host) {
+        return Err(SyError::Egress("capture web : hôte local interdit".into()));
+    }
+    let stripped = host.trim_start_matches('[').trim_end_matches(']');
+    if let Ok(ip) = stripped.parse::<IpAddr>() {
+        if is_private(&ip) {
+            return Err(SyError::Egress("capture web : adresse IP privée ou réservée interdite".into()));
+        }
+    }
+    let port = u.port_or_known_default().unwrap_or(443);
+    let allowed_host =
+        AllowedHost { provider: "web-clipper".into(), scheme: "https".into(), host: host.to_string(), port, loopback: false };
+    Ok((u, allowed_host))
+}
+
+fn resolve_redirect_target(current: &Url, location: &str) -> SyResult<(Url, AllowedHost)> {
+    let next = current.join(location.trim()).map_err(|e| SyError::Egress(format!("redirection invalide : {e}")))?;
+    validate_public_url(next.as_str())
+}
+
+fn read_bounded_body<R: std::io::Read>(reader: R, max_bytes: usize) -> SyResult<String> {
+    use std::io::Read;
+    let mut buf = Vec::new();
+    reader.take(max_bytes as u64 + 1).read_to_end(&mut buf).map_err(|e| SyError::Other(format!("lecture web : {e}")))?;
+    if buf.len() > max_bytes {
+        return Err(SyError::Egress(format!("capture web : réponse trop volumineuse (> {max_bytes} octets)")));
+    }
+    Ok(String::from_utf8_lossy(&buf).into_owned())
+}
+
+fn record_web_clip(sink: &Arc<dyn EgressSink>, host: &str, bytes_in: u64, sha: &str, allowed: bool, reason: &str) {
+    sink.record(EgressRecord {
+        at: now_iso(),
+        provider: "web-clipper".into(),
+        host: host.to_string(),
+        bytes_out: 0,
+        bytes_in,
+        tokens: 0,
+        payload_sha256: sha.to_string(),
+        allowed,
+        reason: reason.to_string(),
+    });
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct EgressGuard {
     allowed: Vec<AllowedHost>,
@@ -308,68 +365,99 @@ impl GuardedHttp {
     }
 
     /// Capture Web opt-in strictement auditée : HTTPS uniquement, aucun identifiant dans l'URL,
-    /// résolution DNS filtrée contre le SSRF / DNS-rebinding (refuse privé/loopback/link-local),
-    /// taille bornée à 2 Mio, aucune redirection. Journalisé dans l'audit sous `web-clipper`.
-    pub fn fetch_public_url(sink: Arc<dyn EgressSink>, url: &str) -> SyResult<String> {
-        let u = Url::parse(url.trim()).map_err(|e| SyError::Egress(format!("URL invalide : {e}")))?;
-        if u.scheme() != "https" {
-            return Err(SyError::Egress("capture web : HTTPS obligatoire".into()));
-        }
-        if !u.username().is_empty() || u.password().is_some() {
-            return Err(SyError::Egress("capture web : identifiants dans l'URL refusés".into()));
-        }
-        let host = u.host_str().filter(|h| !h.is_empty()).ok_or_else(|| SyError::Egress("hôte manquant".into()))?.to_string();
-        if is_loopback_host(&host) {
-            return Err(SyError::Egress("capture web : hôte local interdit".into()));
-        }
-        let port = u.port_or_known_default().unwrap_or(443);
-        let allowed_host =
-            AllowedHost { provider: "web-clipper".into(), scheme: "https".into(), host: host.clone(), port, loopback: false };
+    /// résolution DNS et IP littérales filtrées contre le SSRF / DNS-rebinding (refuse privé/loopback/
+    /// link-local/metadata/CGNAT/multicast/ULA), redirections validées à chaque saut (max 5),
+    /// taille plafonnée à 5 Mio et timeout à 15 s. Retourne `(url_finale, corps)`.
+    pub fn fetch_public_url_with_final(sink: Arc<dyn EgressSink>, url: &str) -> SyResult<(String, String)> {
         let sha = hex::encode(Sha256::digest(url.as_bytes()));
-        let guard = EgressGuard { allowed: vec![allowed_host.clone()] };
-        let http = GuardedHttp::new(guard, sink.clone());
-        let agent = http.agent(&allowed_host, Duration::from_secs(20));
-        let res = agent.get(u.as_str()).set("user-agent", "Synapse/0.1 (local-note-clipper)").call();
-        let (status, body, reason) = match res {
-            Ok(r) => {
-                use std::io::Read;
-                let st = r.status();
-                let mut buf = Vec::new();
-                r.into_reader().take(2 * 1024 * 1024).read_to_end(&mut buf).map_err(|e| SyError::Other(format!("lecture web : {e}")))?;
-                (st, String::from_utf8_lossy(&buf).into_owned(), "ok".to_string())
-            }
-            Err(ureq::Error::Status(st, _)) => (st, String::new(), format!("HTTP {st}")),
-            Err(ureq::Error::Transport(t)) => {
-                let msg = format!("transport : {t}");
-                sink.record(EgressRecord {
-                    at: now_iso(),
-                    provider: "web-clipper".into(),
-                    host,
-                    bytes_out: 0,
-                    bytes_in: 0,
-                    tokens: 0,
-                    payload_sha256: sha,
-                    allowed: false,
-                    reason: msg.clone(),
-                });
-                return Err(SyError::Other(msg));
+        let (mut current_url, mut allowed_host) = match validate_public_url(url) {
+            Ok(v) => v,
+            Err(err) => {
+                let host = Url::parse(url.trim()).ok().and_then(|u| u.host_str().map(String::from)).unwrap_or_default();
+                record_web_clip(&sink, &host, 0, &sha, false, &err.to_string());
+                return Err(err);
             }
         };
-        sink.record(EgressRecord {
-            at: now_iso(),
-            provider: "web-clipper".into(),
-            host,
-            bytes_out: 0,
-            bytes_in: body.len() as u64,
-            tokens: 0,
-            payload_sha256: sha,
-            allowed: (200..300).contains(&status),
-            reason: reason.clone(),
-        });
-        if !(200..300).contains(&status) {
-            return Err(SyError::Egress(format!("capture web refusée ({reason})")));
+
+        let mut visited = std::collections::HashSet::new();
+        visited.insert(current_url.as_str().to_string());
+
+        for hop in 0..=WEB_CLIP_MAX_REDIRECTS {
+            let guard = EgressGuard { allowed: vec![allowed_host.clone()] };
+            let http = GuardedHttp::new(guard, sink.clone());
+            let agent = http.agent(&allowed_host, WEB_CLIP_TIMEOUT);
+            let res =
+                agent.get(current_url.as_str()).timeout(WEB_CLIP_TIMEOUT).set("user-agent", "Synapse/0.1 (local-note-clipper)").call();
+
+            match res {
+                Ok(r) => {
+                    if let Some(cl) = r.header("content-length").and_then(|v| v.trim().parse::<usize>().ok()) {
+                        if cl > WEB_CLIP_MAX_BYTES {
+                            let msg = format!("capture web : réponse trop volumineuse ({cl} octets > {WEB_CLIP_MAX_BYTES})");
+                            record_web_clip(&sink, &allowed_host.host, 0, &sha, false, &msg);
+                            return Err(SyError::Egress(msg));
+                        }
+                    }
+                    let body = match read_bounded_body(r.into_reader(), WEB_CLIP_MAX_BYTES) {
+                        Ok(b) => b,
+                        Err(err) => {
+                            record_web_clip(&sink, &allowed_host.host, 0, &sha, false, &err.to_string());
+                            return Err(err);
+                        }
+                    };
+                    record_web_clip(&sink, &allowed_host.host, body.len() as u64, &sha, true, "ok");
+                    return Ok((current_url.to_string(), body));
+                }
+                Err(ureq::Error::Status(st, r)) if matches!(st, 301 | 302 | 303 | 307 | 308) => {
+                    if hop == WEB_CLIP_MAX_REDIRECTS {
+                        let msg = "capture web : trop de redirections".to_string();
+                        record_web_clip(&sink, &allowed_host.host, 0, &sha, false, &msg);
+                        return Err(SyError::Egress(msg));
+                    }
+                    let Some(loc) = r.header("location").map(str::trim).filter(|s| !s.is_empty()) else {
+                        let msg = format!("capture web : redirection HTTP {st} sans en-tête Location");
+                        record_web_clip(&sink, &allowed_host.host, 0, &sha, false, &msg);
+                        return Err(SyError::Egress(msg));
+                    };
+                    let (next_url, next_host) = match resolve_redirect_target(&current_url, loc) {
+                        Ok(v) => v,
+                        Err(err) => {
+                            let target_host = current_url
+                                .join(loc)
+                                .ok()
+                                .and_then(|u| u.host_str().map(String::from))
+                                .unwrap_or_else(|| allowed_host.host.clone());
+                            record_web_clip(&sink, &target_host, 0, &sha, false, &err.to_string());
+                            return Err(err);
+                        }
+                    };
+                    if !visited.insert(next_url.as_str().to_string()) {
+                        let msg = "capture web : boucle de redirection détectée".to_string();
+                        record_web_clip(&sink, &next_host.host, 0, &sha, false, &msg);
+                        return Err(SyError::Egress(msg));
+                    }
+                    record_web_clip(&sink, &allowed_host.host, 0, &sha, true, &format!("redirect {st}"));
+                    current_url = next_url;
+                    allowed_host = next_host;
+                }
+                Err(ureq::Error::Status(st, _)) => {
+                    let reason = format!("HTTP {st}");
+                    record_web_clip(&sink, &allowed_host.host, 0, &sha, false, &reason);
+                    return Err(SyError::Egress(format!("capture web refusée ({reason})")));
+                }
+                Err(ureq::Error::Transport(t)) => {
+                    let msg = format!("transport : {t}");
+                    record_web_clip(&sink, &allowed_host.host, 0, &sha, false, &msg);
+                    return Err(SyError::Other(msg));
+                }
+            }
         }
-        Ok(body)
+        Err(SyError::Egress("capture web : trop de redirections".into()))
+    }
+
+    /// Capture Web opt-in strictement auditée : voir [`Self::fetch_public_url_with_final`].
+    pub fn fetch_public_url(sink: Arc<dyn EgressSink>, url: &str) -> SyResult<String> {
+        Self::fetch_public_url_with_final(sink, url).map(|(_, body)| body)
     }
 
     /// Embeddings 100 % locaux via Ollama (`/api/embeddings`, boucle locale uniquement).
@@ -607,5 +695,67 @@ command = "claude"
         assert_eq!(http.ollama_model_digest("http://192.168.1.10:11434", "llama3.2"), None);
         assert_eq!(http.ollama_model_digest("http://user:pass@127.0.0.1:11434", "llama3.2"), None);
         assert_eq!(http.ollama_model_digest("not a url", "llama3.2"), None);
+    }
+
+    struct RecordingSink(std::sync::Mutex<Vec<EgressRecord>>);
+    impl EgressSink for RecordingSink {
+        fn record(&self, r: EgressRecord) {
+            self.0.lock().unwrap().push(r);
+        }
+    }
+
+    #[test]
+    fn t012_web_clip_ssrf_guard_rejects_schemes_private_ips_redirects_and_oversize() {
+        assert_eq!(WEB_CLIP_MAX_BYTES, 5 * 1024 * 1024);
+        assert_eq!(WEB_CLIP_TIMEOUT, Duration::from_secs(15));
+
+        let sink = Arc::new(RecordingSink(std::sync::Mutex::new(vec![])));
+        let rejected = [
+            "http://example.com/article",
+            "file:///etc/passwd",
+            "ftp://example.com/a",
+            "https://user:pass@example.com/article",
+            "https://localhost/admin",
+            "https://127.0.0.1/admin",
+            "https://10.0.0.1/internal",
+            "https://172.16.0.1/internal",
+            "https://192.168.1.1/router",
+            "https://169.254.169.254/latest/meta-data/",
+            "https://100.64.0.1/cgnat",
+            "https://[::1]/",
+            "https://[fc00::1]/",
+            "https://[fe80::1]/",
+            "https://[::ffff:169.254.169.254]/",
+        ];
+        for url in rejected {
+            let res = GuardedHttp::fetch_public_url(sink.clone(), url);
+            assert!(res.is_err(), "{url} doit être refusée par le garde-fou SSRF");
+        }
+
+        let records = sink.0.lock().unwrap();
+        assert_eq!(records.len(), rejected.len());
+        assert!(records.iter().all(|r| r.provider == "web-clipper" && !r.allowed));
+
+        // Validation de redirections
+        let origin = Url::parse("https://example.com/posts/start").unwrap();
+        let (rel_url, rel_host) = resolve_redirect_target(&origin, "/posts/final").unwrap();
+        assert_eq!(rel_url.as_str(), "https://example.com/posts/final");
+        assert_eq!(rel_host.host, "example.com");
+
+        for bad_target in [
+            "http://example.com/downgrade",
+            "https://127.0.0.1/secret",
+            "https://169.254.169.254/latest/meta-data/",
+            "https://10.0.0.5/",
+            "https://[::1]/",
+            "//192.168.1.1/admin",
+        ] {
+            assert!(resolve_redirect_target(&origin, bad_target).is_err(), "redirection vers {bad_target} interdite");
+        }
+
+        // Lecture bornée : <= cap OK, > cap Err
+        let ok = read_bounded_body(std::io::Cursor::new(vec![b'a'; 16]), 16).unwrap();
+        assert_eq!(ok.len(), 16);
+        assert!(read_bounded_body(std::io::Cursor::new(vec![b'a'; 17]), 16).is_err());
     }
 }
