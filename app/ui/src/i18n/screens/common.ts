@@ -60,6 +60,8 @@ export const common = screen(
     "common.stageOf": "étape {n} sur {total} : {label}",
     "common.ofTotal": " sur {total}",
     "common.page": "page {n}",
+    "common.helpFor": "Aide : {label}",
+    "common.stepOf": "étape {n} sur {total}",
     // @fr-end
   },
   {
@@ -120,6 +122,8 @@ export const common = screen(
     "common.stageOf": "stage {n} of {total}: {label}",
     "common.ofTotal": " of {total}",
     "common.page": "page {n}",
+    "common.helpFor": "Help: {label}",
+    "common.stepOf": "step {n} of {total}",
     // @en-end
   },
 );

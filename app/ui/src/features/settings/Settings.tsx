@@ -5,7 +5,7 @@ import type { ScreenProps } from "../../nav";
 import { TINTS } from "../search/Search";
 import type { Tint } from "../search/EngravingBackground";
 import { readPref, writePref } from "../../components/collapse";
-import { TOUR_UI } from "../tour/steps";
+import { tourUi } from "../tour/steps";
 import { PluginsSection } from "./PluginsSection";
 import { CliInstallCard } from "./CliInstallCard";
 import { LanguageSetting } from "./LanguageSetting";
@@ -14,7 +14,7 @@ import { useT } from "../../i18n";
 
 /** Réglages : 1) Apparence & Interface, 2) Configuration & Prise en main, 3) Avancé (profil TOML replié par défaut). */
 export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass, go }: ScreenProps) {
-  const { t } = useT();
+  const { t, lang } = useT();
   const { b, toast, refresh, startTour } = useSy();
   const [toml, setToml] = useState("");
   const [loaded, setLoaded] = useState(false);
@@ -251,7 +251,7 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
               <p className="hint">{t("settings.tourHint")}</p>
             </div>
             <button className="btn" onClick={startTour}>
-              {TOUR_UI.restart}
+              {tourUi(lang).restart}
             </button>
           </div>
         </div>

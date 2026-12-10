@@ -354,7 +354,7 @@ export function Llm() {
                   disabled={quickBusy !== null}
                   onClick={() => void quickAdd(s.key, s.build())}
                 >
-                  {quickBusy === s.key ? "Ajout…" : "+ Ajouter"}
+                  {quickBusy === s.key ? t("llm.adding") : t("llm.plusAdd")}
                 </button>
               </div>
             ))}
@@ -557,7 +557,7 @@ function ProviderCard({ p, rank, usage, now, profile }: { p: ProviderStatus; ran
         />
       </header>
       <div className="llm-meta-row">
-        <div className="llm-model">{p.model || t("llm.noModelSet")}</div>
+        <div className="llm-model" data-i18n-data>{p.model || t("llm.noModelSet")}</div>
         {(keyError || missingKey || p.key_needs_confirm || (p.paused && p.enabled)) && (
           <div className="llm-badges">
             {keyError && (

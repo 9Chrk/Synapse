@@ -81,6 +81,9 @@ export const settings = screen(
     "settings.validateSave": "Valider et enregistrer",
     "settings.tomlLabel": "Profil TOML",
     "settings.enablePluginOn": "Activer {name} sur {pipeline}",
+    "settings.active": "Actif",
+    "settings.inactive": "Inactif",
+    "settings.userPlugin": "Utilisateur",
     // @fr-end
   },
   {
@@ -162,6 +165,9 @@ export const settings = screen(
     "settings.validateSave": "Validate and save",
     "settings.tomlLabel": "TOML profile",
     "settings.enablePluginOn": "Enable {name} on {pipeline}",
+    "settings.active": "Active",
+    "settings.inactive": "Inactive",
+    "settings.userPlugin": "User",
     // @en-end
   },
 );

@@ -121,6 +121,7 @@ export const routing = screen(
     "routing.ruleK": "règle",
     "routing.confirmAdd": "Confirmer l'ajout",
     "routing.alreadyAdded": "Déjà ajouté",
+    "routing.addPreset": "Ajouter {name}",
     // @fr-end
   },
   {
@@ -242,6 +243,7 @@ export const routing = screen(
     "routing.ruleK": "rule",
     "routing.confirmAdd": "Confirm the addition",
     "routing.alreadyAdded": "Already added",
+    "routing.addPreset": "Add {name}",
     // @en-end
   },
 );

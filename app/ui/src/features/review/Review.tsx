@@ -727,7 +727,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
         )}
         {plan && (
           <p className="meta">
-            {t("review.confidence")} <b>{Math.round(plan.confidence * 100)} %</b> — {plan.rationale}
+            {t("review.confidence")} <b>{Math.round(plan.confidence * 100)} %</b> — <span data-i18n-data>{plan.rationale}</span>
           </p>
         )}
         {effectivePv.map((p, i) => {
@@ -763,7 +763,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
             <div key={i} className="op">
               <div className="op-head">
                 <span className="tag">{opLabel[p.op] ?? p.op}</span>{" "}
-                <span>{displayPath}</span>
+                <span className="path">{displayPath}</span>
               </div>
 
               {tab === "preview" && (

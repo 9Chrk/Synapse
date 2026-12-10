@@ -134,6 +134,8 @@ export const llm = screen(
     "llm.keyLabel": "Clé API {provider}",
     "llm.pricingHide": "Masquer pricing.toml",
     "llm.pricingEdit": "Modifier pricing.toml",
+    "llm.adding": "Ajout…",
+    "llm.plusAdd": "+ Ajouter",
     // @fr-end
   },
   {
@@ -268,6 +270,8 @@ export const llm = screen(
     "llm.keyLabel": "API key {provider}",
     "llm.pricingHide": "Hide pricing.toml",
     "llm.pricingEdit": "Edit pricing.toml",
+    "llm.adding": "Adding…",
+    "llm.plusAdd": "+ Add",
     // @en-end
   },
 );

@@ -132,15 +132,15 @@ export function PluginsSection() {
                 <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                   <b>{p.name}</b>
                   {p.version && <span className="muted">v{p.version}</span>}
-                  <span className={p.enabled ? "tag ok" : "tag"}>{p.enabled ? "Actif" : "Inactif"}</span>
-                  <span className="badge">{p.user_installed ? "Utilisateur" : t("settings.builtIn")}</span>
+                  <span className={p.enabled ? "tag ok" : "tag"}>{t(p.enabled ? "settings.active" : "settings.inactive")}</span>
+                  <span className="badge">{p.user_installed ? t("settings.userPlugin") : t("settings.builtIn")}</span>
                   <span className="badge">{p.stage}</span>
                 </div>
                 <button type="button" className="btn btn-sm" onClick={() => selectPlugin(p.name)} disabled={Boolean(p.error)}>
                   {t("common.test")}
                 </button>
               </div>
-              {p.description && <p className="hint">{p.description}</p>}
+              {p.description && <p className="hint" data-i18n-data>{p.description}</p>}
               <p className="plugin-path mono" title={p.path}>
                 {p.path}
               </p>
@@ -208,6 +208,7 @@ export function PluginsSection() {
               <span className="muted">{t("settings.input")}</span>
               <textarea
                 aria-label={t("settings.inputLabel")}
+                data-i18n-data
                 className="code"
                 rows={7}
                 spellCheck={false}

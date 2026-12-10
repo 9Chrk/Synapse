@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PAGES, SECTIONS, type ScreenId } from "../nav";
 import type { SearchHit } from "../ipc/api";
 import { useSy } from "../store";
-import { TOUR_UI } from "../features/tour/steps";
+import { tourUi } from "../features/tour/steps";
 import { Icon, type IconName } from "./Icon";
 import { useT } from "../i18n";
 import { modKey } from "../platform";
@@ -119,7 +119,7 @@ export function Palette({
           toast(fb.text, fb.level);
         },
       },
-      { id: "act-tour", label: TOUR_UI.restart, icon: "onboarding", group: L.t("palette.group.actions"), run: startTour },
+      { id: "act-tour", label: tourUi(L.lang).restart, icon: "onboarding", group: L.t("palette.group.actions"), run: startTour },
       { id: "act-refresh", label: L.t("palette.refresh"), icon: "refresh", group: L.t("palette.group.actions"), run: refresh },
       { id: "kb-palette", label: L.t("palette.kb.palette"), where: `${MOD}K`, icon: "search", group: L.t("palette.group.globalKeys"), run: () => {} },
       { id: "kb-help", label: L.t("palette.kb.help"), where: L.t("palette.key", { key: "?" }), icon: "search", group: L.t("palette.group.globalKeys"), run: () => {} },

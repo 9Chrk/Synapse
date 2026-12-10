@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PAGES } from "../nav";
 import { EMPTY } from "./empty";
 import { GLOSSARY } from "./glossary";
+import { GLOSSARY_EN } from "./glossary.en";
 
 const sources = import.meta.glob("../**/*.tsx", { query: "?raw", import: "default", eager: true }) as Record<string, string>;
 
@@ -17,6 +18,14 @@ function helpUses() {
 }
 
 describe("glossaire", () => {
+  it("existe en anglais pour chaque terme, et seulement ceux-là (T-025)", () => {
+    expect(Object.keys(GLOSSARY_EN).sort()).toEqual(Object.keys(GLOSSARY).sort());
+    for (const e of Object.values(GLOSSARY_EN)) {
+      expect(e.label.trim()).not.toBe("");
+      expect(e.text.trim()).not.toBe("");
+    }
+  });
+
   it("définitions non vides, courtes", () => {
     for (const [k, e] of Object.entries(GLOSSARY)) {
       expect(e.label.trim(), k).not.toBe("");

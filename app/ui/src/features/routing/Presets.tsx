@@ -69,13 +69,13 @@ export function Presets({ dirty, profileRev = 0, onApplied }: { dirty: boolean; 
             return (
               <article key={p.id} className="card preset">
                 <header>
-                  <b>{p.name}</b>
+                  <b data-i18n-data>{p.name}</b>
                   <span className="spacer" />
                   {p.applied && <span className="tag tag-ok">{t("routing.added")}</span>}
                 </header>
-                <p>{p.summary}</p>
+                <p data-i18n-data>{p.summary}</p>
                 <span className="hint">
-                  {t("routing.for")} {p.audience} · {countLabel(p, t)}
+                  {t("routing.for")} <span data-i18n-data>{p.audience}</span> · {countLabel(p, t)}
                 </span>
                 {isOpen && (
                   <div className="preset-preview" role="group" aria-label={t("routing.previewOf", { name: p.name })}>
@@ -113,8 +113,8 @@ export function Presets({ dirty, profileRev = 0, onApplied }: { dirty: boolean; 
                       </button>
                     </>
                   ) : (
-                    <button className="btn btn-sm" onClick={() => preview(p.id)} disabled={!canAdd(p, dirty)} aria-label={`Ajouter ${p.name}`}>
-                      {p.applied ? t("routing.alreadyAdded") : "Ajouter"}
+                    <button className="btn btn-sm" onClick={() => preview(p.id)} disabled={!canAdd(p, dirty)} aria-label={t("routing.addPreset", { name: p.name })} data-i18n-data>
+                      {p.applied ? t("routing.alreadyAdded") : t("common.add")}
                     </button>
                   )}
                 </footer>

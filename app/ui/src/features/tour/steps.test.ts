@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PAGES } from "../../nav";
+import { TOUR_TEXT_EN } from "./steps.en";
 import { TOUR_STEPS } from "./steps";
 
 // Sources des écrans (hors tests) : une étape dont la cible n'existe nulle part resterait sans projecteur.
@@ -26,5 +27,8 @@ describe("visite guidée", () => {
       expect(s.title.trim(), s.id).not.toBe("");
       expect(s.body.trim(), s.id).not.toBe("");
     }
+  });
+  it("chaque étape a son texte anglais, sans étape orpheline (T-025)", () => {
+    expect(Object.keys(TOUR_TEXT_EN).sort()).toEqual(TOUR_STEPS.map((s) => s.id).sort());
   });
 });

@@ -1,5 +1,7 @@
 // Contenu de la visite guidée (lot C1). Ajouter une étape = une entrée ici + un `data-tour` sur l'élément
 // (docs/extending/add-tour-step.md). Tous les textes de la visite vivent dans ce fichier.
+import { TOUR_TEXT_EN, TOUR_UI_EN } from "./steps.en";
+
 export type Placement = "top" | "bottom" | "left" | "right";
 
 export interface TourStep {
@@ -136,3 +138,13 @@ export const TOUR_STEPS: TourStep[] = [
     placement: "top",
   },
 ];
+
+/** Libellés de la visite dans la langue demandée. */
+export function tourUi(lang: string): typeof TOUR_UI {
+  return lang === "en" ? TOUR_UI_EN : TOUR_UI;
+}
+
+/** Titre et texte d'une étape dans la langue demandée (repli sur le français). */
+export function stepText(step: TourStep, lang: string): { title: string; body: string } {
+  return (lang === "en" ? TOUR_TEXT_EN[step.id] : undefined) ?? { title: step.title, body: step.body };
+}

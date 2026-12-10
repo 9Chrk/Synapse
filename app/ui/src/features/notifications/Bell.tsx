@@ -8,7 +8,7 @@ export const ANNOUNCE_MS = 5000;
 
 export function Bell() {
   const { open, unseen, centerOpen, openCenter, closeCenter } = useNotifications();
-  const { t } = useT();
+  const { t, lang } = useT();
   const label = t("notif.bellLabel", { open, unseen: t(unseen > 1 ? "notif.newMany" : "notif.newOne", { n: unseen }) });
   const [said, setSaid] = useState(label);
   const last = useRef(0);
@@ -20,6 +20,11 @@ export function Bell() {
     }, wait);
     return () => window.clearTimeout(id);
   }, [label]);
+  // Changement de langue : la région annoncée suit aussitôt, sans attendre la fenêtre de 5 s.
+  useEffect(() => {
+    setSaid(label);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lang]);
   return (
     <>
       <button
