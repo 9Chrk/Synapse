@@ -13,6 +13,7 @@ import { watch } from "./screens/watch";
 import { machine } from "./screens/machine";
 import { queue } from "./screens/queue";
 import { audit } from "./screens/audit";
+import { notif } from "./screens/notif";
 // Dictionnaire de référence (français). Les textes propres à un écran vivent dans `screens/<écran>.ts`. Toute clé ajoutée ici doit exister dans `en.ts` :
 // TypeScript le vérifie (`Dict`), et `i18n.test.ts` contrôle aussi les variables `{x}`.
 /** Textes de la coquille, de la navigation, de la Palette et des mises à jour (socle T-021). */
@@ -151,5 +152,6 @@ export const fr = {
   ...machine.fr,
   ...queue.fr,
   ...audit.fr,
+  ...notif.fr,
   // @screens-fr
 };

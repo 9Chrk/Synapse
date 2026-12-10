@@ -379,9 +379,9 @@ export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
         )}
         {failed > 0 && (
           <button className="hm-fail" onClick={() => openCenter(undefined, "error")} tabIndex={inspecting ? -1 : 0}>
-            <span className="hm-fail-head"><span aria-hidden="true">⨯</span> {headline(failed)}</span>
+            <span className="hm-fail-head"><span aria-hidden="true">⨯</span> {headline(failed, t)}</span>
             <span className="hm-fail-go">{t("home.see")}</span>
-            <span className="hm-fail-sum">{summarize(failureGroups)}</span>
+            <span className="hm-fail-sum">{summarize(failureGroups, 3, t)}</span>
           </button>
         )}
         {recent.length === 0 ? (

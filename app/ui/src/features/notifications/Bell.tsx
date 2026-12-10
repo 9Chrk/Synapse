@@ -2,12 +2,14 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { useNotifications } from "./NotificationsProvider";
+import { useT } from "../../i18n";
 
 export const ANNOUNCE_MS = 5000;
 
 export function Bell() {
   const { open, unseen, centerOpen, openCenter, closeCenter } = useNotifications();
-  const label = `Notifications : ${open} à traiter, ${unseen} ${unseen > 1 ? "nouvelles" : "nouvelle"}`;
+  const { t } = useT();
+  const label = t("notif.bellLabel", { open, unseen: t(unseen > 1 ? "notif.newMany" : "notif.newOne", { n: unseen }) });
   const [said, setSaid] = useState(label);
   const last = useRef(0);
   useEffect(() => {
@@ -23,7 +25,7 @@ export function Bell() {
       <button
         className={`btn btn-ghost nbell${unseen ? " hot" : ""}`}
         aria-label={label}
-        title="Notifications (⌘⇧N)"
+        title={t("notif.bellTitle")}
         aria-haspopup="dialog"
         aria-expanded={centerOpen}
         onClick={() => (centerOpen ? closeCenter() : openCenter())}

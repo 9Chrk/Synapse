@@ -1,6 +1,7 @@
 // État et actions du centre de notifications.
 // Échecs ouverts chargés via `listOpenFailures`, tenus à jour par `job_updated`, réconciliés
 // avec `status.failed_open` ; notices de session issues du `feed` ; toasts en rafale.
+import { useT } from "../../i18n";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useSy, type FeedItem } from "../../store";
 import type { Event } from "../../ipc/api";
@@ -88,6 +89,7 @@ const parseDate = (iso: string | null | undefined): number => {
 };
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
+  const { t: tr } = useT();
   const { b, status, jobs, feed } = useSy();
   const [jobNotices, setJobNotices] = useState<Notice[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -205,7 +207,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
   const unseen = useMemo(() => groups.reduce((a, g) => a + g.unseen, 0), [groups]);
   const loadedFailures = jobNotices.length;
   const failures = loaded && loadedFailures < LOAD_CAP ? loadedFailures : Math.max(status?.failed_open ?? 0, loadedFailures);
-  const truncated = loadedFailures >= LOAD_CAP ? truncationNote(status?.failed_open ?? 0, loadedFailures) : null;
+  const truncated = loadedFailures >= LOAD_CAP ? truncationNote(status?.failed_open ?? 0, loadedFailures, tr) : null;
 
   const markSeenAt = useCallback(
     async (at: number) => {
@@ -213,7 +215,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       try {
         await b?.markNotificationsSeen(new Date(at).toISOString());
       } catch (e) {
-        say(ipcErrorMessage("effacer", e), "error");
+        say(ipcErrorMessage("effacer", e, tr), "error");
       }
     },
     [b, say],
@@ -268,13 +270,13 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
           await b?.ackJobs(jobIds, true);
         } catch (e) {
           restore();
-          say(ipcErrorMessage("effacer", e), "error");
+          say(ipcErrorMessage("effacer", e, tr), "error");
           return;
         } finally {
           pending.current--;
         }
       }
-      say(dismissMessage(nRemoved), "info", () => {
+      say(dismissMessage(nRemoved, tr), "info", () => {
         dismissFlash();
         void (async () => {
           if (jobIds.length) {
@@ -282,7 +284,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
             try {
               await b?.ackJobs(jobIds, false);
             } catch (e) {
-              say(ipcErrorMessage("effacer", e), "error");
+              say(ipcErrorMessage("effacer", e, tr), "error");
               return;
             } finally {
               pending.current--;
@@ -313,8 +315,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       const failedIds = new Set(results.filter((r) => !r.ok).map((r) => r.item));
       if (failedIds.size) commit(undoDismiss(noticesRef.current, removed.filter((n) => failedIds.has(n.id))));
       const firstErr = results.find((r) => !r.ok);
-      if (firstErr && !firstErr.ok && failedIds.size === todo.length) say(ipcErrorMessage("relancer", firstErr.error), "error");
-      else say(retryMessage(todo.length - failedIds.size, failedIds.size), "info");
+      if (firstErr && !firstErr.ok && failedIds.size === todo.length) say(ipcErrorMessage("relancer", firstErr.error, tr), "error");
+      else say(retryMessage(todo.length - failedIds.size, failedIds.size, tr), "info");
     },
     [b, commit, say],
   );

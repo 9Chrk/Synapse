@@ -142,7 +142,7 @@ export function Vaults({ go }: ScreenProps) {
           </header>
           <ol className="vx-items" onKeyDown={onListKey} aria-label={t("vaults.listLabel")}>
             {p.vaults.map((x) => {
-              const hl = healthOf(health[x.id]);
+              const hl = healthOf(health[x.id], t);
               const on = x.id === selId;
               return (
                 <li key={x.id}>
@@ -164,7 +164,7 @@ export function Vaults({ go }: ScreenProps) {
                         ))}
                       </span>
                       <span className="vx-item-meta">
-                        <span aria-hidden="true">{SENS_GLYPH[x.sensitivity]}</span> {SENS_LABEL[x.sensitivity]}
+                        <span aria-hidden="true">{SENS_GLYPH[x.sensitivity]}</span> {t(SENS_LABEL[x.sensitivity])}
                       </span>
                     </span>
                   </button>
@@ -225,7 +225,7 @@ export function Vaults({ go }: ScreenProps) {
                 )
                   .then(() => b.backupVaults(v.id, push))
                   .then((reports) => {
-                    const fb = backupFeedback(reports);
+                    const fb = backupFeedback(reports, t);
                     toast(fb.text, fb.level);
                     return reports[0] ?? null;
                   })
@@ -287,7 +287,7 @@ function AddExisting({
   const cands = det ? candidatesOf(det) : [];
   const chosen = cands.filter((c) => !c.already && pick[c.path]?.on);
   const ids = chosen.map((c) => pick[c.path].id);
-  const errs = Object.fromEntries(chosen.map((c, i) => [c.path, idError(ids[i], [...taken, ...ids.filter((_, j) => j !== i)])]));
+  const errs = Object.fromEntries(chosen.map((c, i) => [c.path, idError(ids[i], [...taken, ...ids.filter((_, j) => j !== i)], t)]));
   const ok = chosen.length > 0 && Object.values(errs).every((e) => !e) && !blocked;
 
   useEffect(() => {
@@ -329,7 +329,7 @@ function AddExisting({
       </form>
       {det && (
         <div className="sy-detect">
-          <p className={det.kind === "none" ? "sy-warn" : ""}>{detectionTitle(det)}</p>
+          <p className={det.kind === "none" ? "sy-warn" : ""}>{detectionTitle(det, t)}</p>
           {cands.length > 0 && (
             <ul className="sy-cands">
               {cands.map((c: VaultCandidate) => {
@@ -439,9 +439,10 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
       ? idError(
           renaming,
           p.vaults.filter((x) => x.id !== v.id).map((x) => x.id),
+          t,
         )
       : null;
-  const hl = healthOf(health);
+  const hl = healthOf(health, t);
 
   return (
     <article className="vx-card" aria-label={v.id}>
@@ -529,8 +530,8 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
           options={(["public", "private", "secret"] as const).map((s) => ({
             id: s,
             glyph: SENS_GLYPH[s],
-            title: SENS_LABEL[s],
-            sub: SENS_HELP[s],
+            title: t(SENS_LABEL[s]),
+            sub: t(SENS_HELP[s]),
           }))}
         />
         <Choice
@@ -540,8 +541,8 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
           options={(["review", "auto", "never_llm"] as const).map((s) => ({
             id: s,
             glyph: POLICY_GLYPH[s],
-            title: POLICY_LABEL[s],
-            sub: POLICY_HELP[s],
+            title: t(POLICY_LABEL[s]),
+            sub: t(POLICY_HELP[s]),
           }))}
         />
         {v.policy === "auto" && (
@@ -606,7 +607,7 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
           </button>
           {syncReport && (
             <span className={syncReport.conflict || syncReport.error ? "callout warn" : "hint"} role="status">
-              {backupFeedback([syncReport]).text}
+              {backupFeedback([syncReport], t).text}
             </span>
           )}
         </div>
@@ -708,7 +709,7 @@ function Feeds({ p, v, roles, edit, go }: { p: ProfileJson; v: VaultCfg; roles: 
         icon="drop"
         on={isDefault}
         title={t("vaults.noDestTitle")}
-        sub={isDefault ? t("vaults.noDestSub") : ROLE_HELP.default}
+        sub={isDefault ? t("vaults.noDestSub") : t(ROLE_HELP.default)}
         action={
           isDefault ? (
             <span className="vx-lock" title={t("vaults.defaultLock")}>
@@ -764,14 +765,14 @@ function Feeds({ p, v, roles, edit, go }: { p: ProfileJson; v: VaultCfg; roles: 
         icon="models"
         on={roles.includes("agent_memory")}
         title={t("vaults.agentSessions")}
-        sub={ROLE_HELP.agent_memory}
+        sub={t(ROLE_HELP.agent_memory)}
         action={<Toggle on={roles.includes("agent_memory")} label={t("vaults.agentMemory")} onChange={(x) => role("agent_memory", x)} />}
       />
       <FeedRow
         icon="settings"
         on={roles.includes("preferences")}
         title={t("vaults.prefsFound")}
-        sub={ROLE_HELP.preferences}
+        sub={t(ROLE_HELP.preferences)}
         action={<Toggle on={roles.includes("preferences")} label={t("vaults.prefs")} onChange={(x) => role("preferences", x)} />}
       />
       <li className="vx-sink" aria-hidden="true">
@@ -912,29 +913,29 @@ function Advanced({ p, v, set }: { p: ProfileJson; v: VaultCfg; set: SetV }) {
             })
           }
         >
-          <option value="">{t("vaults.likeGlobal")}{LLM_POLICY_LABEL[p.llm.policy]})</option>
+          <option value="">{t("vaults.likeGlobal")}{t(LLM_POLICY_LABEL[p.llm.policy])})</option>
           {(Object.keys(LLM_POLICY_LABEL) as LlmPolicy[]).map((k) => (
             <option key={k} value={k}>
-              {LLM_POLICY_LABEL[k]}
+              {t(LLM_POLICY_LABEL[k])}
             </option>
           ))}
         </select>
       </Field>
       <Field label={t("vaults.taskModel")}>
         <div className="sy-tasks">
-          {TASKS.map((t) => (
-            <label key={t} className="sy-inline">
-              {TASK_LABEL[t]}
+          {TASKS.map((task) => (
+            <label key={task} className="sy-inline">
+              {t(TASK_LABEL[task])}
               <select
-                value={routing[t] ?? ""}
+                value={routing[task] ?? ""}
                 onChange={(e) => {
                   const next = { ...routing };
-                  if (e.target.value) next[t] = e.target.value;
-                  else delete next[t];
+                  if (e.target.value) next[task] = e.target.value;
+                  else delete next[task];
                   set({ llm_routing: next });
                 }}
               >
-                <option value="">global{p.llm.routing[t] ? ` (${p.llm.routing[t]})` : ""}</option>
+                <option value="">{t("vaults.global")}{p.llm.routing[task] ? ` (${p.llm.routing[task]})` : ""}</option>
                 {p.providers.map((pr) => (
                   <option key={pr.id} value={pr.id}>
                     {pr.id}
