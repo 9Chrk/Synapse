@@ -35,6 +35,7 @@ lint:
     cargo fmt --all --check
     cargo clippy --workspace --all-targets -- -D warnings
     ./scripts/check-boundaries.sh
+    sh scripts/test-release-scripts.sh
 
 # Audit supply-chain (nécessite le réseau pour la base d'avis).
 audit:

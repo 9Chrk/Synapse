@@ -15,6 +15,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Vérifier la cohérence tag / Cargo.toml / tauri.conf.json
         run: ./scripts/check-release-version.sh "${{ github.ref_name }}"
+      - name: Vérifier les notes de version (section du CHANGELOG)
+        run: sh scripts/release-notes.sh "${{ github.ref_name }}"
   build:
     needs: verify-version
     strategy:
@@ -34,6 +36,15 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: npm --prefix app/ui ci
+      - name: Notes de version depuis CHANGELOG.md
+        id: notes
+        shell: bash
+        run: |
+          {
+            echo "body<<SY_NOTES_EOF"
+            sh scripts/release-notes.sh "${{ github.ref_name }}"
+            echo "SY_NOTES_EOF"
+          } >> "$GITHUB_OUTPUT"
       - name: Construire la CLI sy (macOS universal)
         if: matrix.os == 'macos-latest'
         run: |
@@ -82,6 +93,7 @@ jobs:
           tauriScript: ../ui/node_modules/.bin/tauri
           tagName: ${{ github.ref_name }}
           releaseName: "Synapse ${{ github.ref_name }}"
+          releaseBody: ${{ steps.notes.outputs.body }}
           releaseDraft: true
           args: ${{ matrix.args }} --config tauri.cli.conf.json
       - name: Signer l'installeur et écrire le fragment de mise à jour (ADR 0009)
@@ -140,3 +152,33 @@ jobs:
           cp sbom/*.cdx.json dl/ 2>/dev/null || true
           (cd dl && sha256sum * > SHA256SUMS)
           gh release upload "${{ github.ref_name }}" dl/SHA256SUMS sbom/*.cdx.json --clobber
+  distribution-manifests:
+    # Homebrew Cask + Winget, prêts à pousser à la main (tap personnel, PR winget-pkgs) : rien n'est publié.
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Générer les manifestes depuis les installeurs de la release
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          mkdir -p dl
+          gh release download "${{ github.ref_name }}" -D dl --pattern '*.dmg' --pattern '*.msi'
+          sh scripts/package-manifests.sh "${{ github.ref_name }}" "$(ls dl/*.dmg | head -1)" "$(ls dl/*.msi | head -1)" manifests
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distribution-manifests
+          path: manifests/
+  verify-assets:
+    # Dernier contrôle avant de publier le brouillon : assets complets et SHA256SUMS cohérent.
+    needs: [update-manifest, checksums-sbom]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Contrôler la release brouillon
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          mkdir -p dl
+          gh release download "${{ github.ref_name }}" -D dl
+          signed=""
+          [ -f dl/latest.json ] && signed="--signed"
+          sh scripts/check-release-assets.sh dl "${{ github.ref_name }}" $signed

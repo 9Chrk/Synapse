@@ -141,7 +141,7 @@ flowchart LR
 ---
 
 ### T-024 · Distribution complète (Homebrew Cask, Winget, notes de release auto) & livraison V1.0.0
-- statut : à faire
+- statut : en cours — outillage prêt (2026-12-10 : notes auto, manifestes Homebrew / Winget, contrôle des assets, doc) ; reste la livraison `sy-v1.0.0` (versions, tag, secrets de signature) après T-018 / DA
 - propriétaire : —
 - dépend de : T-003, T-022, T-023
 - phase : 7

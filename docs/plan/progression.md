@@ -1,5 +1,10 @@
 # Progression — Synapse
 
+## 2026-12-10 · `T-024` (outillage de release, rien de publié)
+
+- **Fait** : `scripts/release-notes.sh` (section du CHANGELOG → corps de la release, tag refusé sans notes), `scripts/package-manifests.sh` (Cask Homebrew + manifeste Winget 1.6, SHA-256 calculés), `scripts/check-release-assets.sh` (assets complets, `SHA256SUMS` cohérent, `latest.json` 4 plateformes) ; branchés dans `synapse-release.yml` (jobs `distribution-manifests`, `verify-assets`) ; autotest `scripts/test-release-scripts.sh` dans `just lint`. `docs/RELEASE.md` et `INSTALL.md` à jour.
+- **Reste** : livraison `sy-v1.0.0` — passer les versions à 1.0.0, clés minisign et certificats en secrets, tag, puis pousser le Cask (tap `9Chrk/homebrew-tap`) et la PR Winget. Après la DA et T-018.
+
 ## 2026-12-10 · CI locale (`just ci-local`) et correctifs de dépendances
 
 - **Fait** : `scripts/ci-local.sh` et `ci/` rejouent `synapse-ci.yml` sur un clone propre du commit, sur le poste (`test_core`, `ui`, `tauri_check`) et dans un conteneur Linux Docker/Colima (`lint`, `test_core`, `ui`, `tauri_check`, `bindings`, `supply_chain`, `windows_check` par compilation croisée mingw). `--report` publie les statuts `local-ci/host` et `local-ci/linux` sur le commit GitHub. `synapse-ci.yml` passe en déclenchement manuel ; les releases restent sur GitHub Actions. Mise à jour de `serde_json` / `serde` (#22) pour trois avis RUSTSEC.
