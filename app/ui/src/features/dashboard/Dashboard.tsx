@@ -426,7 +426,7 @@ export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
                         )}
                       </span>
                       <span className="hm-node-meta">
-                        <b>{STATE_LABEL[j.state]}</b>
+                        <b>{t(STATE_LABEL[j.state])}</b>
                         {j.vault ? ` · ${j.vault}` : ""}
                         {tone === "live" ? ` · ${STAGE_LABEL[j.stage] ?? j.stage}` : ""}
                       </span>

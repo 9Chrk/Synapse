@@ -4,6 +4,7 @@ import { EMPTY } from "../help/empty";
 import { panelKey, usePref } from "./collapse";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
+import { useT } from "../i18n";
 
 export interface PanelProps {
   title: string;
@@ -75,7 +76,8 @@ export function Panel({ title, actions, children, id, collapsible = true, defaul
 }
 
 export function StateTag({ job }: { job: Job }) {
-  return <span className={`tag tag-${job.state}`}>{STATE_LABEL[job.state]}</span>;
+  const { t } = useT();
+  return <span className={`tag tag-${job.state}`}>{t(STATE_LABEL[job.state])}</span>;
 }
 
 const STAGES = ["detect", "convert", "archive", "redact", "classify", "route", "distill", "plan", "review", "apply", "garden"] as const;

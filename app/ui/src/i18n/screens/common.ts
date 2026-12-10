@@ -47,6 +47,15 @@ export const common = screen(
     "time.min": "il y a {n} min",
     "time.hours": "il y a {n} h",
     "time.days": "il y a {n} j",
+    "common.stateQueued": "en file",
+    "common.stateRunning": "en cours",
+    "common.statePaused": "en pause",
+    "common.stateWaitingBudget": "budget",
+    "common.stateNeedsReview": "à revoir",
+    "common.stateApplied": "appliqué",
+    "common.stateFailed": "échec",
+    "common.stateCancelled": "annulé",
+    "common.stateSkipped": "ignoré",
     // @fr-end
   },
   {
@@ -94,6 +103,15 @@ export const common = screen(
     "time.min": "{n} min ago",
     "time.hours": "{n} h ago",
     "time.days": "{n} d ago",
+    "common.stateQueued": "queued",
+    "common.stateRunning": "running",
+    "common.statePaused": "paused",
+    "common.stateWaitingBudget": "budget",
+    "common.stateNeedsReview": "to review",
+    "common.stateApplied": "applied",
+    "common.stateFailed": "failed",
+    "common.stateCancelled": "cancelled",
+    "common.stateSkipped": "skipped",
     // @en-end
   },
 );

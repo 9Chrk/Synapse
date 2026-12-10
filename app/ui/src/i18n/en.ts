@@ -12,6 +12,9 @@ import { search } from "./screens/search";
 import { routing } from "./screens/routing";
 import { history } from "./screens/history";
 import { watch } from "./screens/watch";
+import { machine } from "./screens/machine";
+import { queue } from "./screens/queue";
+import { audit } from "./screens/audit";
 
 // Traduction anglaise : `Dict` impose exactement les clés de `fr.ts` (ni manque, ni surplus).
 /** Traduction du socle (`frCore`). */
@@ -142,5 +145,8 @@ export const en: Dict = {
   ...routing.en,
   ...history.en,
   ...watch.en,
+  ...machine.en,
+  ...queue.en,
+  ...audit.en,
   // @screens-en
 };

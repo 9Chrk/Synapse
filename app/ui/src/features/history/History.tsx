@@ -143,7 +143,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
     b!
       .purge(job)
       .then((r) => {
-        toast(purgeMessage(r), r.errors.length > 0 ? "warn" : "ok");
+        toast(purgeMessage(r, t), r.errors.length > 0 ? "warn" : "ok");
         refresh();
         load();
       })
@@ -255,7 +255,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
                       <span className="hist-name" title={e.source_name}>
                         {e.source_name}
                       </span>
-                      <span className={`tag tag-${e.state}`}>{STATE_LABEL[e.state]}</span>
+                      <span className={`tag tag-${e.state}`}>{t(STATE_LABEL[e.state])}</span>
                       <span className="hist-vault">{e.vault_name ?? e.vault_id ?? "—"}</span>
                       <span className="hist-files">{filesSummary(e, t)}</span>
                       <time className="hist-date">{fmtDate(e.updated_at, locale)}</time>

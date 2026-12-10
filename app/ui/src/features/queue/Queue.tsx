@@ -6,27 +6,30 @@ import { Empty, Panel, StageBar, StateTag } from "../../components/ui";
 import { Pager } from "../../components/Pager";
 import { Icon } from "../../components/Icon";
 import type { ScreenProps } from "../../nav";
+import type { Key } from "../../i18n";
+import { useT } from "../../i18n";
 
 /** États « en cours » : ce qui demande encore du travail. À revoir → À réviser ; terminé → Historique. */
 export const ACTIVE: JobState[] = ["queued", "running", "paused", "waiting_budget", "failed"];
 
 const PAGE = 50;
-const STAGE_LABEL: Record<Job["stage"], string> = {
-  detect: "Détection",
-  convert: "Conversion",
-  archive: "Archivage",
-  redact: "Masquage",
-  classify: "Classement",
-  route: "Aiguillage",
-  distill: "Synthèse",
-  plan: "Plan",
-  review: "Revue",
-  apply: "Écriture",
-  garden: "Jardinage",
+const STAGE_LABEL: Record<Job["stage"], Key> = {
+  detect: "queue.stageDetect",
+  convert: "queue.stageConvert",
+  archive: "queue.stageArchive",
+  redact: "queue.stageRedact",
+  classify: "queue.stageClassify",
+  route: "queue.stageRoute",
+  distill: "queue.stageDistill",
+  plan: "queue.stagePlan",
+  review: "queue.stageReview",
+  apply: "queue.stageApply",
+  garden: "queue.stageGarden",
 };
 
 /** En cours : jobs actifs, estimation tokens, réessayer / annuler / prioriser. Une fonction, un seul écran. */
 export function Queue({ go }: ScreenProps) {
+  const { t } = useT();
   const { b, jobs, status, lastSyncedAt, toast, refresh } = useSy();
   const [f, setF] = useState<JobState | "all">("all");
   const [page, setPage] = useState(0);
@@ -110,7 +113,7 @@ export function Queue({ go }: ScreenProps) {
     setConfirmId(null);
     try {
       const r = await b!.purge(id);
-      toast(purgeMessage(r), r.errors.length > 0 ? "warn" : "ok");
+      toast(purgeMessage(r, t), r.errors.length > 0 ? "warn" : "ok");
       setReloadTick((n) => n + 1);
       void refresh();
     } catch (e) {
@@ -121,7 +124,7 @@ export function Queue({ go }: ScreenProps) {
   const doRetryFailed = async () => {
     try {
       const n = await b!.retryFailed();
-      toast(`${n} job(s) relancé(s)`, "ok");
+      toast(t("queue.nRetried", { n }), "ok");
       setReloadTick((n) => n + 1);
       void refresh();
     } catch (e) {
@@ -136,15 +139,15 @@ export function Queue({ go }: ScreenProps) {
   return (
     <Panel
       plain
-      title="Jobs en cours"
+      title={t("queue.running")}
       actions={
         <>
-          <div className="chips" role="tablist" aria-label="Filtrer par état">
+          <div className="chips" role="tablist" aria-label={t("queue.filterState")}>
             {(["all", ...ACTIVE] as const).map((x) => {
               const n = x === "all" ? totalActive : (status?.counts[x] ?? 0);
               return (
                 <button key={x} role="tab" aria-selected={f === x} className={`chip ${f === x ? "on" : ""}`} onClick={() => setF(x)}>
-                  {x === "all" ? "Tous" : STATE_LABEL[x]}
+                  {x === "all" ? t("common.all") : t(STATE_LABEL[x])}
                   {n > 0 && <span className="chip-n">{n}</span>}
                 </button>
               );
@@ -153,37 +156,37 @@ export function Queue({ go }: ScreenProps) {
           <div className="row">
             {failedCount > 0 && (
               <button className="btn btn-sm" onClick={doRetryFailed}>
-                Relancer les échecs ({failedCount})
+                {t("queue.retryFailed", { n: failedCount })}
               </button>
             )}
-            <span className="muted">≈ {fmtTokens(status?.pending_tokens ?? 0)} tokens en attente</span>
+            <span className="muted">{t("queue.pendingTokens", { n: fmtTokens(status?.pending_tokens ?? 0) })}</span>
             {toReview > 0 && (
               <button className="btn btn-sm btn-ghost" onClick={() => go("review")}>
-                {toReview} à réviser
+                {t("queue.toReview", { n: toReview })}
                 <Icon name="chevron" size={12} className="ico-next" />
               </button>
             )}
             <button className="btn btn-sm btn-ghost" onClick={() => go("history")}>
-              Terminés
+              {t("queue.finished")}
               <Icon name="chevron" size={12} className="ico-next" />
             </button>
           </div>
         </>
       }
     >
-      {list.length === 0 && (f === "all" ? <Empty kind="queue" go={go} /> : <Empty>Aucun job dans cet état.</Empty>)}
+      {list.length === 0 && (f === "all" ? <Empty kind="queue" go={go} /> : <Empty>{t("queue.noJob")}</Empty>)}
       {list.length > 0 && (
         <>
           <div style={{ overflowX: "auto" }}>
             <table className="table">
               <thead>
                 <tr>
-                  <th>Fichier</th>
-                  <th>État</th>
-                  <th>Étape</th>
+                  <th>{t("queue.file")}</th>
+                  <th>{t("queue.state")}</th>
+                  <th>{t("queue.stage")}</th>
                   <th>≈ tokens</th>
-                  <th>Prio</th>
-                  <th>Actions</th>
+                  <th>{t("queue.prio")}</th>
+                  <th>{t("queue.actions")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -199,51 +202,51 @@ export function Queue({ go }: ScreenProps) {
                     <td>
                       <div className="row" style={{ gap: 8 }}>
                         <StageBar job={j} />
-                        <span className="muted" style={{ fontSize: 11.5 }}>{STAGE_LABEL[j.stage]}</span>
+                        <span className="muted" style={{ fontSize: 11.5 }}>{t(STAGE_LABEL[j.stage])}</span>
                       </div>
                     </td>
                     <td>{fmtTokens(j.est_tokens)}</td>
                     <td>{j.priority}</td>
                     <td className="row">
                       {["failed", "cancelled", "waiting_budget", "paused"].includes(j.state) && (
-                        <button className="btn btn-sm" onClick={() => act(b!.retry(j.id), "Relancé")}>
-                          Réessayer
+                        <button className="btn btn-sm" onClick={() => act(b!.retry(j.id), t("queue.retried"))}>
+                          {t("common.retry")}
                         </button>
                       )}
                       {["queued", "paused", "waiting_budget"].includes(j.state) && (
-                        <button className="btn btn-sm" onClick={() => act(b!.setPriority(j.id, j.priority + 10), "Priorité augmentée")} title="Passer devant" aria-label="Prioriser">
+                        <button className="btn btn-sm" onClick={() => act(b!.setPriority(j.id, j.priority + 10), t("queue.prioritized"))} title={t("queue.jumpQueue")} aria-label={t("queue.prioritize")}>
                           <Icon name="send" size={13} />
                         </button>
                       )}
                       {["queued", "running", "paused", "waiting_budget"].includes(j.state) && (
                         <button
                           className="btn btn-sm"
-                          onClick={() => act(b!.cancel(j.id), "Traitement annulé")}
-                          title="Interrompt ce traitement sans supprimer aucun fichier du coffre"
+                          onClick={() => act(b!.cancel(j.id), t("queue.cancelled"))}
+                          title={t("queue.cancelHint")}
                         >
-                          Annuler
+                          {t("common.cancel")}
                         </button>
                       )}
                       {j.state === "failed" && !isPurged(j) &&
                         (confirmId === j.id ? (
-                          <span className="row" role="alertdialog" aria-label="Confirmer la suppression définitive" style={{ gap: 8, flexWrap: "wrap" }}>
+                          <span className="row" role="alertdialog" aria-label={t("queue.confirmDelete")} style={{ gap: 8, flexWrap: "wrap" }}>
                             <span className="muted">
-                              Supprimer définitivement ? Retire ce job, annule ses écritures éventuelles dans le coffre et efface sa copie d'archive (irréversible).
+                              {t("queue.deleteHint")}
                             </span>
                             <button className="btn btn-sm btn-danger" onClick={() => doPurge(j.id)}>
-                              Confirmer la purge
+                              {t("history.confirmPurge")}
                             </button>
                             <button className="btn btn-sm" onClick={() => setConfirmId(null)}>
-                              Garder
+                              {t("queue.keep")}
                             </button>
                           </span>
                         ) : (
                           <button
                             className="btn btn-sm btn-danger"
                             onClick={() => setConfirmId(j.id)}
-                            title="Retire ce job en échec et efface sa copie d'archive brute (irréversible)"
+                            title={t("queue.purgeHint")}
                           >
-                            Purger l'archive
+                            {t("queue.purgeArchive")}
                           </button>
                         ))}
                     </td>
@@ -259,7 +262,7 @@ export function Queue({ go }: ScreenProps) {
             total={usingServerPage && totalForScope > 0 ? totalForScope : !usingServerPage ? list.length : undefined}
             hasNext={hasNext}
             onPage={setPage}
-            label="Pagination des jobs"
+            label={t("queue.pagination")}
           />
         </>
       )}
