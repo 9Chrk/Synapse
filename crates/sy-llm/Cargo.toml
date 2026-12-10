@@ -17,8 +17,11 @@ toml.workspace = true
 ureq = { version = "2", default-features = false, features = ["tls", "json"] }
 url = "2"
 sy-secrets.workspace = true
+minisign-verify = "0.2"
+base64 = "0.22"
 
 [dev-dependencies]
+minisign = "0.7"
 tempfile.workspace = true
 
 

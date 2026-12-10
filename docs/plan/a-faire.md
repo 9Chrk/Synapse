@@ -26,7 +26,7 @@ Objectif de cette vague (`v0.2.0`) : rendre **Synapse** 100 % autonome, installa
 flowchart LR
     subgraph V1["Vague 1 · Autonomie & Zéro Friction (V1)"]
         T001["✓ T-001 · Presets embarqués"] --> T002["✓ T-002 · sy bundlé + install 1 clic"]
-        T002 --> T003["T-003 · Auto-updater 1 clic"]
+        T002 --> T003["✓ T-003 · Auto-updater 1 clic"]
         T004["✓ T-004 · Autostart + daemon install"]
         T005["✓ T-005 · Pont agent-brain"]
         T010["✓ T-010 · Nettoyage ULB/docs"]
@@ -71,43 +71,6 @@ flowchart LR
 ---
 
 ## À faire
-
-### T-003 · Auto-updater en 1 clic dans Synapse (notification discrète + signature minisign + audit)
-- statut : à faire
-- propriétaire : —
-- dépend de : T-002
-- phase : 6
-- critère de fin : quand `profile.app.updates = true`, Synapse vérifie les releases signées côté Rust uniquement (aucune permission `updater:` exposée au front), affiche une notification discrète avec bouton « Mettre à jour et relancer », vérifie la signature minisign, journalise dans `sy audit`, redémarre sur la nouvelle version et resynchronise `sy` si copié ; `synapse-release.yml` produit `latest.json` + `.sig` ; `just lint && just test` (y compris `zero_network` et `check-boundaries.sh`) verts
-- notes : respect strict du modèle de sécurité de Synapse (ADR obligatoire avant implémentation)
-
-**Plan d’implémentation** :
-1. **ADR de sécurité (`docs/adr/0008-auto-updater.md`)** :
-   - Documenter précisément le modèle de menace et les garanties :
-     - Opt-in / désactivable via `profile.app.updates` (défaut `false` en CLI/headless et tests `zero_network`, activable en 1 clic à l’onboarding / Réglages).
-     - **Zéro permission `updater:` dans `app/src-tauri/capabilities/`** : le front ne peut jamais fournir d’URL ni appeler l’updater directement ; il invoque uniquement deux commandes IPC Rust (`check_for_update`, `install_update`).
-     - Endpoint unique figé à la compilation : `https://github.com/9Chrk/synapse/releases/latest/download/latest.json` (HTTPS obligatoire).
-     - **Signature cryptographique minisign obligatoire** (`pubkey` embarquée dans `tauri.conf.json`) : toute archive non signée ou altérée est refusée avant extraction.
-     - Chaque requête de vérification ou téléchargement est inscrite dans `sy audit` (`provider = "updater"`, `host = "github.com"`).
-2. **Backend Tauri (`app/src-tauri/`)** :
-   - Ajouter `tauri-plugin-updater = "2"` et `tauri-plugin-process = "2"` dans `app/src-tauri/Cargo.toml` (vérifier `deny.toml`).
-   - Configurer `bundle.createUpdaterArtifacts = true` et `plugins.updater` (`endpoints`, `pubkey` placeholder documenté si clé non encore générée par Jawad) dans `app/src-tauri/tauri.conf.json`.
-   - Créer `app/src-tauri/src/updater.rs` exposant :
-     - `UpdateInfo` (dans `sy-types`, `ts_rs::TS`) : `current_version`, `latest_version`, `notes`, `published_at`, `available`.
-     - `check_for_update` : refuse si `!profile.app.updates` (sauf appel manuel explicite « Vérifier maintenant » confirmé par l’utilisateur), interroge le plugin côté Rust, enregistre l’événement dans `sy-queue` (`record_egress`), émet l’événement Tauri `synapse://update-available` si une nouvelle version est disponible.
-     - `install_update` : télécharge avec suivi de progression (`synapse://update-progress`), vérifie la signature, installe, resynchronise `sy` si nécessaire (Windows/copie), puis relance via `app.restart()`.
-   - Tâche d’arrière-plan au démarrage : si `profile.app.updates == true`, attendre 8 secondes puis vérifier silencieusement (au plus 1 fois toutes les 12 heures, timestamp en `meta` SQLite). Ne jamais bloquer ni lever de pop-up d’erreur en cas d’absence de réseau !
-   - Mettre à jour `scripts/check-boundaries.sh` si nécessaire pour documenter l’autorisation ciblée de `tauri_plugin_updater` dans `app/src-tauri/src/updater.rs` tout en **maintenant l’interdiction stricte** de `"updater:"` dans `app/src-tauri/capabilities/`.
-3. **CI / Release (`.github/workflows/synapse-release.yml` + `docs/RELEASE.md`)** :
-   - Passer `TAURI_SIGNING_PRIVATE_KEY` et `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` à `tauri-apps/tauri-action@v0` pour produire les `.sig` et `latest.json` automatiquement lors des tags `sy-v*`.
-   - Rédiger `docs/RELEASE.md` expliquant en 10 lignes comment Jawad génère sa paire de clés (`npx tauri signer generate`), colle la clé publique dans `tauri.conf.json` et ajoute les secrets GitHub (minisign + optionnel Apple/Windows).
-4. **UI (`app/ui`)** :
-   - Créer un composant dédié `UpdateBanner.tsx` (et hook `useUpdater.ts`) :
-     - Bandeau/notification discret dans `NotificationCenter` + pastille sur l’icône Réglages : *« Synapse vX.Y.Z disponible — Mettre à jour et relancer »*.
-     - Barre de progression pendant le téléchargement, affichage condensé des notes de version, état d’erreur propre avec bouton « Réessayer ».
-     - Dans `Settings.tsx` : interrupteur « Vérifier automatiquement les mises à jour » (`profile.app.updates`) + bouton « Vérifier maintenant ».
-5. **Documentation & messages existants** : mettre à jour `README.md`, `INSTALL.md`, `docs/ARCHITECTURE.md`, ainsi que les deux messages indiquant aujourd’hui que `app.updates` est « réservé » dans `crates/sy-cli/src/main.rs` (ligne ~767) et `app/ui/src/features/audit/Audit.tsx` (ligne ~32).
-
----
 
 ## Vague 3 — Finition Pixel-Perfect, Accessibilité, Performance & Distribution (V3)
 

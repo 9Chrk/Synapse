@@ -4,6 +4,7 @@ import { shareEventListener } from "./eventChannel";
 // Hors Tauri (navigateur, tests), un backend simulé est utilisé.
 
 import type { CliInstallStatus } from "./generated/CliInstallStatus";
+import type { UpdateInfo } from "./generated/UpdateInfo";
 import type { DropRejection } from "./generated/DropRejection";
 import type { DropReport } from "./generated/DropReport";
 import type { Event } from "./generated/Event";
@@ -56,6 +57,7 @@ import type { UsageDay } from "./generated/UsageDay";
 
 export type {
   CliInstallStatus,
+  UpdateInfo,
   DropRejection,
   DropReport,
   Event,
@@ -393,6 +395,12 @@ export interface Backend {
   cliStatus?(): Promise<CliInstallStatus>;
   /** Installe ou met à jour la CLI `sy` en un clic (lien, ou copie sous Windows). */
   installCli?(): Promise<CliInstallStatus>;
+  /** Vérifie la dernière version publiée (`manual` : bouton « Vérifier maintenant ») ; absente des backends simulés. */
+  checkForUpdate?(manual: boolean): Promise<UpdateInfo>;
+  /** Télécharge, vérifie (minisign) et ouvre l'installeur, puis l'app se ferme ; renvoie le chemin déposé. */
+  installUpdate?(): Promise<string>;
+  /** Active ou coupe la vérification automatique (`app.updates`). */
+  setAutoUpdates?(enabled: boolean): Promise<boolean>;
   /** Ouvre une note trouvée par la recherche (le moteur vérifie qu'elle existe dans le coffre). */
   openNote(vault: string, path: string): Promise<void>;
   /** Lit le contenu Markdown brut d'une note du coffre (lecture seule). */
@@ -506,6 +514,9 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     setEmbedModel: (model) => invoke("set_embed_model", { model }),
     cliStatus: () => invoke("cli_status"),
     installCli: () => invoke("install_cli"),
+    checkForUpdate: (manual) => invoke("check_for_update", { manual }),
+    installUpdate: () => invoke("install_update"),
+    setAutoUpdates: (enabled) => invoke("set_auto_updates", { enabled }),
     searchNotesReport: (query, vault, limit) => invoke("search_notes_report", { query, vault: vault ?? null, limit: limit ?? 30 }),
     openNote: (vault, path) => invoke("open_note", { vault, path }),
     readNote: (vault, path) => invoke("read_note", { vault, path }),

@@ -1,0 +1,108 @@
+//! Remise de l'installeur de mise à jour à l'OS (T-003, ADR 0009).
+//!
+//! Les octets reçus ont **déjà** été vérifiés (signature minisign) par `sy-llm::update`.
+//! Ici : écriture atomique dans `~/Downloads/` (nom de fichier strictement contrôlé), puis
+//! ouverture par l'outil standard de l'OS (`open`, `xdg-open`, `explorer.exe`) dans le bac à
+//! sable de sous-process. L'app se ferme ensuite pour laisser l'installeur la remplacer.
+
+use crate::cli_install::user_home;
+use crate::{run_sandboxed, RunSpec};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+use sy_types::provider::CancelToken;
+use sy_types::{SyError, SyResult};
+
+/// Extensions d'installeur acceptées.
+const EXTENSIONS: &[&str] = &[".dmg", ".msi", ".exe", ".AppImage", ".deb", ".rpm"];
+
+/// Nom de fichier sûr : caractères `[A-Za-z0-9._-]`, sans `..`, avec une extension d'installeur.
+pub fn safe_installer_name(name: &str) -> SyResult<&str> {
+    let ok_chars = !name.is_empty() && name.len() <= 128 && name.chars().all(|c| c.is_ascii_alphanumeric() || "._-".contains(c));
+    if !ok_chars || name.contains("..") || name.starts_with('.') || !EXTENSIONS.iter().any(|e| name.ends_with(e)) {
+        return Err(SyError::Other(format!("nom d'installeur refusé : {name:?}")));
+    }
+    Ok(name)
+}
+
+/// Dossier de dépôt : `~/Downloads` s'il existe, sinon le dossier personnel.
+pub fn download_dir() -> SyResult<PathBuf> {
+    let home = user_home()?;
+    let dl = home.join("Downloads");
+    Ok(if dl.is_dir() { dl } else { home })
+}
+
+/// Écrit l'installeur de façon atomique (temporaire puis `rename`) et le rend exécutable si besoin.
+pub fn stage_installer(dir: &Path, name: &str, bytes: &[u8]) -> SyResult<PathBuf> {
+    let name = safe_installer_name(name)?;
+    let target = dir.join(name);
+    let tmp = dir.join(format!(".{name}.part-{}", std::process::id()));
+    std::fs::write(&tmp, bytes).map_err(|e| SyError::Other(format!("écriture {} : {e}", tmp.display())))?;
+    #[cfg(unix)]
+    if name.ends_with(".AppImage") {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755));
+    }
+    std::fs::rename(&tmp, &target).map_err(|e| {
+        let _ = std::fs::remove_file(&tmp);
+        SyError::Other(format!("installation {} : {e}", target.display()))
+    })?;
+    Ok(target)
+}
+
+/// Programme d'ouverture standard de l'OS.
+fn opener() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(windows) {
+        "explorer.exe"
+    } else {
+        "xdg-open"
+    }
+}
+
+/// Ouvre l'installeur déposé (sans shell, dans le bac à sable de sous-process).
+pub fn open_installer(path: &Path) -> SyResult<()> {
+    let out = run_sandboxed(
+        RunSpec {
+            program: Path::new(opener()),
+            args: vec![path.display().to_string()],
+            stdin: None,
+            extra_env: &["DISPLAY", "WAYLAND_DISPLAY", "XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"],
+            timeout: Duration::from_secs(20),
+            cwd: None,
+        },
+        &CancelToken::new(),
+    )?;
+    // explorer.exe rend un code non nul même en cas de succès : seul le lancement compte sous Windows.
+    if out.status != Some(0) && !cfg!(windows) {
+        return Err(SyError::Other(format!("ouverture de l'installeur impossible ({}) : {}", opener(), out.stderr.trim())));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Noms acceptés et refusés (traversée, caractères, extension).
+    #[test]
+    fn installer_names_are_strictly_checked() {
+        for ok in ["Synapse_1.0.0_universal.dmg", "Synapse_1.0.0_x64_en-US.msi", "synapse_1.0.0_amd64.AppImage"] {
+            assert!(safe_installer_name(ok).is_ok(), "{ok}");
+        }
+        for bad in ["", "../x.dmg", "a/b.dmg", ".hidden.dmg", "x.sh", "x..dmg", "ünï.dmg", "x y.dmg"] {
+            assert!(safe_installer_name(bad).is_err(), "{bad} doit être refusé");
+        }
+    }
+
+    /// Dépôt atomique : contenu exact, aucun fichier temporaire résiduel.
+    #[test]
+    fn staging_writes_atomically() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = stage_installer(dir.path(), "Synapse_9.0.0.dmg", b"payload").unwrap();
+        assert_eq!(std::fs::read(&p).unwrap(), b"payload");
+        let names: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(names.len(), 1);
+        assert!(stage_installer(dir.path(), "../evil.dmg", b"x").is_err());
+    }
+}

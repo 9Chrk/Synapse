@@ -21,6 +21,7 @@ use tauri_plugin_opener::OpenerExt;
 
 mod cli;
 mod tray;
+mod updates;
 
 /// Diagnostic exposé au front lorsque le démarrage bascule en mode récupération (SY-40).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1085,6 +1086,7 @@ fn attach_runtime(app: &AppHandle, engine: Arc<Engine>) -> R<AppState> {
     }
     let thermal = engine.spawn_thermal(Box::new(sy_system::OsProbe::new()));
     sync_global_shortcuts(app, &engine.profile().app);
+    updates::spawn_startup_check(app.clone(), engine.clone());
     Ok(AppState { engine, daemon: Arc::new(Mutex::new(daemon)), _thermal: Arc::new(thermal) })
 }
 
@@ -1252,6 +1254,9 @@ pub fn run() {
             set_embed_model,
             cli::cli_status,
             cli::install_cli,
+            updates::check_for_update,
+            updates::install_update,
+            updates::set_auto_updates,
             backup_vaults,
             export_profile,
             import_profile,

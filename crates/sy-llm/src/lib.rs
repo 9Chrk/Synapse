@@ -11,6 +11,7 @@ pub mod egress;
 pub mod pricing;
 pub mod providers;
 pub mod route;
+pub mod update;
 
 use std::collections::BTreeSet;
 use sy_config::{LlmPolicy, Profile};

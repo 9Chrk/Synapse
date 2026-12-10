@@ -34,13 +34,13 @@ async function renderAudit(updates: boolean) {
 }
 
 describe("Audit (SY-64)", () => {
-  it("indique que les mises à jour sont manuelles même lorsque app.updates vaut true", async () => {
+  it("décrit la vérification signée lorsque app.updates vaut true (T-003)", async () => {
     const { host, cleanup } = await renderAudit(true);
     try {
       const text = host.textContent ?? "";
-      expect(text).toContain("Mises à jour manuelles uniquement (GitHub Releases)");
-      expect(text).toContain("app.updates");
-      expect(text).toContain("aucune vérification ni téléchargement réseau automatique");
+      expect(text).toContain("Vérification des mises à jour activée");
+      expect(text).toContain("GitHub Releases");
+      expect(text).toContain("minisign");
       expect(text).not.toContain("Mises à jour automatiques activées");
       expect(text).not.toContain("seule exception réseau");
     } finally {

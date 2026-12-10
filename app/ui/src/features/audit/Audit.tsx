@@ -47,8 +47,8 @@ export function Audit({ go }: ScreenProps) {
           <li>✓ Secrets masqués avant tout envoi ; dossiers « secret » réservés aux modèles locaux.</li>
           <li>
             {updates
-              ? "✓ Mises à jour manuelles uniquement (GitHub Releases) — app.updates dans profile.toml est réservé et ne déclenche aucune vérification ni téléchargement réseau automatique."
-              : "✓ Mises à jour manuelles uniquement (GitHub Releases) — aucune vérification ni téléchargement réseau automatique."}
+              ? "✓ Vérification des mises à jour activée : au plus toutes les 12 h, vers les GitHub Releases uniquement ; l'installeur n'est ouvert qu'après vérification de sa signature (minisign). Chaque requête apparaît ci-dessous (updater)."
+              : "✓ Mises à jour manuelles uniquement (GitHub Releases) — aucune vérification ni téléchargement réseau automatique (activable dans Réglages)."}
           </li>
           <li>⚠ Un agent CLI gère lui-même son réseau : l'app ne peut pas le filtrer.</li>
         </ul>

@@ -1097,7 +1097,7 @@ fn format_storage_stats(stats: &sy_queue::StorageStats) -> String {
 
 fn app_updates_notice(p: &Profile) -> Option<&'static str> {
     p.app.updates.then_some(
-        "app.updates = true : ce réglage est actuellement réservé et ne déclenche aucune mise à jour automatique — les mises à jour s'effectuent manuellement via GitHub Releases",
+        "app.updates = true : l'app desktop vérifie les GitHub Releases signées au plus toutes les 12 h (audit réseau « updater », installeur vérifié par minisign) ; la CLI sy ne se met jamais à jour seule",
     )
 }
 

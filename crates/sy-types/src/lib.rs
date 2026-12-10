@@ -18,12 +18,14 @@ pub mod preset;
 pub mod provider;
 pub use detect::{DetectedAgent, LlmDetection, OllamaProbe};
 pub mod system;
+pub mod update;
 pub mod vault_scan;
 pub use brain::{BrainImportPreview, BrainVaultPreview, BrainVaultRole};
 pub use capture::{CaptureOutput, CapturedFact, FactKind, FactStatus, SessionRecap};
 pub use cli::CliInstallStatus;
 pub use distill::{DistillLink, DistillOutput};
 pub use preset::{PresetDiff, PresetInfo, PresetRuleBrief};
+pub use update::UpdateInfo;
 pub use vault_scan::{FoundVault, VaultScan, VaultScanKind};
 
 /// Identifiant de job (hex, 16 caractères).

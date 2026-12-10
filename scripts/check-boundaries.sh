@@ -75,5 +75,14 @@ if [ "$release_panic" != '"unwind"' ]; then
   err "Cargo.toml [profile.release] doit définir panic = \"unwind\" (trouvé : ${release_panic:-absent})"
 fi
 
+# 9. Mises à jour (ADR 0009) : aucune permission `updater:` exposée au front, aucun plugin
+#    updater Tauri (il embarquerait son propre client HTTP) : le réseau reste dans sy-llm::update.
+if grep -rn '"updater:' app/src-tauri/capabilities/ ; then
+  err "permission updater exposée au front (ADR 0009)"
+fi
+if grep -n 'tauri-plugin-updater' app/src-tauri/Cargo.toml ; then
+  err "tauri-plugin-updater interdit : le réseau de mise à jour passe par sy-llm::update (ADR 0009)"
+fi
+
 [ $fail -eq 0 ] && echo "✓ frontières respectées"
 exit $fail

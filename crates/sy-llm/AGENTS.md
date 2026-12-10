@@ -1,6 +1,6 @@
 # sy-llm — SEUL crate réseau
 
-**Rôle** : fournisseurs HTTP (Anthropic, OpenAI-compatible, Ollama) derrière `sy_types::provider::Provider`, garde-fou d'egress, sélection du fournisseur (`select`), prix (`pricing`).
+**Rôle** : fournisseurs HTTP (Anthropic, OpenAI-compatible, Ollama) derrière `sy_types::provider::Provider`, garde-fou d'egress, sélection du fournisseur (`select`), prix (`pricing`), mises à jour de l'app (`update` : manifeste figé, liste blanche GitHub, signature minisign avec `update.pub`, ADR 0009).
 
 **Invariants (`egress.rs`)**
 - Liste blanche dérivée du profil (agents CLI exclus) ; vérification fournisseur + hôte + port + schéma.
