@@ -4,20 +4,22 @@ import { useSy } from "../../store";
 import { Panel } from "../../components/ui";
 import { ADAPTERS, API_FLAVORS, KIND_LABEL, LMSTUDIO_URL, LOCAL_FLAVORS, OLLAMA_URL, agentCfg, cleanCfg, draftFor, validateCfg, withFlavor, type Kind } from "./model";
 import { KeyInput } from "./KeyInput";
+import { useT, type Key } from "../../i18n";
 
 type Step = 1 | 2 | 3;
-const STEPS = ["Type", "Détection", "Test & activation"] as const;
+const STEPS = ["llm.stepType", "llm.stepDetect", "llm.stepTest"] as const;
 
-const TYPES: { kind: Kind; glyph: string; title: string; sub: string; ex: string }[] = [
-  { kind: "local", glyph: "⣿", title: "Local", sub: "Gratuit, privé : rien ne quitte la machine.", ex: "Ollama · LM Studio" },
-  { kind: "api", glyph: "⇄", title: "API", sub: "Modèles hébergés, clé rangée dans le trousseau de l'OS.", ex: "Anthropic · OpenAI · Mistral · Groq · OpenRouter" },
-  { kind: "agent", glyph: "›_", title: "Agent CLI", sub: "Réutilise un agent déjà installé et connecté.", ex: "Claude Code · Codex · Gemini · Qwen Code" },
+const TYPES: { kind: Kind; glyph: string; title: string; sub: Key; ex: string }[] = [
+  { kind: "local", glyph: "⣿", title: "Local", sub: "llm.typeLocalSub", ex: "Ollama · LM Studio" },
+  { kind: "api", glyph: "⇄", title: "API", sub: "llm.typeApiSub", ex: "Anthropic · OpenAI · Mistral · Groq · OpenRouter" },
+  { kind: "agent", glyph: "›_", title: "Agent CLI", sub: "llm.typeAgentSub", ex: "Claude Code · Codex · Gemini · Qwen Code" },
 ];
 
 type TestState = { state: "idle" } | { state: "running" } | { state: "ok"; ms: number; model: string } | { state: "err"; msg: string };
 
 /** Assistant « Ajouter un modèle » : 01 Type → 02 Détection (propose ce qui est installé) → 03 Test & activation. */
 export function AddWizard({ profile, onClose }: { profile: ProfileJson; onClose: () => void }) {
+  const { t } = useT();
   const { b, toast, refresh } = useSy();
   const [step, setStep] = useState<Step>(1);
   const [det, setDet] = useState<LlmDetection | null>(null);
@@ -114,13 +116,13 @@ export function AddWizard({ profile, onClose }: { profile: ProfileJson; onClose:
   const save = async () => {
     if (!b || !cfg) return;
     const clean = cleanCfg(cfg);
-    const err = validateCfg(clean, taken);
+    const err = validateCfg(clean, taken, t);
     if (err) return toast(err, "error");
     setSaving(true);
     try {
       await b.saveProfileJson({ ...profile, providers: [...profile.providers, clean] });
       setCfg(clean);
-      toast(`Fournisseur ${clean.id} ajouté`, "ok");
+      toast(t("llm.providerAdded", { id: clean.id }), "ok");
       setStep(3);
       await refresh();
     } catch (e) {
@@ -141,26 +143,26 @@ export function AddWizard({ profile, onClose }: { profile: ProfileJson; onClose:
     }
   };
 
-  const validation = cfg ? validateCfg(cleanCfg(cfg), taken) : null;
+  const validation = cfg ? validateCfg(cleanCfg(cfg), taken, t) : null;
 
   return (
     <Panel
-      title="Ajouter un modèle"
+      title={t("llm.addModel")}
       actions={
         step < 3 && (
           <button className="btn btn-sm btn-ghost" onClick={onClose}>
-            Annuler
+            {t("common.cancel")}
           </button>
         )
       }
     >
-      <ol className="wiz-steps" aria-label="Étapes">
+      <ol className="wiz-steps" aria-label={t("llm.steps")}>
         {STEPS.map((label, i) => {
           const n = (i + 1) as Step;
           return (
             <li key={label} className={n < step ? "done" : n === step ? "cur" : ""} aria-current={n === step ? "step" : undefined}>
               <span>
-                <span className="n">0{n}</span> {label}
+                <span className="n">0{n}</span> {t(label)}
               </span>
             </li>
           );
@@ -169,14 +171,14 @@ export function AddWizard({ profile, onClose }: { profile: ProfileJson; onClose:
 
       {step === 1 && (
         <div className="wiz-types stagger">
-          {TYPES.map((t) => (
-            <button key={t.kind} type="button" className="wiz-type" onClick={() => choose(t.kind)}>
+          {TYPES.map((ty) => (
+            <button key={ty.kind} type="button" className="wiz-type" onClick={() => choose(ty.kind)}>
               <span className="glyph" aria-hidden="true">
-                {t.glyph}
+                {ty.glyph}
               </span>
-              <b>{t.title}</b>
-              <span className="sub">{t.sub}</span>
-              <span className="ex">{t.ex}</span>
+              <b>{ty.title}</b>
+              <span className="sub">{t(ty.sub)}</span>
+              <span className="ex">{ty.ex}</span>
             </button>
           ))}
         </div>
@@ -197,11 +199,11 @@ export function AddWizard({ profile, onClose }: { profile: ProfileJson; onClose:
           {validation && <p className="wiz-err" role="alert">{validation}</p>}
           <div className="wiz-foot">
             <button type="button" className="btn" onClick={goBack}>
-              ← Retour
+              {t("llm.back")}
             </button>
             <span className="grow" />
             <button className="btn btn-primary" disabled={!!validation || saving}>
-              {saving ? "Enregistrement…" : "Enregistrer et continuer →"}
+              {saving ? "Enregistrement…" : t("llm.saveContinue")}
             </button>
           </div>
         </form>
@@ -210,30 +212,30 @@ export function AddWizard({ profile, onClose }: { profile: ProfileJson; onClose:
       {step === 3 && cfg && (
         <div className="wiz-body">
           <div className="row">
-            <span className="tag tag-ok">ajouté au profil</span>
+            <span className="tag tag-ok">{t("llm.addedToProfile")}</span>
             <b>{cfg.id}</b>
             <span className="tag">{KIND_LABEL[cfg.kind]}</span>
             {cfg.model_fast && <code className="muted">{cfg.model_fast}</code>}
           </div>
           {cfg.kind === "api" && (
             <div className="wiz-section">
-              <span className="wiz-label">Clé API</span>
+              <span className="wiz-label">{t("llm.apiKey")}</span>
               <KeyInput provider={cfg.id} />
-              <p className="hint">Écriture seule : la clé va directement dans le trousseau de l'OS et ne sera plus jamais affichée.</p>
+              <p className="hint">{t("llm.keyWriteOnly")}</p>
             </div>
           )}
-          {cfg.kind === "agent" && <p className="hint">L'app ne filtre pas le réseau de l'agent : c'est l'agent que tu as choisi qui contacte son fournisseur.</p>}
+          {cfg.kind === "agent" && <p className="hint">{t("llm.agentNetwork")}</p>}
           <div className="wiz-section">
-            <span className="wiz-label">Test</span>
+            <span className="wiz-label">{t("common.test")}</span>
             <div className="row">
               <button className="btn" onClick={runTest} disabled={test.state === "running"}>
                 {test.state === "running" ? "Test…" : "Tester"}
               </button>
               <span aria-live="polite">
-                {test.state === "running" && <span className="wiz-result wiz-busy">appel en cours…</span>}
+                {test.state === "running" && <span className="wiz-result wiz-busy">{t("llm.calling")}</span>}
                 {test.state === "ok" && (
                   <span className="wiz-result ok">
-                    ✓ répond en {test.ms} ms{test.model ? ` · ${test.model}` : ""}
+                    ✓ {t("llm.respondsIn", { ms: test.ms ?? 0 })}{test.model ? ` · ${test.model}` : ""}
                   </span>
                 )}
                 {test.state === "err" && <span className="wiz-result err">✕ {test.msg}</span>}
@@ -241,10 +243,10 @@ export function AddWizard({ profile, onClose }: { profile: ProfileJson; onClose:
             </div>
           </div>
           <div className="wiz-foot">
-            <span className="hint">Le modèle est activé ; tu pourras le couper à tout moment depuis sa carte.</span>
+            <span className="hint">{t("llm.enabledHint")}</span>
             <span className="grow" />
             <button className="btn btn-primary" onClick={onClose}>
-              Terminer
+              {t("llm.finish")}
             </button>
           </div>
         </div>
@@ -257,12 +259,13 @@ type PatchUser = (p: Partial<ProviderCfg>) => void;
 type ReplaceUser = (f: (c: ProviderCfg) => ProviderCfg, fields: (keyof ProviderCfg)[]) => void;
 
 function LocalStep({ cfg, patchUser, det, detecting, retry }: { cfg: ProviderCfg; patchUser: PatchUser; det: LlmDetection | null; detecting: boolean; retry: () => void }) {
+  const { t } = useT();
   const o = det?.ollama;
   return (
     <>
       <div className="wiz-section">
-        <span className="wiz-label">Serveur</span>
-        <div className="segmented" role="group" aria-label="Serveur local">
+        <span className="wiz-label">{t("llm.server")}</span>
+        <div className="segmented" role="group" aria-label={t("llm.localServer")}>
           {LOCAL_FLAVORS.map((f) => (
             <button
               key={f.id}
@@ -277,18 +280,18 @@ function LocalStep({ cfg, patchUser, det, detecting, retry }: { cfg: ProviderCfg
       </div>
       {cfg.flavor === "ollama" && (
         <div className="wiz-section" aria-live="polite">
-          <span className="wiz-label">Détection</span>
+          <span className="wiz-label">{t("llm.detection")}</span>
           {detecting ? (
-            <span className="muted wiz-busy">Recherche d'Ollama sur la boucle locale…</span>
+            <span className="muted wiz-busy">{t("llm.searchingOllama")}</span>
           ) : o?.reachable ? (
             <>
               <div className="row">
-                <span className="tag tag-ok">Ollama répond</span>
+                <span className="tag tag-ok">{t("llm.ollamaOk")}</span>
                 <code className="muted">{o.base_url}</code>
               </div>
               {o.models.length > 0 ? (
                 <>
-                  <span className="hint">Modèles installés : choisis le modèle rapide.</span>
+                  <span className="hint">{t("llm.installedModels")}</span>
                   <div className="row">
                     {o.models.map((m) => (
                       <button key={m} type="button" className={`chip${cfg.model_fast === m ? " on" : ""}`} aria-pressed={cfg.model_fast === m} onClick={() => patchUser({ model_fast: m })}>
@@ -299,41 +302,42 @@ function LocalStep({ cfg, patchUser, det, detecting, retry }: { cfg: ProviderCfg
                 </>
               ) : (
                 <span className="hint">
-                  Aucun modèle installé. Télécharge-en un, par exemple <code className="wiz-cmd">ollama pull qwen3:4b</code>, puis réessaie.
+                  {t("llm.noOllamaModel1")} <code className="wiz-cmd">ollama pull qwen3:4b</code>{t("llm.noOllamaModel2")}
                 </span>
               )}
             </>
           ) : (
             <>
               <div className="row">
-                <span className="tag tag-warn">Ollama injoignable</span>
+                <span className="tag tag-warn">{t("llm.ollamaDown")}</span>
                 {o?.error && <span className="hint">{o.error}</span>}
               </div>
-              <span className="hint">Démarre Ollama dans un terminal (ou ouvre l'app Ollama), puis réessaie :</span>
+              <span className="hint">{t("llm.startOllama")}</span>
               <div className="row">
                 <code className="wiz-cmd">ollama serve</code>
                 <button type="button" className="btn btn-sm" onClick={retry}>
-                  Réessayer
+                  {t("common.retry")}
                 </button>
               </div>
               <span className="hint">
-                Pas encore installé ? <span className="mono">ollama.com</span> — ou choisis « OpenAI-compatible » pour LM Studio.
+                {t("llm.notInstalled1")} <span className="mono">ollama.com</span> {t("llm.notInstalled2")}
               </span>
             </>
           )}
         </div>
       )}
-      {cfg.flavor !== "ollama" && <p className="hint">Démarre le serveur local de LM Studio (onglet Developer → Start server), puis renseigne le modèle chargé ci-dessous.</p>}
+      {cfg.flavor !== "ollama" && <p className="hint">{t("llm.lmStudio")}</p>}
     </>
   );
 }
 
 function AgentStep({ cfg, replaceUser, det, detecting, retry, taken }: { cfg: ProviderCfg; replaceUser: ReplaceUser; det: LlmDetection | null; detecting: boolean; retry: () => void; taken: string[] }) {
+  const { t } = useT();
   return (
     <div className="wiz-section" aria-live="polite">
-      <span className="wiz-label">Agents trouvés dans le PATH</span>
+      <span className="wiz-label">{t("llm.agentsFound")}</span>
       {detecting ? (
-        <span className="muted wiz-busy">Recherche des agents CLI…</span>
+        <span className="muted wiz-busy">{t("llm.searchingAgents")}</span>
       ) : det && det.agents.length > 0 ? (
         <div className="wiz-agents">
           {det.agents.map((a) => {
@@ -355,9 +359,9 @@ function AgentStep({ cfg, replaceUser, det, detecting, retry, taken }: { cfg: Pr
         </div>
       ) : (
         <div className="row">
-          <span className="hint">Aucun agent connu (claude, codex, gemini, qwen) dans le PATH. Installe-le ou renseigne la commande ci-dessous.</span>
+          <span className="hint">{t("llm.noAgent")}</span>
           <button type="button" className="btn btn-sm" onClick={retry}>
-            Réessayer
+            {t("common.retry")}
           </button>
         </div>
       )}
@@ -366,11 +370,12 @@ function AgentStep({ cfg, replaceUser, det, detecting, retry, taken }: { cfg: Pr
 }
 
 function ApiStep({ cfg, replaceUser, taken }: { cfg: ProviderCfg; replaceUser: ReplaceUser; taken: string[] }) {
+  const { t } = useT();
   return (
     <>
       <div className="wiz-section">
-        <span className="wiz-label">Fournisseur</span>
-        <div className="segmented" role="group" aria-label="Fournisseur API">
+        <span className="wiz-label">{t("llm.provider")}</span>
+        <div className="segmented" role="group" aria-label={t("llm.apiProvider")}>
           {API_FLAVORS.map((f) => (
             <button key={f.id} type="button" aria-pressed={cfg.flavor === f.id} onClick={() => replaceUser((c) => withFlavor(c, f.id, taken), ["flavor", "id", "model_fast", "model_smart"])}>
               {f.label}
@@ -378,38 +383,39 @@ function ApiStep({ cfg, replaceUser, taken }: { cfg: ProviderCfg; replaceUser: R
           ))}
         </div>
       </div>
-      <p className="hint">La clé se saisit à l'étape suivante, en écriture seule (trousseau de l'OS).</p>
+      <p className="hint">{t("llm.keyNextStep")}</p>
     </>
   );
 }
 
 function ManualFields({ cfg, patchUser }: { cfg: ProviderCfg; patchUser: PatchUser }) {
+  const { t } = useT();
   const set = (k: keyof ProviderCfg) => (e: { target: { value: string } }) => patchUser({ [k]: e.target.value });
   return (
     <fieldset className="form">
-      <legend>Réglages</legend>
+      <legend>{t("llm.settings")}</legend>
       <label>
-        Identifiant
+        {t("llm.identifier")}
         <input value={cfg.id} onChange={set("id")} required pattern="[A-Za-z0-9_-]+" spellCheck={false} />
       </label>
       {cfg.kind !== "agent" && (
         <label>
-          URL de base {cfg.kind === "api" && <span className="muted">(vide = officielle ; HTTPS obligatoire)</span>}
+          {t("llm.baseUrl")} {cfg.kind === "api" && <span className="muted">{t("llm.baseUrlHint")}</span>}
           <input value={cfg.base_url ?? ""} onChange={set("base_url")} placeholder={cfg.kind === "local" ? OLLAMA_URL : "https://…"} spellCheck={false} />
         </label>
       )}
       {cfg.kind === "agent" && (
         <>
           <label>
-            Commande
+            {t("llm.command")}
             <input value={cfg.command ?? ""} onChange={set("command")} spellCheck={false} />
           </label>
           <label>
-            Adaptateur
+            {t("llm.adapter")}
             <select value={cfg.adapter ?? "generic"} onChange={set("adapter")}>
               {ADAPTERS.map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.label}
+                  {a.id === "generic" ? t("llm.generic") : a.label}
                 </option>
               ))}
             </select>
@@ -417,12 +423,12 @@ function ManualFields({ cfg, patchUser }: { cfg: ProviderCfg; patchUser: PatchUs
         </>
       )}
       <label>
-        Modèle rapide
-        <input value={cfg.model_fast ?? ""} onChange={set("model_fast")} placeholder={cfg.kind === "agent" ? "(défaut de l'agent)" : "identifiant du modèle"} spellCheck={false} />
+        {t("llm.fastModel")}
+        <input value={cfg.model_fast ?? ""} onChange={set("model_fast")} placeholder={cfg.kind === "agent" ? t("llm.agentDefault") : t("llm.modelId")} spellCheck={false} />
       </label>
       <label>
-        Modèle fort
-        <input value={cfg.model_smart ?? ""} onChange={set("model_smart")} placeholder="(optionnel)" spellCheck={false} />
+        {t("llm.strongModel")}
+        <input value={cfg.model_smart ?? ""} onChange={set("model_smart")} placeholder={t("llm.optional")} spellCheck={false} />
       </label>
     </fieldset>
   );

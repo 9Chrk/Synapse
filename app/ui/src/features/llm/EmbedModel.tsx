@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Backend, LlmDetection } from "../../ipc/api";
 import { Panel } from "../../components/ui";
+import { useT } from "../../i18n";
 
 interface Props {
   b: Backend | null;
@@ -15,6 +16,7 @@ interface Props {
 
 /** Réglage de la recherche hybride : modèle d'embeddings local (Ollama) ou plein texte seul. */
 export function EmbedModel({ b, current, det, toast, onSaved }: Props) {
+  const { t } = useT();
   const [draft, setDraft] = useState(current ?? "");
   const [busy, setBusy] = useState(false);
   useEffect(() => setDraft(current ?? ""), [current]);
@@ -26,7 +28,7 @@ export function EmbedModel({ b, current, det, toast, onSaved }: Props) {
     b.setEmbedModel!(value)
       .then((saved) => {
         setDraft(saved ?? "");
-        toast(saved ? `Recherche hybride avec « ${saved} » : lance une réindexation pour calculer les embeddings.` : "Recherche en plein texte seul.", "ok");
+        toast(saved ? t("llm.embedHybrid", { saved }) : t("llm.embedFts"), "ok");
         onSaved();
       })
       .catch((e) => toast(String(e), "error"))
@@ -35,9 +37,9 @@ export function EmbedModel({ b, current, det, toast, onSaved }: Props) {
   const suggestions = (det?.ollama.models ?? []).filter((m) => /embed|bge|e5|minilm/i.test(m));
 
   return (
-    <Panel title="Recherche sémantique" help="recherche-hybride">
+    <Panel title={t("llm.semanticSearch")} help="recherche-hybride">
       <p className="hint">
-        Un modèle d'embeddings local (Ollama, ex. <code>nomic-embed-text</code>) active la recherche hybride : plein texte et sens fusionnés. Sans modèle, la recherche reste en plein texte. Rien ne quitte ta machine.
+        {t("llm.embedIntro1")} <code>nomic-embed-text</code>{t("llm.embedIntro2")}
       </p>
       <form
         className="row"
@@ -46,13 +48,13 @@ export function EmbedModel({ b, current, det, toast, onSaved }: Props) {
           save(draft.trim() || null);
         }}
       >
-        <input id="embed-model" aria-label="Modèle d'embeddings" value={draft} onChange={(ev) => setDraft(ev.target.value)} placeholder="nomic-embed-text" spellCheck={false} disabled={busy} />
+        <input id="embed-model" aria-label={t("llm.embedModel")} value={draft} onChange={(ev) => setDraft(ev.target.value)} placeholder="nomic-embed-text" spellCheck={false} disabled={busy} />
         <button type="submit" className="btn btn-sm btn-primary" disabled={busy || draft.trim() === (current ?? "")}>
-          Enregistrer
+          {t("common.save")}
         </button>
         {current && (
           <button type="button" className="btn btn-sm" disabled={busy} onClick={() => save(null)}>
-            Plein texte seul
+            {t("llm.ftsOnly")}
           </button>
         )}
       </form>
@@ -63,9 +65,10 @@ export function EmbedModel({ b, current, det, toast, onSaved }: Props) {
 
 /** Pastilles des modèles d'embeddings détectés dans Ollama (choix en un clic). */
 function Suggestions({ models, current, busy, onPick }: { models: string[]; current?: string; busy: boolean; onPick: (m: string) => void }) {
+  const { t } = useT();
   if (models.length === 0) return null;
   return (
-    <div className="chips" aria-label="Modèles d'embeddings détectés">
+    <div className="chips" aria-label={t("llm.embedDetected")}>
       {models.map((m) => (
         <button key={m} type="button" className={`chip${current === m ? " on" : ""}`} aria-pressed={current === m} disabled={busy} onClick={() => onPick(m)}>
           {m}

@@ -6,6 +6,7 @@ import { vaults } from "./screens/vaults";
 import { review } from "./screens/review";
 import { drop } from "./screens/drop";
 import { home } from "./screens/home";
+import { llm } from "./screens/llm";
 
 // Traduction anglaise : `Dict` impose exactement les clés de `fr.ts` (ni manque, ni surplus).
 /** Traduction du socle (`frCore`). */
@@ -130,5 +131,6 @@ export const en: Dict = {
   ...review.en,
   ...drop.en,
   ...home.en,
+  ...llm.en,
   // @screens-en
 };
