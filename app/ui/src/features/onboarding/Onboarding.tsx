@@ -8,6 +8,7 @@ import { Icon } from "../../components/Icon";
 import { diamondFrame } from "../../brand/diamond";
 import { nextQuestion } from "./flow";
 import { VaultPicker } from "./VaultPicker";
+import { CliInstallCard } from "../settings/CliInstallCard";
 import {
   PAGE_UI,
   estimateTotal,
@@ -299,6 +300,9 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
               </div>
             </div>
           )}
+          <div className="onb-cli">
+            <CliInstallCard b={b} toast={toast} />
+          </div>
           <div className="onb-actions">
             <button type="button" className="btn btn-primary btn-lg" autoFocus onClick={() => go?.("home")}>
               Ouvrir l'accueil →

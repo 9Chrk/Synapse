@@ -19,6 +19,7 @@ use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 
+mod cli;
 mod tray;
 
 /// Diagnostic exposé au front lorsque le démarrage bascule en mode récupération (SY-40).
@@ -1249,6 +1250,8 @@ pub fn run() {
             clip_url,
             set_allow_url_fetch,
             set_embed_model,
+            cli::cli_status,
+            cli::install_cli,
             backup_vaults,
             export_profile,
             import_profile,

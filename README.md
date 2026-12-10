@@ -95,7 +95,7 @@ Pour produire l’installeur de votre système (`.dmg` / `.app`, `.msi`, `.AppIm
 just build
 ```
 
-Les fichiers sont écrits dans `target/release/bundle/`. Lorsqu’une release GitHub est publiée, les installeurs et leur `SHA256SUMS` y sont disponibles. Tant que les binaires ne sont pas signés, macOS demande un clic droit → **Ouvrir**.
+Les fichiers sont écrits dans `target/release/bundle/`. L’installeur **embarque la CLI `sy`** (`scripts/prepare-sidecar.sh`, puis `tauri build --config tauri.cli.conf.json`) : **Réglages › CLI sy › Installer la CLI sy** (ou l’écran de fin d’onboarding) pose en un clic un lien `~/.local/bin/sy` vers elle, qui suit les mises à jour de l’app (copie vérifiée sous Windows). Lorsqu’une release GitHub est publiée, les installeurs et leur `SHA256SUMS` y sont disponibles. Tant que les binaires ne sont pas signés, macOS demande un clic droit → **Ouvrir**.
 
 Synapse ne se met **jamais à jour tout seul** : réinstallez simplement la nouvelle version par-dessus l’ancienne ; le profil, la file SQLite, le trousseau et les coffres sont conservés.
 
@@ -189,7 +189,7 @@ Synapse capture les sessions de Claude Code et Codex grâce à de petits scripts
 | `PreToolUse` | `hooks/sy-guard.sh` | bloque `.env`, clés privées et commandes destructives (`sy guard`) |
 | `Stop`, `PreCompact`, `SessionEnd` | `hooks/sy-capture.sh` | met la session en file (`sy capture --hook`) |
 
-`sy` doit être dans le `PATH` (copier `target/release/sy` dans `~/.local/bin`) ou désigné par `SY_BIN`.
+`sy` doit être dans le `PATH` (bouton **Installer la CLI sy** de l’app, ou copier `target/release/sy` dans `~/.local/bin`) ou désigné par `SY_BIN`.
 
 <a id="architecture"></a>
 

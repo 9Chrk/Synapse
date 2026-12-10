@@ -34,24 +34,6 @@ jobs:
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
       - run: npm --prefix app/ui ci
-      - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
-          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
-          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-        with:
-          projectPath: app/src-tauri
-          tauriScript: ../ui/node_modules/.bin/tauri
-          tagName: ${{ github.ref_name }}
-          releaseName: "Synapse ${{ github.ref_name }}"
-          releaseDraft: true
-          args: ${{ matrix.args }}
       - name: Construire la CLI sy (macOS universal)
         if: matrix.os == 'macos-latest'
         run: |
@@ -74,6 +56,34 @@ jobs:
           cargo build --release --locked -p sy-cli
           New-Item -ItemType Directory -Force -Path cli-dist | Out-Null
           Compress-Archive -Path target\release\sy.exe -DestinationPath "cli-dist\${{ matrix.cli_asset }}" -Force
+      - name: Embarquer sy dans le bundle (macOS universal)
+        if: matrix.os == 'macos-latest'
+        run: sh scripts/prepare-sidecar.sh cli-dist/sy universal-apple-darwin
+      - name: Embarquer sy dans le bundle (Linux)
+        if: matrix.os == 'ubuntu-22.04'
+        run: sh scripts/prepare-sidecar.sh target/release/sy x86_64-unknown-linux-gnu
+      - name: Embarquer sy dans le bundle (Windows)
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: sh scripts/prepare-sidecar.sh target/release/sy.exe x86_64-pc-windows-msvc
+      - uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        with:
+          projectPath: app/src-tauri
+          tauriScript: ../ui/node_modules/.bin/tauri
+          tagName: ${{ github.ref_name }}
+          releaseName: "Synapse ${{ github.ref_name }}"
+          releaseDraft: true
+          args: ${{ matrix.args }} --config tauri.cli.conf.json
       - name: Publier l'archive CLI sy dans la release
         env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
         run: gh release upload "${{ github.ref_name }}" "cli-dist/${{ matrix.cli_asset }}" --clobber

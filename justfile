@@ -86,9 +86,10 @@ build-id:
     fi
     echo "identité de build : $out"
 
-# Installeur pour l'OS courant (.dmg/.app, .msi, .AppImage/.deb/.rpm).
+# Installeur pour l'OS courant (.dmg/.app, .msi, .AppImage/.deb/.rpm), CLI `sy` embarquée.
 build: setup
-    cd app/src-tauri && ../ui/node_modules/.bin/tauri build
+    sh scripts/prepare-sidecar.sh
+    cd app/src-tauri && ../ui/node_modules/.bin/tauri build --config tauri.cli.conf.json
     {{just_executable()}} build-id
 
 # CLI headless `sy` en release.

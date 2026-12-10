@@ -19,7 +19,7 @@ timeline
 ## Vague 1 — Autonomie & zéro friction (V1)
 
 - [x] CLI `sy` 100 % autonome (presets embarqués dans le binaire) — `T-001` (PR #7)
-- [ ] CLI `sy` embarquée dans l’app desktop + installation en 1 clic — `T-002`
+- [x] CLI `sy` embarquée dans l’app desktop + installation en 1 clic — `T-002` (#25)
 - [ ] Auto-updater en 1 clic (notif discrète + signature minisign + audit, zéro permission front) — `T-003`
 - [x] Lancement au démarrage (`autostart` minimisé + `sy daemon install`) — `T-004` (PR #9)
 - [x] Pont automatique `agent-brain` → Synapse (`sy init --from-brain` + onboarding pré-rempli) — `T-005` (PR #8)

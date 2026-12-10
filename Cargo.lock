@@ -5392,6 +5392,7 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sy-agents",
  "sy-config",
  "sy-engine",
  "sy-garden",

@@ -8,6 +8,10 @@ export interface GlossaryEntry {
 }
 
 export const GLOSSARY: Record<string, GlossaryEntry> = {
+  "cli-sy": {
+    label: "CLI sy",
+    text: "La commande sy fait, dans un terminal, tout ce que fait l'app : déposer un fichier, chercher dans les coffres, revoir les écritures. Les agents de code l'utilisent aussi. Elle est livrée avec Synapse ; l'installer la rend accessible partout.",
+  },
   "recherche-hybride": {
     label: "Recherche hybride",
     text: "La recherche combine les mots exacts et le sens des phrases, grâce à un petit modèle local (embeddings). « problème d'authentification » retrouve alors une note sur « JWT 401 ». Sans ce modèle, elle cherche les mots tels quels.",
