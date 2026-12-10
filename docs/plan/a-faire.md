@@ -45,7 +45,7 @@ flowchart LR
     end
     subgraph V3["Vague 3 · Pixel-Perfect, Perf & Distribution (V3)"]
         T018["T-018 · Polish UI pixel-perfect"]
-        T019["T-019 · Accessibilité WCAG AA"]
+        T019["✓ T-019 · Accessibilité WCAG AA"]
         T020["✓ T-020 · Perf 10k notes & Cortex 3D"]
         T021["T-021 · i18n FR/EN & multi-OS"]
         T022["T-022 · Tour, Aide & Captures auto"]
@@ -89,27 +89,6 @@ flowchart LR
    - Harmoniser tous les états vides (`Empty`), états de chargement (skeletons cohérents, pas de flash brutal), badges d’état et boutons primaires/secondaires/destructifs.
    - Vérifier que `prefers-reduced-motion: reduce` désactive/calme proprement le Cortex 3D, le fond ASCII et les animations de transition (`Tour` spotlight, `NoteDrawer`).
 3. **Tests** : ajouter un test de garde-fou CSS dans Vitest vérifiant l’absence de couleurs hex/rgb en dur hors `tokens.css` / `cortex` / `ascii`.
-
----
-
-### T-019 · Accessibilité WCAG AA complète & navigation 100 % clavier
-- statut : à faire
-- propriétaire : —
-- dépend de : T-018
-- phase : 6
-- critère de fin : toute l’application est pilotable au clavier sans piège ni perte de focus ; toutes les modales/tiroirs (`Palette`, `NoteDrawer`, `Onboarding`, `Tour`) ont un focus trap et restaurent le focus à la fermeture ; les contrastes respectent WCAG AA (≥ 4.5:1) en clair et sombre ; tous les boutons-icônes et régions dynamiques ont leurs attributs ARIA corrects ; tests d’accessibilité automatisés verts
-- notes : transforme une belle UI en une application de qualité professionnelle
-
-**Plan d’implémentation** :
-1. **Focus & clavier** :
-   - Hook réutilisable `useFocusTrap` appliqué sur `Palette`, `NoteDrawer`, modales d’ajout (`AddWizard`, ajout coffre/règle) et `Tour`, avec fermeture par `Escape` et restauration du focus sur l’élément déclencheur.
-   - Style `:focus-visible` net et cohérent dans `app.css` sur tous les contrôles interactifs (jamais `outline: none` sans remplacement visible).
-   - Aide-mémoire des raccourcis clavier accessible par `?` ou depuis la Palette (`⌘K` / `Ctrl+K`).
-2. **ARIA & lecteurs d’écran** :
-   - Vérifier `aria-label` sur chaque bouton-icône, `aria-live="polite"` sur `NotificationCenter` et les compteurs de progression, hiérarchie de titres `h1` → `h2` → `h3` sans saut, et labels `<label htmlFor>` associés à tous les inputs.
-3. **Contrastes** :
-   - Auditer et ajuster les tokens `--fg-muted` / `--fg-faint` / badges sur fonds clairs, sombres et `liquid-glass.css` pour garantir ≥ 4.5:1 (texte normal) et ≥ 3:1 (grands textes / contrôles).
-4. **Tests** : tests Vitest couvrant le focus trap, la fermeture `Escape`, les `aria-label` et un test de contraste programmatique sur la table des tokens de `tokens.css`.
 
 ---
 

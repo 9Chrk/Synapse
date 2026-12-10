@@ -4,6 +4,8 @@
 
 **Règles** : aucun HTML brut (`dangerouslySetInnerHTML`, `innerHTML`, `eval` interdits — vérifié par `scripts/check-boundaries.sh`) ; tout texte venant d'un document est affiché en texte (`<pre>`) ; aucune ressource distante (polices système) ; clés API en champ `password` écriture seule.
 
-**Tests** : `npm test` (vitest : 64 fichiers de tests, dont fluidité navigation, pagination DOM, moteur ASCII, Cortex LOD/sobriété/WebGL, Tour, Destinations, QCM), `npm run typecheck`.
+**Accessibilité** (T-019) : `components/useFocusTrap.ts` (Tab bouclé, Échap, focus rendu au déclencheur) sur le tiroir de note (la Palette suit le motif combobox, la visite guidée a son propre piège) ; touche `?` = aide-mémoire des raccourcis dans la Palette ; `src/a11y.test.tsx` parcourt chaque écran du menu (nom accessible des contrôles, étiquettes, `alt`) ; `design/contrast.test.ts` vérifie les contrastes WCAG AA des jetons.
+
+**Tests** : `npm test` (vitest : 73 fichiers de tests, dont fluidité navigation, pagination DOM, moteur ASCII, Cortex LOD/sobriété/WebGL, Tour, Destinations, QCM), `npm run typecheck`.
 
 **Pannes de dev** : `npm run dev` puis `http://127.0.0.1:1420/?pannes=320` : backend simulé avec 320 échecs variés (fixture `src/ipc/fixtures/failures.ts`).
