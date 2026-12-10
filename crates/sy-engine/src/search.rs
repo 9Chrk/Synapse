@@ -7,7 +7,7 @@
 use crate::Engine;
 use regex::Regex;
 use std::sync::OnceLock;
-use sy_queue::{NoteDoc, OwnedNoteDoc, SearchHit};
+use sy_queue::{NoteDoc, OwnedNoteDoc, SearchHit, SearchMode, SearchReport};
 use sy_types::{PauseScope, SyResult};
 use sy_vault::render::extract_meta;
 use sy_vault::sha256_hex;
@@ -281,11 +281,22 @@ impl Engine {
     /// Recherche plein texte (et hybride FTS5 + sémantique RRF si `app.embed_model` local est actif).
     /// Si l'index n'a pas encore achevé un scan complet pour la portée demandée, il est construit paresseusement avant la requête.
     pub fn search(&self, query: &str, vault: Option<&str>, limit: usize) -> SyResult<Vec<SearchHit>> {
-        let backend = self.embed_backend();
-        self.search_with(query, vault, limit, &backend)
+        Ok(self.search_report(query, vault, limit)?.hits)
     }
 
+    /// Comme [`Engine::search`], en indiquant le mode réellement utilisé (hybride ou plein texte).
+    pub fn search_report(&self, query: &str, vault: Option<&str>, limit: usize) -> SyResult<SearchReport> {
+        let backend = self.embed_backend();
+        self.search_report_with(query, vault, limit, &backend)
+    }
+
+    #[cfg(test)]
     fn search_with(&self, query: &str, vault: Option<&str>, limit: usize, backend: &dyn EmbedBackend) -> SyResult<Vec<SearchHit>> {
+        Ok(self.search_report_with(query, vault, limit, backend)?.hits)
+    }
+
+    /// Recherche avec un moteur d'embedding injecté ; retombe en plein texte sans jamais échouer.
+    fn search_report_with(&self, query: &str, vault: Option<&str>, limit: usize, backend: &dyn EmbedBackend) -> SyResult<SearchReport> {
         let profile = self.profile();
         let active: Vec<String> = profile.vaults.iter().map(|cfg| cfg.id.clone()).collect();
         if let Some(id) = vault {
@@ -305,8 +316,9 @@ impl Engine {
             }
         }
         let fts_hits = self.queue.search_scoped(query, vault, Some(&active), limit)?;
+        let full_text = |hits| Ok(SearchReport { mode: SearchMode::FullText, hits });
         if !sy_queue::search::supports_semantic_search(query) {
-            return Ok(fts_hits);
+            return full_text(fts_hits);
         }
         if let Some((prov_id, base, model)) = self.local_embed_cfg() {
             if self.embed_allowed(&prov_id, true) {
@@ -315,14 +327,15 @@ impl Engine {
                     if let Ok(qvec) = backend.embed(&prov_id, &base, &model, query) {
                         if let Ok(sem_hits) = self.queue.semantic_search_with_origin(&qvec, &model, &origin, vault, Some(&active), limit) {
                             if !sem_hits.is_empty() {
-                                return Ok(sy_queue::search::hybrid_fuse_rrf(fts_hits, sem_hits, limit));
+                                let hits = sy_queue::search::hybrid_fuse_rrf(fts_hits, sem_hits, limit);
+                                return Ok(SearchReport { mode: SearchMode::Hybrid, hits });
                             }
                         }
                     }
                 }
             }
         }
-        Ok(fts_hits)
+        full_text(fts_hits)
     }
 
     /// Lit le contenu Markdown brut d'une note du coffre (lecture seule, bornée par la jail).
@@ -704,6 +717,48 @@ model_fast = "m"
         let hits = e.search_with("amortie", Some("main"), 5, &mock).unwrap();
         assert_eq!(hits.len(), 1);
         assert_eq!(mock.calls(), 0);
+    }
+
+    #[test]
+    fn t009_set_embed_model_trims_clears_and_rejects_unsafe_names() {
+        let d = tempfile::tempdir().unwrap();
+        let (e, _vault) = engine_with_embed(d.path(), "http://127.0.0.1:11434", "nomic-embed-text");
+        assert_eq!(e.set_embed_model(Some("  bge-m3:latest ")).unwrap().as_deref(), Some("bge-m3:latest"));
+        assert_eq!(e.profile().app.embed_model.as_deref(), Some("bge-m3:latest"));
+        assert!(e.set_embed_model(Some("x y")).is_err());
+        assert!(e.set_embed_model(Some("a\nb")).is_err());
+        assert_eq!(e.profile().app.embed_model.as_deref(), Some("bge-m3:latest"));
+        assert_eq!(e.set_embed_model(Some("   ")).unwrap(), None);
+        assert_eq!(e.profile().app.embed_model, None);
+    }
+
+    #[test]
+    fn t009_search_report_names_active_mode_and_falls_back_to_full_text() {
+        let d = tempfile::tempdir().unwrap();
+        let (e, vault) = engine_with_embed(d.path(), "http://127.0.0.1:11434", "nomic-embed-text");
+        std::fs::write(vault.join("01-Cours/Auth.md"), "# Auth\nJWT expiré renvoie 401.\n").unwrap();
+        let mock = MockEmbedBackend::new();
+        mock.register("http://127.0.0.1:11434", Some("sha256:d1"), |_| vec![1.0, 0.0]);
+
+        // Aucun embedding indexé : plein texte, sans erreur.
+        e.set_pause(PauseScope::Provider("local".into()), true).unwrap();
+        let r = e.search_report_with("jwt", Some("main"), 5, &mock).unwrap();
+        assert_eq!(r.mode, SearchMode::FullText);
+        assert_eq!(r.hits.len(), 1);
+        e.set_pause(PauseScope::Provider("local".into()), false).unwrap();
+
+        // Embeddings indexés et modèle joignable : hybride.
+        e.reindex_with(Some("main"), &mock).unwrap();
+        let r = e.search_report_with("jwt", Some("main"), 5, &mock).unwrap();
+        assert_eq!(r.mode, SearchMode::Hybrid);
+        assert_eq!(r.hits[0].path, "01-Cours/Auth");
+        assert_eq!(serde_json::to_value(r.mode).unwrap(), "hybrid");
+
+        // Serveur injoignable (aucune réponse d'embedding ni de digest) : repli silencieux sur le plein texte.
+        let broken = MockEmbedBackend::new();
+        let r = e.search_report_with("jwt", Some("main"), 5, &broken).unwrap();
+        assert_eq!(r.mode, SearchMode::FullText);
+        assert_eq!(r.hits.len(), 1);
     }
 
     #[test]

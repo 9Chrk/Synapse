@@ -114,6 +114,9 @@
 .answer-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; color: var(--fg-muted); font-size: 13px; }
 .answer-meta.err { color: var(--danger); }
 .answer-meta .ms { margin-left: auto; font: 11px var(--font-mono); color: var(--fg-faint); }
+/* Mode de recherche actif (hybride / plein texte), placé juste avant la durée. */
+.answer-meta .mode { margin-left: auto; padding: 0 6px; border: 1px solid var(--border); border-radius: 999px; font-size: 11px; color: var(--fg-faint); }
+.answer-meta .mode + .ms { margin-left: 8px; }
 .by-vault { display: inline-flex; gap: 4px; }
 .vcount { border: 1px solid var(--sq-line); background: none; border-radius: 999px; padding: 1px 9px; font: 11.5px var(--font-mono); color: var(--fg-muted); cursor: pointer; }
 .vcount:hover { color: var(--fg); border-color: var(--border-strong); }

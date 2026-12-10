@@ -783,6 +783,19 @@ async fn search_notes(
     tauri::async_runtime::spawn_blocking(move || eng.search(&query, vault.as_deref(), lim)).await.map_err(e)?.map_err(e)
 }
 
+/// Recherche avec le mode réellement utilisé (hybride ou plein texte), pour l'écran Recherche.
+#[tauri::command]
+async fn search_notes_report(
+    s: State<'_, ManagedState>,
+    query: String,
+    vault: Option<String>,
+    limit: Option<usize>,
+) -> R<sy_queue::SearchReport> {
+    let eng = ready_engine(&s)?.engine;
+    let lim = limit.unwrap_or(10).clamp(1, 100);
+    tauri::async_runtime::spawn_blocking(move || eng.search_report(&query, vault.as_deref(), lim)).await.map_err(e)?.map_err(e)
+}
+
 /// Ouvre une note trouvée par la recherche (coffre + chemin relatif). Le moteur
 /// vérifie que la note existe dans la jail du coffre ; schéma `obsidian://` seul.
 #[tauri::command]
@@ -813,6 +826,12 @@ async fn clip_url(s: State<'_, ManagedState>, url: String, vault: Option<String>
 #[tauri::command]
 fn set_allow_url_fetch(s: State<'_, ManagedState>, enabled: bool) -> R<bool> {
     ready_engine(&s)?.engine.set_allow_url_fetch(enabled).map_err(e)
+}
+
+/// Règle le modèle d'embeddings local de la recherche hybride (`None` ou vide : plein texte seul).
+#[tauri::command]
+fn set_embed_model(s: State<'_, ManagedState>, model: Option<String>) -> R<Option<String>> {
+    ready_engine(&s)?.engine.set_embed_model(model.as_deref()).map_err(e)
 }
 
 /// Sauvegarde Git des coffres (`git_backup = true`, ou un coffre précis), avec synchro distante optionnelle.
@@ -1224,10 +1243,12 @@ pub fn run() {
             lint,
             garden,
             search_notes,
+            search_notes_report,
             open_note,
             read_note,
             clip_url,
             set_allow_url_fetch,
+            set_embed_model,
             backup_vaults,
             export_profile,
             import_profile,

@@ -7,6 +7,7 @@ import { Help } from "../../components/Help";
 import { ADAPTERS, KIND_LABEL, agentCfg, cleanCfg, draftFor, sortByPriority, summarize, toHeights, tokenBuckets } from "./model";
 import { KeyInput } from "./KeyInput";
 import { AddWizard } from "./AddWizard";
+import { EmbedModel } from "./EmbedModel";
 import "./llm.css";
 
 /** Écran « Modèles » : compteurs du jour, observabilité coûts, détection automatique en 1 clic, fournisseurs par ordre de priorité. */
@@ -398,6 +399,8 @@ export function Llm() {
           Ordre = priorité (plus petit d'abord, à type égal). Un fournisseur désactivé est ignoré par la sélection et le routage.
         </p>
       </Panel>
+
+      <EmbedModel b={b} current={profile?.app.embed_model} det={det} toast={toast} onSaved={() => b?.profileJson().then(setProfile).catch(() => {})} />
     </div>
   );
 }

@@ -215,12 +215,13 @@ fn call_tool(engine: &Engine, name: &str, args: &Value) -> std::result::Result<V
             let query = req_str(args, "query").map_err(|m| (-32602, m))?;
             let vault = opt_str(args, "vault").map_err(|m| (-32602, m))?;
             let limit = opt_usize(args, "limit", 8).map_err(|m| (-32602, m))?.clamp(1, 50);
-            match engine.search(query, vault, limit) {
-                Ok(hits) => {
+            match engine.search_report(query, vault, limit) {
+                Ok(report) => {
                     let payload = json!({
                         "query": query,
-                        "count": hits.len(),
-                        "results": hits,
+                        "mode": report.mode,
+                        "count": report.hits.len(),
+                        "results": report.hits,
                     });
                     Ok(tool_ok(serde_json::to_string_pretty(&payload).unwrap_or_else(|_| "{}".into())))
                 }

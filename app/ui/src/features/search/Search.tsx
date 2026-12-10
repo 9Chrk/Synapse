@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
-import type { SearchHit } from "../../ipc/api";
+import type { SearchHit, SearchMode } from "../../ipc/api";
 import type { ScreenProps } from "../../nav";
 import { useSy } from "../../store";
 import { EngravingBackground, type Tint } from "./EngravingBackground";
@@ -20,6 +20,7 @@ interface Turn {
   aborted?: boolean;
   error?: string;
   ms?: number;
+  mode?: SearchMode; // absent si le backend ne le rapporte pas
 }
 
 /** Teintes de la gravure (choisies dans Réglages › Apparence, mémorisées sous `sy.search.tint`). */
@@ -125,12 +126,14 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
       const t0 = performance.now();
       const only = sel.size === 1 ? [...sel][0] : undefined;
       try {
-        const hits = await b.searchNotes(text, only, 40);
+        const { hits, mode } = b.searchNotesReport
+          ? await b.searchNotesReport(text, only, 40)
+          : { hits: await b.searchNotes(text, only, 40), mode: undefined };
         if (id !== seq.current) {
           setTurns((ts) => ts.map((t) => (t.id === id && t.hits === null ? { ...t, hits: [], aborted: true } : t)));
           return;
         }
-        setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, hits, aborted: false, ms: Math.round(performance.now() - t0) } : t)));
+        setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, hits, mode, aborted: false, ms: Math.round(performance.now() - t0) } : t)));
       } catch (e) {
         if (id !== seq.current) {
           setTurns((ts) => ts.map((t) => (t.id === id && t.hits === null ? { ...t, hits: [], aborted: true } : t)));
@@ -446,6 +449,11 @@ const TurnView = memo(function TurnView({
                       {v} <b>{n}</b>
                     </button>
                   ))}
+                </span>
+              )}
+              {t.mode && (
+                <span className="mode" title={t.mode === "hybrid" ? "Plein texte et similarité sémantique (embeddings locaux) fusionnés" : "Plein texte seul : aucun modèle d'embedding actif ou indexé"}>
+                  {t.mode === "hybrid" ? "Hybride" : "Plein texte"}
                 </span>
               )}
               {t.ms !== undefined && <span className="ms">{t.ms} ms</span>}

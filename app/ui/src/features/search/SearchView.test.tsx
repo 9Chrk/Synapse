@@ -44,6 +44,36 @@ describe("Search (SY-59)", () => {
     localStorage.clear();
   });
 
+  it("affiche le mode de recherche rapporté par le moteur (T-009)", async () => {
+    const searchNotesReport = vi.fn(async () => ({ mode: "hybrid" as const, hits: [hit("Personal", "Note sémantique")] }));
+    state.store = {
+      status: { vaults: [["Personal", "/v/perso"]], allowed_hosts: [] },
+      toast: vi.fn(),
+      b: { searchNotes: vi.fn(), searchNotesReport, openNote: vi.fn(), reindexNotes: vi.fn() },
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => {
+        root.render(<Search go={vi.fn()} ascii={false} setAscii={vi.fn()} />);
+      });
+      const textarea = host.querySelector<HTMLTextAreaElement>("#search-q")!;
+      await act(async () => {
+        setText(textarea, "authentification");
+      });
+      await act(async () => {
+        textarea.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      });
+      expect(searchNotesReport).toHaveBeenCalledWith("authentification", undefined, 40);
+      expect(host.querySelector(".answer-meta .mode")?.textContent).toBe("Hybride");
+      expect(host.textContent).toContain("Note sémantique");
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
+
   it("relance searchNotes au changement de coffre et au retour sur « Tous les coffres » à requête identique", async () => {
     const searchNotes = vi.fn(async (_q: string, vault?: string) => {
       if (vault === "ULBVault") return [hit("ULBVault", "Note ULB hors top-40 global")];
