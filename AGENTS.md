@@ -12,7 +12,8 @@ jardinage du graphe. Architecture de référence :
 |---|---|
 | Tout tester (Rust + UI) | `just test` |
 | Lints + garde-fous | `just lint` |
-| CI locale | `just ci` |
+| CI rapide (poste) | `just ci` |
+| CI complète avant merge (poste + conteneur Linux, statuts sur la PR) | `just ci-local --report` (voir `docs/ci-locale.md`) |
 | App en dev | `just dev` |
 | UI seule (backend simulé) | `just ui` |
 | CLI | `cargo run -p sy-cli -- <cmd>` (`sy --help`) |

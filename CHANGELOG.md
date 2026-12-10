@@ -4,6 +4,12 @@ Toutes les évolutions notables de Synapse sont consignées ici.
 
 Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le projet respecte le [versionnage sémantique](https://semver.org/lang/fr/).
 
+## [Non publié]
+
+### Ajouté
+
+- **CI locale** `scripts/ci-local.sh` (`just ci-local`) : rejoue `synapse-ci.yml` sur le poste et dans un conteneur Linux (Docker / Colima), avec compilation croisée Windows, et publie les statuts `local-ci/*` sur la PR. Le workflow GitHub passe en déclenchement manuel.
+
 ## [0.1.0] — 2026-12-07
 
 ### Ajouté
