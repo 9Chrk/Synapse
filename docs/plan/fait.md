@@ -2,6 +2,7 @@
 
 | Id | Tâche | Statut | Date | PR | Notes |
 | --- | --- | --- | --- | --- | --- |
+| T-022 | Visite guidée, aide intégrée et captures README automatisées | fait | 2026-12-10 | (PR T-022) | Glossaire et Howto couvrent MCP, consolidation, synchro Git, revue en lot, CLI, recherche hybride, mises à jour ; test des cibles `data-tour` ; `just captures` (agent-browser headless). Captures à relancer après la DA (T-018) |
 | T-021 | Internationalisation FR / EN et polissage multi-OS | fait | 2026-12-10 | #28 | Socle i18n typé, sélecteur de langue, coquille, Palette, mises à jour ; fenêtre et tray adaptés à Windows et Linux ; migration des autres écrans : T-025 |
 | T-019 | Accessibilité WCAG AA et navigation clavier | fait | 2026-12-10 | #27 | Hors DA : focus trap, touche ?, audit a11y de chaque écran, contrastes AA testés (thème sombre unique) ; dépendance T-018 levée par l'utilisateur (DA plus tard) |
 | T-003 | Mises à jour signées en un clic (opt-in) | fait | 2026-12-10 | #26 | Réseau via sy-llm::update (pas de tauri-plugin-updater), minisign, installeur ouvert par sy-agents ; clé publique à générer (docs/RELEASE.md) |
