@@ -120,6 +120,14 @@ export const TOUR_STEPS: TourStep[] = [
     placement: "bottom",
   },
   {
+    id: "cli-updates",
+    target: "cli-sy",
+    page: "settings",
+    title: "La CLI et les mises à jour",
+    body: "Installe la commande `sy` en un clic pour piloter Synapse depuis un terminal ou un agent. Juste en dessous, active si tu veux la vérification des mises à jour : l'installeur n'est ouvert que si sa signature est valide.",
+    placement: "top",
+  },
+  {
     id: "settings",
     target: "tour-restart",
     page: "settings",

@@ -111,4 +111,18 @@ export const HOWTO_STEPS: HowtoStep[] = [
       { page: "vaults", label: "Coffres" },
     ],
   },
+  {
+    id: "find",
+    glyph: "⌕",
+    title: "Retrouver, ici ou depuis un agent",
+    body: "La recherche hybride mêle mots exacts et sens proche pour retrouver une note même mal nommée. Un agent de code peut faire la même recherche avec `sy mcp`, et proposer une note qui passera par ta revue.",
+    where: [{ page: "search", label: "Rechercher" }],
+  },
+  {
+    id: "maintain",
+    glyph: "✿",
+    title: "Entretenir et sauvegarder",
+    body: "Le jardinage ajoute des liens et colore le graphe ; la consolidation archive les vieux récaps et fusionne les doublons. Chaque coffre peut aussi être sauvegardé dans Git, et poussé vers ton dépôt si tu le décides.",
+    where: [{ page: "vaults", label: "Coffres" }],
+  },
 ];
