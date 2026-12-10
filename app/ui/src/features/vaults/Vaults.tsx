@@ -565,7 +565,7 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
         <Folders v={v} set={set} />
       </Block>
 
-      <Block n="04" title="Synchronisation Git" hint="Sauvegardes locales et synchronisation distante multi-machines via Git.">
+      <Block n="04" title="Synchronisation Git" help="synchro-git" hint="Sauvegardes locales et synchronisation distante multi-machines via Git.">
         <div className="vx-maint">
           <label>
             <Toggle
@@ -638,12 +638,16 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
   );
 }
 
-function Block({ n, title, hint, children }: { n: string; title: string; hint?: string; children: ReactNode }) {
+/** Bloc numéroté d'un coffre (titre, aide « ? » facultative, phrase d'explication). */
+function Block({ n, title, hint, help, children }: { n: string; title: string; hint?: string; help?: string; children: ReactNode }) {
   return (
     <section className="vx-block" aria-label={title}>
       <header className="vx-block-head">
         <span className="vx-n">{n}</span>
-        <h3>{title}</h3>
+        <h3>
+          {title}
+          {help && <Help term={help} />}
+        </h3>
         {hint && <p>{hint}</p>}
       </header>
       {children}
@@ -986,7 +990,7 @@ function Advanced({ p, v, set }: { p: ProfileJson; v: VaultCfg; set: SetV }) {
           <label>
             <Toggle on={v.gardened ?? true} label="Liens automatiques" onChange={(x) => set({ gardened: x })} />
             <span>
-              <b>Liens automatiques</b> le jardinage relie les notes (à couper pour un coffre synchronisé à ne pas retoucher)
+              <b>Liens automatiques</b> <Help term="consolidation" /> le jardinage relie les notes (à couper pour un coffre synchronisé à ne pas retoucher)
             </span>
           </label>
           <label>

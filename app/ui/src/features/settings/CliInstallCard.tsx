@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Help } from "../../components/Help";
 import type { Backend, CliInstallStatus } from "../../ipc/api";
 import { Panel } from "../../components/ui";
 
@@ -51,9 +52,9 @@ export function CliInstallCard({ b, toast }: Props) {
   const canInstall = !!st.bundled_path && !st.up_to_date && !st.detail.includes("autre sy");
 
   return (
-    <Panel title="CLI sy" help="cli-sy">
+    <Panel title="CLI sy" help="cli-sy" tour="cli-sy">
       <p className="hint">
-        La commande <code>sy</code> (terminal, scripts, agents) est livrée avec l'app. L'installer pose un lien vers elle dans <code>{st.target_path}</code> : il suit les mises à jour de Synapse.
+        La commande <code>sy</code> (terminal, scripts, agents) est livrée avec l'app. L'installer pose un lien vers elle dans <code>{st.target_path}</code> : il suit les mises à jour de Synapse. Un agent peut aussi s'y brancher avec <code>sy mcp</code> <Help term="mcp" />.
       </p>
       <div className="row">
         <span className={`badge${st.up_to_date && st.in_path ? " ok" : ""}`} role="status">

@@ -1,5 +1,11 @@
 # Progression — Synapse
 
+## 2026-12-10 · `T-022` (aide intégrée, visite guidée et captures automatisées)
+
+- **Fait** : glossaire, états vides (`plugins`) et « Comment ça marche » couvrent les fonctions de la V2 ; test `features/tour/steps.test.ts` (chaque cible `data-tour` posée dans un écran) ; le test du glossaire lit aussi `help` sur `Block` ; `scripts/capture-screenshots.sh` + `just captures` régénèrent `docs/captures/*.jpg` depuis `dev:mock` en headless (`agent-browser`, 1280×800).
+- **Vérifié** : `just lint`, `just test`, `just captures` (6 captures relues).
+- **Suite** : `T-025`, `T-023`, puis préparation de `T-024`. `T-018` attend la DA ; relancer `just captures` après.
+
 ## 2026-12-10 · CI locale (`just ci-local`) et correctifs de dépendances
 
 - **Fait** : `scripts/ci-local.sh` et `ci/` rejouent `synapse-ci.yml` sur un clone propre du commit, sur le poste (`test_core`, `ui`, `tauri_check`) et dans un conteneur Linux Docker/Colima (`lint`, `test_core`, `ui`, `tauri_check`, `bindings`, `supply_chain`, `windows_check` par compilation croisée mingw). `--report` publie les statuts `local-ci/host` et `local-ci/linux` sur le commit GitHub. `synapse-ci.yml` passe en déclenchement manuel ; les releases restent sur GitHub Actions. Mise à jour de `serde_json` / `serde` (#22) pour trois avis RUSTSEC.

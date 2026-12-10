@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { PluginTestResult, PluginsOverview } from "../../ipc/api";
 import { useSy } from "../../store";
-import { LoadingBlock, Panel } from "../../components/ui";
+import { Empty, LoadingBlock, Panel } from "../../components/ui";
 
 const DEFAULT_SAMPLES: Record<string, string> = {
   "normaliser-frontmatter":
@@ -119,7 +119,7 @@ export function PluginsSection() {
       )}
 
       {overview && overview.plugins.length === 0 && (
-        <p className="hint">Aucun plugin détecté dans <code>plugins/</code> ni dans le dossier utilisateur.</p>
+        <Empty kind="plugins" />
       )}
 
       {overview && overview.plugins.length > 0 && (

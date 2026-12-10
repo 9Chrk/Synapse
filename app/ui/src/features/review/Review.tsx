@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ScreenProps } from "../../nav";
+import { Help } from "../../components/Help";
 import type { BatchReviewReport, Job, OpPreview, ProfileJson, ReviewAction, WritePlan } from "../../ipc/api";
 import { useSy } from "../../store";
 import { Empty, LoadingBlock, Panel, Pre } from "../../components/ui";
@@ -650,7 +651,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
         {visibleSelectedIds.length > 0 && (
           <div className="review-bulk" role="region" aria-label="Actions groupées sur la sélection">
             <span>
-              <b>{visibleSelectedIds.length}</b> plan(s) sélectionné(s)
+              <b>{visibleSelectedIds.length}</b> plan(s) sélectionné(s) <Help term="revue-lot" />
             </span>
             <div className="review-bulk-actions">
               <button type="button" className="btn btn-sm btn-primary" disabled={batchBusy} onClick={() => void runBatch("approve")}>

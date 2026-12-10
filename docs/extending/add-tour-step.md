@@ -9,4 +9,4 @@
 
 Aucun texte dans les composants : tout vit dans `steps.ts`. Le moteur (état, persistance `sy.tour.v1`, géométrie) est dans `tour.ts`.
 
-**Vérifier** : `npm --prefix app/ui test` (ids uniques, pages existantes) puis `just ui` et Réglages → « Relancer la visite guidée ».
+**Vérifier** : `npm --prefix app/ui test` (`features/tour/steps.test.ts` : ids uniques, pages existantes, chaque `target` posé dans un écran) puis `just ui` et Réglages → « Relancer la visite guidée ».

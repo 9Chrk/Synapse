@@ -48,7 +48,7 @@ flowchart LR
         T019["✓ T-019 · Accessibilité WCAG AA"]
         T020["✓ T-020 · Perf 10k notes & Cortex 3D"]
         T021["✓ T-021 · i18n FR/EN & multi-OS"]
-        T022["T-022 · Tour, Aide & Captures auto"]
+        T022["✓ T-022 · Tour, Aide & Captures auto"]
         T023["T-023 · Tests E2E & Fuzzing"]
         T024["T-024 · Distribution & Release V1/V3"]
         T025["T-025 · i18n des écrans restants"]
@@ -91,23 +91,6 @@ flowchart LR
    - Harmoniser tous les états vides (`Empty`), états de chargement (skeletons cohérents, pas de flash brutal), badges d’état et boutons primaires/secondaires/destructifs.
    - Vérifier que `prefers-reduced-motion: reduce` désactive/calme proprement le Cortex 3D, le fond ASCII et les animations de transition (`Tour` spotlight, `NoteDrawer`).
 3. **Tests** : ajouter un test de garde-fou CSS dans Vitest vérifiant l’absence de couleurs hex/rgb en dur hors `tokens.css` / `cortex` / `ascii`.
-
----
-
-### T-022 · Visite guidée (`Tour`), centre d’aide (`Howto`) & génération automatisée des captures README
-- statut : à faire
-- propriétaire : —
-- dépend de : T-018, T-021
-- phase : 7
-- critère de fin : `Tour`, `glossary.ts`, `empty.ts` et `Howto` couvrent 100 % des nouvelles fonctionnalités (auto-updater, CLI `sy` intégrée, `sy mcp`, recherche hybride, synchro Git, consolidation, batch review) ; un script reproductible génère les captures `docs/captures/*.jpg` depuis le mode démo (`dev:mock`) ; tous les tests verts
-- notes : garantit une prise en main autonome et un README visuellement impeccable
-
-**Plan d’implémentation** :
-1. **Mise à jour de l’aide intégrée (`app/ui/src/help/` & `features/tour/` & `features/howto/`)** :
-   - Mettre à jour `glossary.ts` (ajouter MCP natif, recherche hybride, consolidation, minisign/mises à jour, synchro Git), `empty.ts`, `steps.ts` et `Howto`.
-   - Vérifier que chaque `data-tour` référencé dans `steps.ts` existe bien dans le DOM (test Vitest dédié).
-2. **Script de captures automatisées (`scripts/capture-screenshots.mjs` ou équivalent)** :
-   - Démarrer `npm --prefix app/ui run dev:mock`, ouvrir les écrans clés avec Playwright en taille fixe (`1280×800`, thème cohérent) et régénérer `docs/captures/*.jpg` de façon reproductible sans données personnelles.
 
 ---
 
