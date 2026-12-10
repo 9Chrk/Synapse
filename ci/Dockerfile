@@ -10,8 +10,10 @@ COPY --from=node:24-bookworm-slim /usr/local/bin/node /usr/local/bin/node
 COPY --from=node:24-bookworm-slim /usr/local/lib/node_modules /usr/local/lib/node_modules
 RUN ln -s ../lib/node_modules/npm/bin/npm-cli.js /usr/local/bin/npm \
  && ln -s ../lib/node_modules/npm/bin/npx-cli.js /usr/local/bin/npx \
- && rustup component add clippy rustfmt \
- && rustup target add x86_64-pc-windows-gnu \
+ && rustup toolchain install stable --profile minimal -c clippy -c rustfmt -t x86_64-pc-windows-gnu \
+ && rustup default stable \
  && cargo install --locked cargo-deny \
  && git config --system --add safe.directory '*' \
- && mkdir -p /cache
+ && useradd -m ci && mkdir -p /cache && chown ci /cache
+# Utilisateur non root : des tests vérifient le comportement sur des dossiers illisibles.
+USER ci
