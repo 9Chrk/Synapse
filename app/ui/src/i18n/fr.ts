@@ -6,6 +6,7 @@ import { drop } from "./screens/drop";
 import { home } from "./screens/home";
 import { llm } from "./screens/llm";
 import { settings } from "./screens/settings";
+import { search } from "./screens/search";
 // Dictionnaire de référence (français). Les textes propres à un écran vivent dans `screens/<écran>.ts`. Toute clé ajoutée ici doit exister dans `en.ts` :
 // TypeScript le vérifie (`Dict`), et `i18n.test.ts` contrôle aussi les variables `{x}`.
 /** Textes de la coquille, de la navigation, de la Palette et des mises à jour (socle T-021). */
@@ -137,5 +138,6 @@ export const fr = {
   ...home.fr,
   ...llm.fr,
   ...settings.fr,
+  ...search.fr,
   // @screens-fr
 };

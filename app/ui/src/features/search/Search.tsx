@@ -9,6 +9,7 @@ import { Decode } from "../../components/Decode";
 import { NoteDrawer, type NoteTarget } from "../../components/NoteDrawer";
 import { filterHits, highlight, parseSnippet, pushRecent, queryTerms, relevance, splitPath, stepIndex, vaultCounts, vaultOptions, type Segment } from "./logic";
 import "./search.css";
+import { useT, type Key } from "../../i18n";
 
 const HITS_PER_PAGE = 15;
 
@@ -24,12 +25,12 @@ interface Turn {
 }
 
 /** Teintes de la gravure (choisies dans Réglages › Apparence, mémorisées sous `sy.search.tint`). */
-export const TINTS: [Tint, string][] = [
-  ["theme", "Thème"],
-  ["nuit", "Nuit"],
-  ["sepia", "Sépia"],
-  ["amethyste", "Améthyste"],
-  ["ocre", "Ocre"],
+export const TINTS: [Tint, Key][] = [
+  ["theme", "search.tintTheme"],
+  ["nuit", "search.tintNight"],
+  ["sepia", "search.tintSepia"],
+  ["amethyste", "search.tintAmethyst"],
+  ["ocre", "search.tintOchre"],
 ];
 
 function load<T>(k: string, d: T): T {
@@ -59,6 +60,7 @@ function Marked({ segs }: { segs: Segment[] }) {
 }
 
 export function Search({ ascii, active = true, visitKey }: ScreenProps) {
+  const { t } = useT();
   const { b, status, toast } = useSy();
   const [q, setQ] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -159,7 +161,7 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
     async (h: SearchHit) => {
       try {
         await b?.openNote(h.vault, h.path);
-        toast(`Ouverture dans Obsidian : ${splitPath(h.path).name}`, "ok");
+        toast(t("search.openedInObsidian", { name: splitPath(h.path).name }), "ok");
       } catch (e) {
         toast(`Impossible d'ouvrir : ${String(e)}`, "error");
       }
@@ -173,7 +175,7 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
       const link = `[[${cleanPath}]]`;
       try {
         await navigator.clipboard.writeText(link);
-        toast(`Lien copié : ${link}`, "ok");
+        toast(t("search.linkCopied", { link }), "ok");
       } catch {
         toast("Presse-papiers indisponible", "warn");
       }
@@ -193,9 +195,9 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
     if (!b) return;
     try {
       const n = await b.reindexNotes();
-      toast(n ? `Index mis à jour : ${n} note${n > 1 ? "s" : ""}` : "Index déjà à jour", "ok");
+      toast(n ? t(n > 1 ? "search.indexedMany" : "search.indexedOne", { n }) : t("search.indexFresh"), "ok");
     } catch (e) {
-      toast(`Réindexation impossible : ${String(e)}`, "error");
+      toast(t("search.reindexFailed", { v0: String(e) }), "error");
     }
   };
 
@@ -267,14 +269,14 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
       }}
     >
       <label className="sr-only" htmlFor="search-q">
-        Rechercher dans les coffres
+        {t("search.searchVaults")}
       </label>
       <textarea
         id="search-q"
         ref={input}
         rows={1}
         value={q}
-        placeholder='Titres, tags, contenu… (ex. tag:maths folder:01-Cours "phrase exacte" -brouillon)'
+        placeholder={t("search.placeholder")}
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={onKey}
         spellCheck={false}
@@ -282,9 +284,9 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
       />
       <div className="composer-bar">
         <label className="vault-select">
-          <span className="sr-only">Coffre</span>
+          <span className="sr-only">{t("common.vault")}</span>
           <select value={only} onChange={(e) => setSel(e.target.value ? new Set([e.target.value]) : new Set())}>
-            <option value="">Tous les coffres</option>
+            <option value="">{t("search.allVaults")}</option>
             {vaults.map((v) => (
               <option key={v} value={v}>
                 {v}
@@ -294,10 +296,10 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
           <Icon name="chevron" size={12} />
         </label>
         <div className="row" style={{ gap: 6, marginLeft: "auto" }}>
-          <button type="button" className="facet-btn" onClick={() => insertFacet("tag:")} title="Filtrer par tag">
+          <button type="button" className="facet-btn" onClick={() => insertFacet("tag:")} title={t("search.filterTag")}>
             tag:
           </button>
-          <button type="button" className="facet-btn" onClick={() => insertFacet("folder:")} title="Filtrer par dossier">
+          <button type="button" className="facet-btn" onClick={() => insertFacet("folder:")} title={t("search.filterFolder")}>
             folder:
           </button>
           {q && (
@@ -309,13 +311,13 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
                 lastSubmitted.current = null;
                 input.current?.focus();
               }}
-              aria-label="Effacer la requête"
-              title="Effacer (Échap)"
+              aria-label={t("search.clearQuery")}
+              title={t("search.clearEsc")}
             >
               ✕
             </button>
           )}
-          <button type="submit" className="send" disabled={!q.trim() || busy} aria-label="Lancer la recherche" title="Entrée">
+          <button type="submit" className="send" disabled={!q.trim() || busy} aria-label={t("search.run")} title={t("search.enter")}>
             {busy ? "◌" : <Icon name="send" size={15} />}
           </button>
         </div>
@@ -328,9 +330,9 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
       {ascii && <EngravingBackground anchor={root} tint={tint} focus={empty ? "center" : "column"} active={active} />}
 
       <div className="search-tools">
-        <button type="button" className="btn btn-sm btn-ghost" onClick={reindex} title="Relire les coffres et mettre l'index à jour">
+        <button type="button" className="btn btn-sm btn-ghost" onClick={reindex} title={t("search.reindexTitle")}>
           <Icon name="refresh" size={14} />
-          Réindexer
+          {t("search.reindex")}
         </button>
       </div>
 
@@ -338,17 +340,17 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
         <div className="search-hero">
           {active ? (
             <h1 className="search-title">
-              <Decode text="Que cherches-tu dans tes coffres ?" trigger={visitKey} />
+              <Decode text={t("search.prompt")} trigger={visitKey} />
             </h1>
           ) : (
             <span className="search-title" aria-hidden="true">
-              Que cherches-tu dans tes coffres ?
+              {t("search.prompt")}
             </span>
           )}
           {composer}
           {suggestions.length > 0 && (
-            <div className="recent" aria-label="Recherches récentes">
-              <span className="recent-l">Récentes</span>
+            <div className="recent" aria-label={t("search.recentTitle")}>
+              <span className="recent-l">{t("search.recent")}</span>
               {suggestions.map((s) => (
                 <button key={s} type="button" className="recent-q" onClick={() => void run(s)}>
                   {s}
@@ -359,12 +361,12 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
         </div>
       ) : (
         <>
-          {active && <h1 className="sr-only">Recherche</h1>}
+          {active && <h1 className="sr-only">{t("search.search")}</h1>}
           <div className="thread" aria-live="polite" ref={thread} onKeyDown={onThreadKey}>
             {turns.map((t) => (
               <TurnView
                 key={t.id}
-                t={t}
+                turn={t}
                 sel={sel}
                 onOpen={open}
                 onPreview={onPreviewHit}
@@ -377,7 +379,7 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
           <div className="dock">
             {composer}
             {suggestions.length > 0 && typed && (
-              <div className="recent" aria-label="Recherches récentes">
+              <div className="recent" aria-label={t("search.recentTitle")}>
                 {suggestions.map((s) => (
                   <button key={s} type="button" className="recent-q" onClick={() => void run(s)}>
                     {s}
@@ -395,71 +397,72 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
 }
 
 const TurnView = memo(function TurnView({
-  t,
+  turn,
   sel,
   onOpen,
   onPreview,
   onCopy,
   onFilter,
 }: {
-  t: Turn;
+  turn: Turn;
   sel: Set<string>;
   onOpen: (h: SearchHit) => void;
   onPreview: (h: SearchHit) => void;
   onCopy: (h: SearchHit) => void;
   onFilter: (v: string) => void;
 }) {
-  const terms = useMemo(() => queryTerms(t.query), [t.query]);
-  const shown = t.hits ? filterHits(t.hits, sel) : [];
+  const { t } = useT();
+  const terms = useMemo(() => queryTerms(turn.query), [turn.query]);
+  const shown = turn.hits ? filterHits(turn.hits, sel) : [];
   const [page, setPage] = useState(0);
   useEffect(() => {
     setPage(0);
-  }, [t.id, sel]);
+  }, [turn.id, sel]);
   const pageHits = shown.slice(page * HITS_PER_PAGE, (page + 1) * HITS_PER_PAGE);
-  const best = t.hits?.[0]?.score ?? 0;
-  const counts = t.hits ? vaultCounts(t.hits) : [];
+  const best = turn.hits?.[0]?.score ?? 0;
+  const counts = turn.hits ? vaultCounts(turn.hits) : [];
   return (
     <section className="turn">
       <div className="ask">
-        <span>{t.query}</span>
+        <span>{turn.query}</span>
       </div>
       <div className="answer">
-        {t.hits === null ? (
+        {turn.hits === null ? (
           <div className="thinking">
             <span className="dots-run" aria-hidden="true">
               <i />
               <i />
               <i />
             </span>
-            Recherche dans l'index…
+            {t("search.searching")}
           </div>
-        ) : t.aborted ? (
-          <div className="answer-meta">Recherche interrompue</div>
-        ) : t.error ? (
-          <div className="answer-meta err">Échec de la recherche : {t.error}</div>
+        ) : turn.aborted ? (
+          <div className="answer-meta">{t("search.interrupted")}</div>
+        ) : turn.error ? (
+          <div className="answer-meta err">{t("search.failed")} {turn.error}</div>
         ) : (
           <>
             <div className="answer-meta">
-              <b>{shown.length}</b> note{shown.length > 1 ? "s" : ""}
-              {shown.length !== t.hits.length && <> sur {t.hits.length} (filtre)</>}
+              <b>{shown.length}</b> {shown.length > 1 ? "notes" : "note"}
+              {shown.length !== turn.hits.length && <> {t("search.ofFiltered", { n: turn.hits.length })}</>}
               {counts.length > 1 && (
                 <span className="by-vault">
                   {counts.map(([v, n]) => (
-                    <button key={v} type="button" className="vcount" onClick={() => onFilter(v)} title={`Ne garder que ${v}`}>
+                    <button key={v} type="button" className="vcount" onClick={() => onFilter(v)} title={t("search.keepOnly", { v })}>
                       {v} <b>{n}</b>
                     </button>
                   ))}
                 </span>
               )}
-              {t.mode && (
-                <span className="mode" title={t.mode === "hybrid" ? "Plein texte et similarité sémantique (embeddings locaux) fusionnés" : "Plein texte seul : aucun modèle d'embedding actif ou indexé"}>
-                  {t.mode === "hybrid" ? "Hybride" : "Plein texte"}
+              {turn.mode && (
+                <span className="mode" title={turn.mode === "hybrid" ? t("search.hybridTitle") : t("search.ftsTitle")}>
+                  {t(turn.mode === "hybrid" ? "search.modeHybrid" : "search.modeFts")}
                 </span>
               )}
-              {t.ms !== undefined && <span className="ms">{t.ms} ms</span>}
+              {turn.ms !== undefined && <span className="ms">{turn.ms} ms</span>}
             </div>
             {shown.length === 0 ? (
-              <p className="no-hit">Rien trouvé. Essaie un mot plus court (la recherche fonctionne par préfixe), un autre coffre, ou réindexe si la note est récente.</p>
+              <p className="no-hit">{t("search.noHit")}</p>
             ) : (
               <>
                 <ol className="hits">
@@ -469,7 +472,7 @@ const TurnView = memo(function TurnView({
                       <li key={`${h.vault}/${h.path}`} className="hit" style={{ animationDelay: `${Math.min(i, 10) * 35}ms` }}>
                         <div className="hit-head">
                           <h3>
-                            <button type="button" className="hit-open" onClick={() => onPreview(h)} title="Lire l'aperçu (Entrée)">
+                            <button type="button" className="hit-open" onClick={() => onPreview(h)} title={t("search.readPreview")}>
                               <Marked segs={highlight(h.title || name, terms)} />
                             </button>
                           </h3>
@@ -489,15 +492,15 @@ const TurnView = memo(function TurnView({
                         <div className="hit-actions">
                           <button type="button" className="btn btn-sm" onClick={() => onPreview(h)}>
                             <Icon name="search" size={14} />
-                            Aperçu
+                            {t("search.preview")}
                           </button>
                           <button type="button" className="btn btn-sm" onClick={() => onOpen(h)}>
                             <Icon name="open" size={14} />
-                            Ouvrir dans Obsidian
+                            {t("search.openObsidian")}
                           </button>
                           <button type="button" className="btn btn-sm" onClick={() => onCopy(h)}>
                             <Icon name="link" size={14} />
-                            Copier le lien
+                            {t("search.copyLink")}
                           </button>
                         </div>
                       </li>
@@ -510,7 +513,7 @@ const TurnView = memo(function TurnView({
                   count={pageHits.length}
                   total={shown.length}
                   onPage={setPage}
-                  label="Pagination des résultats"
+                  label={t("search.pagination")}
                 />
               </>
             )}

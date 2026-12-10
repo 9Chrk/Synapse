@@ -156,7 +156,7 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
             <div className="segmented" role="group" aria-label={t("settings.engravingTint")}>
               {TINTS.map(([id, label]) => (
                 <button key={id} aria-pressed={tint === id} onClick={() => pickTint(id)}>
-                  {label}
+                  {t(label)}
                 </button>
               ))}
             </div>
