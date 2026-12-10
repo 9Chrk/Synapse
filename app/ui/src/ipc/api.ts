@@ -124,6 +124,15 @@ export interface SearchHit {
   score: number;
 }
 
+/** Mode réellement utilisé par une recherche (miroir de `sy_queue::SearchMode`). */
+export type SearchMode = "hybrid" | "full_text";
+
+/** Résultats et mode de recherche (miroir de `sy_queue::SearchReport`). */
+export interface SearchReport {
+  mode: SearchMode;
+  hits: SearchHit[];
+}
+
 /** Décision de routage (miroir de `sy_route::RouteDecision`). */
 export type RouteDecision =
   | { decision: "route"; vault: string; folder: string; note_type: string | null; rule: string }
@@ -270,6 +279,8 @@ export interface ProfileJson {
     preview_prompts: boolean;
     thermal_mode: ThermalMode;
     allow_url_fetch?: boolean;
+    /** Modèle d'embeddings local (Ollama) de la recherche hybride ; absent = plein texte seul. */
+    embed_model?: string;
     auto_sync_remote?: boolean;
     launch_at_login?: boolean;
   };
@@ -372,6 +383,10 @@ export interface Backend {
   routeTest(name: string, content: string): Promise<RouteDecision>;
   /** Recherche plein texte dans les coffres (index construit à la demande). */
   searchNotes(query: string, vault?: string, limit?: number): Promise<SearchHit[]>;
+  /** Recherche avec le mode actif (hybride ou plein texte) ; absente des backends simulés. */
+  searchNotesReport?(query: string, vault?: string, limit?: number): Promise<SearchReport>;
+  /** Règle le modèle d'embeddings de la recherche hybride (`null` ou vide : plein texte seul) ; renvoie la valeur enregistrée. */
+  setEmbedModel?(model: string | null): Promise<string | null>;
   /** Ouvre une note trouvée par la recherche (le moteur vérifie qu'elle existe dans le coffre). */
   openNote(vault: string, path: string): Promise<void>;
   /** Lit le contenu Markdown brut d'une note du coffre (lecture seule). */
@@ -482,6 +497,8 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     garden: (vault) => invoke("garden", { vault }),
     routeTest: (name, content) => invoke("route_test", { name, content }),
     searchNotes: (query, vault, limit) => invoke("search_notes", { query, vault: vault ?? null, limit: limit ?? 30 }),
+    setEmbedModel: (model) => invoke("set_embed_model", { model }),
+    searchNotesReport: (query, vault, limit) => invoke("search_notes_report", { query, vault: vault ?? null, limit: limit ?? 30 }),
     openNote: (vault, path) => invoke("open_note", { vault, path }),
     readNote: (vault, path) => invoke("read_note", { vault, path }),
     clipUrl: (url, vault) => invoke("clip_url", { url, vault: vault ?? null }),

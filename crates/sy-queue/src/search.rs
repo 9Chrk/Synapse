@@ -80,6 +80,33 @@ pub struct SearchHit {
     pub score: f64,
 }
 
+/// Mode réellement utilisé par une recherche.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SearchMode {
+    /// Fusion RRF du plein texte (FTS5) et de la similarité sémantique (embeddings locaux).
+    Hybrid,
+    /// Plein texte FTS5 seul (aucun modèle d'embedding actif, joignable ou indexé).
+    FullText,
+}
+
+impl SearchMode {
+    /// Libellé français affiché par la CLI et l'interface.
+    pub fn label(self) -> &'static str {
+        match self {
+            SearchMode::Hybrid => "hybride",
+            SearchMode::FullText => "plein texte",
+        }
+    }
+}
+
+/// Résultats d'une recherche accompagnés du mode effectivement utilisé.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct SearchReport {
+    pub mode: SearchMode,
+    pub hits: Vec<SearchHit>,
+}
+
 /// Transforme une saisie libre en requête FTS5 sûre : jamais d'erreur de
 /// syntaxe. Chaque mot est nettoyé (lettres, chiffres, `_`, `-`, accents),
 /// gardé s'il fait au moins 2 caractères, cité puis suffixé `*` (préfixe) ;

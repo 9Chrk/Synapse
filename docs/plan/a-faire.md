@@ -133,35 +133,6 @@ flowchart LR
 
 ---
 
-### T-009 · Recherche hybride locale (FTS5 + embeddings sémantiques RRF)
-- statut : à faire
-- propriétaire : —
-- dépend de : T-006
-- phase : 6
-- critère de fin : `Engine::search` combine BM25 (FTS5) et similarité cosinus sur embeddings locaux via Reciprocal Rank Fusion (RRF), avec fallback transparent sur FTS5 pur si aucun modèle d’embedding n’est configuré ou joignable ; appels d’embedding strictement confinés à `crates/sy-llm` ; `sy search` et `sy mcp` (`search_memory`) en bénéficient automatiquement ; `zero_network.rs` et `just ci` verts
-- notes : permet de retrouver une note sur « JWT 401 » en cherchant « problème d’authentification », 100 % en local avec Ollama
-
-**Plan d’implémentation** :
-1. **Contrat d’embedding dans `sy-types` & `sy-llm`** :
-   - Ajouter une méthode optionnelle `embed(&self, req: &EmbedRequest) -> SyResult<Vec<f32>>` (ou trait `Embedder`) implémentée **uniquement dans `crates/sy-llm`** (support natif Ollama `/api/embed` / `/api/embeddings` avec `nomic-embed-text` par défaut, et fournisseurs compatibles OpenAI `/v1/embeddings` si configurés).
-   - Journaliser tout appel non-localhost dans `sy audit`, respecter la sensibilité (`Secret` → local uniquement !).
-2. **Stockage SQLite (`crates/sy-queue`)** :
-   - Migration SQLite ajoutant la table `note_embeddings(vault TEXT, path TEXT, model TEXT, content_sha256 TEXT, dim INTEGER, vec BLOB, updated_at TEXT, PRIMARY KEY (vault, path, model))`.
-   - Encodage `f32` little-endian compact en BLOB ; calcul cosinus en Rust pur (aucune extension C native, 100 % portable macOS/Windows/Linux, < 5 ms pour 5 000 notes).
-3. **Configuration (`crates/sy-config`)** :
-   - Ajouter `[search]` optionnel dans `profile.toml` : `embedding_provider: Option<String>`, `embedding_model: Option<String>` (ex. `"nomic-embed-text"`), `hybrid: bool` (défaut `true` si un `embedding_provider` est configuré, sinon `false` = FTS5 pur).
-4. **Indexation incrémentale & fusion RRF (`crates/sy-engine/src/search.rs`)** :
-   - Lors de `sy reindex` ou après application d’un `WritePlan`, ne recalculer l’embedding d’une note que si `content_sha256` a changé (incrémental, rapide).
-   - Dans `Engine::search` :
-     - Exécuter FTS5 (top 30).
-     - Si embeddings disponibles pour ce coffre et modèle joignable : embed la requête, calculer top 30 cosinus, fusionner par **RRF** (`score = 1/(60 + rank_fts) + 1/(60 + rank_vec)`).
-     - Si modèle absent/injoignable/timeout court : fallback silencieux sur FTS5 pur sans jamais échouer la recherche.
-5. **UI & CLI** :
-   - Afficher le mode actif (`Hybride` / `Plein texte`) dans `sy search --json` et dans l’écran Recherche (`Search.tsx`), et ajouter la config d’embedding dans l’écran **Modèles**.
-6. **Tests** : tests unitaires sur encodage/cosinus/RRF avec un embedder factice déterministe, test de fallback FTS5 si l’embedder échoue, et vérification que `zero_network.rs` reste vert.
-
----
-
 ## Vague 3 — Finition Pixel-Perfect, Accessibilité, Performance & Distribution (V3)
 
 ### T-018 · Audit & polish Pixel-Perfect UI (16 écrans, thèmes, responsive, zéro warning build)

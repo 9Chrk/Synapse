@@ -96,7 +96,7 @@ CREATE TABLE IF NOT EXISTS purges (
 
 pub mod search;
 pub use budget::{BudgetEstimate, BudgetUsage};
-pub use search::{sanitize_fts_query, NoteDoc, OwnedNoteDoc, SearchHit};
+pub use search::{sanitize_fts_query, NoteDoc, OwnedNoteDoc, SearchHit, SearchMode, SearchReport};
 
 pub const SCHEMA_VERSION: i64 = 4;
 

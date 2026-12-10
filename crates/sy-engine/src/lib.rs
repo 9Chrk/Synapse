@@ -575,6 +575,24 @@ impl Engine {
         Ok(enabled)
     }
 
+    /// Règle le modèle d'embeddings local (Ollama) de la recherche hybride ; vide = plein texte seul.
+    /// Le nom est borné (128 caractères, lettres, chiffres et `.:_-/`) : il finit dans une requête HTTP locale.
+    pub fn set_embed_model(&self, model: Option<&str>) -> SyResult<Option<String>> {
+        let clean = model.map(str::trim).filter(|m| !m.is_empty()).map(str::to_string);
+        if let Some(m) = &clean {
+            let ok = m.len() <= 128 && m.chars().all(|c| c.is_ascii_alphanumeric() || ".:_-/".contains(c));
+            if !ok {
+                return Err(SyError::Config(format!("nom de modèle d'embeddings invalide : {m}")));
+            }
+        }
+        let stored = clean.clone();
+        self.update_profile_retrying(move |p| {
+            p.app.embed_model = stored.clone();
+            Ok(())
+        })?;
+        Ok(clean)
+    }
+
     /// Confirme que la clé API stockée pour `provider` peut être utilisée avec son origine/protocole courant (SY-48).
     pub fn confirm_secret_binding(&self, provider: &str) -> SyResult<()> {
         let p = self.profile();

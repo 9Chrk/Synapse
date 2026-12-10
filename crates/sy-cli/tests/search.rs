@@ -27,6 +27,7 @@ fn search_et_reindex() {
 
     let (ok, o) = sy(&home, &["search", "distingue"]);
     assert!(ok, "{o}");
+    assert!(o.contains("Mode : plein texte"), "{o}");
     assert!(o.contains("=== Résultats mémoire (1 note(s)) ==="), "{o}");
     assert!(o.contains("[1] Groupes (main/01-Cours/Groupes)"), "{o}");
     assert!(o.contains("Extrait :") && o.contains(">>> "), "{o}");
@@ -34,7 +35,9 @@ fn search_et_reindex() {
     let (ok, o) = sy(&home, &["--json", "search", "--limit", "1", "--vault", "main", "maths"]);
     assert!(ok, "{o}");
     let v: serde_json::Value = serde_json::from_str(&o).unwrap();
-    assert_eq!(v[0]["path"], "01-Cours/Groupes");
+    assert_eq!(v["mode"], "full_text");
+    assert_eq!(v["count"], 1);
+    assert_eq!(v["results"][0]["path"], "01-Cours/Groupes");
 
     // Saisie « piégée » : jamais d'erreur de syntaxe FTS.
     let (ok, o) = sy(&home, &["search", "\"", "AND", "-", "col:"]);

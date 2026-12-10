@@ -2,7 +2,7 @@
 
 use anyhow::Result;
 use sy_engine::Engine;
-use sy_queue::SearchHit;
+use sy_queue::{SearchHit, SearchMode};
 
 /// Même présentation que `format_search_results` de `kb/search.py`.
 pub fn format_results(hits: &[SearchHit]) -> String {
@@ -21,9 +21,17 @@ pub fn format_results(hits: &[SearchHit]) -> String {
     out.join("\n")
 }
 
+/// Ligne d'en-tête indiquant le mode de recherche réellement utilisé.
+pub fn format_mode(mode: SearchMode) -> String {
+    format!("Mode : {}", mode.label())
+}
+
+/// `sy search` : résultats et mode actif (`--json` : `{ query, mode, count, results }`, comme `search_memory`).
 pub fn cmd_search(e: &Engine, json: bool, query: &[String], vault: Option<String>, limit: usize) -> Result<()> {
-    let hits = e.search(&query.join(" "), vault.as_deref(), limit)?;
-    crate::out(json, &hits, || println!("{}", format_results(&hits)));
+    let q = query.join(" ");
+    let report = e.search_report(&q, vault.as_deref(), limit)?;
+    let payload = serde_json::json!({ "query": q, "mode": report.mode, "count": report.hits.len(), "results": report.hits });
+    crate::out(json, &payload, || println!("{}\n{}", format_mode(report.mode), format_results(&report.hits)));
     Ok(())
 }
 

@@ -231,6 +231,7 @@ fn mcp_full_session_tools_security_and_undo() {
     assert_eq!(r10["isError"], false);
     let search_json: Value = serde_json::from_str(r10["content"][0]["text"].as_str().unwrap()).unwrap();
     assert!(search_json["count"].as_u64().unwrap() >= 1, "{search_json}");
+    assert_eq!(search_json["mode"], "full_text", "{search_json}");
 
     let r11 = &by_id(11)["result"];
     assert_eq!(r11["isError"], false);

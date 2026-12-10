@@ -8,6 +8,10 @@ export interface GlossaryEntry {
 }
 
 export const GLOSSARY: Record<string, GlossaryEntry> = {
+  "recherche-hybride": {
+    label: "Recherche hybride",
+    text: "La recherche combine les mots exacts et le sens des phrases, grâce à un petit modèle local (embeddings). « problème d'authentification » retrouve alors une note sur « JWT 401 ». Sans ce modèle, elle cherche les mots tels quels.",
+  },
   coffre: {
     label: "Coffre",
     text: "Un coffre est un dossier Obsidian où l'app range tes notes. Tu peux en avoir plusieurs (cours, travail, perso). L'app n'écrit que dans les dossiers que tu as autorisés.",

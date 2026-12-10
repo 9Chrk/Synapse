@@ -31,7 +31,7 @@ timeline
 - [x] Serveur MCP natif `sy mcp` (remplace `npx mcp-obsidian`, zéro Node, écriture via `WritePlan`) — `T-006`
 - [x] Briefing mémoire `sy context --hook` enrichi et aligné sur `docs/plan/` — `T-007` (PR #11)
 - [x] Consolidation mémoire & hygiène dans `sy garden` + politique capture fluide — `T-008` (PR #14)
-- [ ] Recherche hybride locale (FTS5 + embeddings sémantiques RRF) — `T-009`
+- [x] Recherche hybride locale (FTS5 + embeddings sémantiques RRF) — `T-009` (#24)
 - [x] Capture Web propre & sécurisée (URL → note distillée + garde-fou SSRF) — `T-012` (PR #13)
 - [x] Résilience SQLite, reprise après crash & entretien auto (`sy db compact`) — `T-013` (PR #12)
 - [x] Observabilité des coûts LLM, alertes budget 80 % & export CSV/JSON — `T-014` (PR #16)

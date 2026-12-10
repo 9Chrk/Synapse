@@ -141,7 +141,7 @@ sy run | sy daemon             traiter la file | watchers en continu
 sy review list|show|approve    revue des plans
 sy undo <job> | --hours 24     annuler
 sy pause provider:<id>         pause ciblée (sy resume pour reprendre)
-sy search "graphe biparti"     recherche plein texte
+sy search "graphe biparti"     recherche (hybride si embeddings locaux, sinon plein texte)
 sy garden | sy lint            liens automatiques | rapport qualité
 sy backup                      sauvegarde git des coffres
 sy secrets set anthropic       clé au trousseau (saisie masquée)
