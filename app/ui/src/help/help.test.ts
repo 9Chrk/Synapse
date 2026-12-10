@@ -11,6 +11,11 @@ function used(re: RegExp): { file: string; key: string }[] {
   return out;
 }
 
+/** Termes d'aide référencés dans les écrans : `<Help term>`, et `help` sur `Panel` ou `Block`. */
+function helpUses() {
+  return [...used(/<Help\s+term="([^"]+)"/g), ...used(/<(?:Panel|Block)\b[^>]*?\bhelp="([^"]+)"/gs)];
+}
+
 describe("glossaire", () => {
   it("définitions non vides, courtes", () => {
     for (const [k, e] of Object.entries(GLOSSARY)) {
@@ -23,12 +28,12 @@ describe("glossaire", () => {
     for (const k of ["coffre", "pipeline", "revue", "sensibilite", "budget", "routage", "thermique"]) expect(GLOSSARY[k], k).toBeDefined();
   });
   it("chaque terme utilisé dans le code existe", () => {
-    const uses = [...used(/<Help\s+term="([^"]+)"/g), ...used(/<Panel\b[^>]*?\bhelp="([^"]+)"/gs)];
+    const uses = helpUses();
     expect(uses.length).toBeGreaterThanOrEqual(8);
     for (const u of uses) expect(GLOSSARY[u.key], `${u.key} (${u.file})`).toBeDefined();
   });
   it("aucun terme du glossaire inutilisé (hors visite)", () => {
-    const keys = new Set([...used(/<Help\s+term="([^"]+)"/g), ...used(/<Panel\b[^>]*?\bhelp="([^"]+)"/gs)].map((u) => u.key));
+    const keys = new Set(helpUses().map((u) => u.key));
     const unused = Object.keys(GLOSSARY).filter((k) => !keys.has(k));
     expect(unused).toEqual([]);
   });
