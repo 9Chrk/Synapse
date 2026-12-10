@@ -188,7 +188,7 @@ function Shell() {
             fxRipple("drop", p.position.x / devicePixelRatio, p.position.y / devicePixelRatio);
             b.submitPaths(p.paths)
               .then((report) => {
-                const fb = dropReportFeedback(report);
+                const fb = dropReportFeedback(report, undefined, false, t);
                 toast(fb.text, fb.level);
               })
               .catch((err) => toast(String(err), "warn"));

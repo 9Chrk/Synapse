@@ -19,6 +19,11 @@ export function langOf(value: string | undefined | null): Lang {
   return value === "en" ? "en" : "fr";
 }
 
+/** Locale `Intl` d'une langue (dates, nombres). */
+export function localeOf(lang: Lang): string {
+  return lang === "en" ? "en-US" : "fr-FR";
+}
+
 /** Traduit `key` et remplace les variables `{nom}` ; repli sur le français puis sur la clé. */
 export function translate(lang: Lang, key: Key, vars: Record<string, string | number> = {}): string {
   const raw = DICTS[lang][key] ?? fr[key] ?? key;
@@ -54,5 +59,5 @@ export function useT() {
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
-  return useMemo(() => ({ lang, t: (key: Key, vars?: Record<string, string | number>) => translate(lang, key, vars), ...navText(lang) }), [lang]);
+  return useMemo(() => ({ lang, locale: localeOf(lang), t: (key: Key, vars?: Record<string, string | number>) => translate(lang, key, vars), ...navText(lang) }), [lang]);
 }
