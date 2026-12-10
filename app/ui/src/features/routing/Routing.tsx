@@ -8,16 +8,19 @@ import { Destinations } from "./Destinations";
 import { Presets } from "./Presets";
 import { describeDecision, describeWhen } from "./model";
 import "./routing.css";
+import type { Key } from "../../i18n";
+import { useT } from "../../i18n";
 
 const KINDS = ["", "cours", "code", "article", "notes", "transcript", "journal", "admin", "recette", "autre"];
 const ACTIONS = ["", "create", "enrich", "split", "merge", "tag_link", "journal", "tasks"];
-const ACTION_LABEL: Record<string, string> = { create: "créer une note", enrich: "enrichir", split: "découper + MOC", merge: "fusionner", tag_link: "tagger / lier", journal: "journal du jour", tasks: "extraire les tâches" };
+const ACTION_LABEL: Record<string, Key> = { create: "routing.actCreate", enrich: "routing.actEnrich", split: "routing.actSplit", merge: "routing.actMerge", tag_link: "routing.actTagLink", journal: "routing.actJournal", tasks: "routing.actTasks" };
 
 /**
  * Aiguillage (ex-« Règles » + routes LLM) : UN simulateur répond à « où va ce fichier et qui le traite ? »,
  * puis deux onglets éditent les deux tables qui le décident. Un seul bouton Enregistrer.
  */
 export function Routing({ go }: ScreenProps) {
+  const { t } = useT();
   const { b, toast, profile: cachedProfile, setCachedProfile } = useSy();
   const [p, setP] = useState<ProfileJson | null>(() => cachedProfile ?? null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -78,29 +81,29 @@ export function Routing({ go }: ScreenProps) {
         setCachedProfile?.(p);
         setDirty(false);
         setProfileRev((n) => n + 1);
-        toast("Aiguillage enregistré", "ok");
+        toast(t("routing.saved"), "ok");
       })
       .catch((er) => toast(String(er), "error"));
   };
 
-  const d = sim && describeDecision(sim.dest);
+  const d = sim && describeDecision(sim.dest, t);
   return (
     <div className="stack stagger">
       <Panel
-        title={tab === "dest" ? "Destinations" : "Modèles"}
+        title={tab === "dest" ? "Destinations" : t("routing.models")}
         help="routage"
         actions={
           <>
-            <div className="segmented" role="group" aria-label="Table à éditer">
+            <div className="segmented" role="group" aria-label={t("routing.editTable")}>
               <button aria-pressed={tab === "dest"} onClick={() => setTab("dest")}>
-                Où ranger
+                {t("routing.whereTo")}
               </button>
               <button aria-pressed={tab === "models"} onClick={() => setTab("models")}>
-                Quel modèle
+                {t("routing.whichModel")}
               </button>
             </div>
             <button className="btn btn-sm btn-primary" onClick={save} disabled={!p || !dirty}>
-              {dirty ? "Enregistrer" : "Enregistré"}
+              {dirty ? "Enregistrer" : t("common.saved")}
             </button>
           </>
         }
@@ -108,10 +111,10 @@ export function Routing({ go }: ScreenProps) {
         <div key={tab} className="tab-body">
           {loadError && !p ? (
             <div className="callout warn" role="alert">
-              Impossible de charger le profil : {loadError}
+              {t("routing.profileError")} {loadError}
             </div>
           ) : !p ? (
-            <LoadingBlock label="Chargement des règles d'aiguillage…" rows={3} />
+            <LoadingBlock label={t("routing.loading")} rows={3} />
           ) : tab === "dest" ? (
             <Destinations p={p} setP={edit} go={go} />
           ) : (
@@ -129,20 +132,20 @@ export function Routing({ go }: ScreenProps) {
           }).catch((er) => toast(String(er), "error"));
         }}
       />
-      <Panel title="Tester un fichier" id="simulateur" actions={<span className="hint">sans appel au modèle, sans réseau</span>}>
+      <Panel title={t("routing.testFile")} id="simulateur" actions={<span className="hint">{t("routing.testFileHint")}</span>}>
         <form className="sim-form" onSubmit={simulate}>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="cours-algebre-ch3.pdf" aria-label="Nom de fichier" required />
-          <textarea value={content} onChange={(e) => setContent(e.target.value)} placeholder="Début du contenu (optionnel, améliore le classement)" aria-label="Contenu" rows={2} />
-          <button className="btn btn-primary">Simuler ↵</button>
+          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="cours-algebre-ch3.pdf" aria-label={t("routing.fileName")} required />
+          <textarea value={content} onChange={(e) => setContent(e.target.value)} placeholder={t("routing.contentStart")} aria-label={t("routing.content")} rows={2} />
+          <button className="btn btn-primary">{t("routing.simulate")}</button>
         </form>
         {sim && d && (
-          <ol className="chain" key={run} aria-label="Parcours du fichier">
+          <ol className="chain" key={run} aria-label={t("routing.filePath")}>
             <li>
-              <span className="k">Fichier</span>
+              <span className="k">{t("routing.file")}</span>
               <b>{name}</b>
             </li>
             <li>
-              <span className="k">Classé</span>
+              <span className="k">{t("routing.classified")}</span>
               <b>{sim.llm.classification.kind}</b>
               <span className="m">
                 {sim.llm.classification.lang} · {sim.llm.classification.sensitivity} · {sim.llm.classification.length}
@@ -151,24 +154,24 @@ export function Routing({ go }: ScreenProps) {
               </span>
             </li>
             <li className={d.tone}>
-              <span className="k">Destination</span>
+              <span className="k">{t("routing.destination")}</span>
               <b>{d.title}</b>
               <span className="m">{d.detail}</span>
             </li>
             <li>
-              <span className="k">Modèle</span>
+              <span className="k">{t("routing.model")}</span>
               <b>
                 {sim.llm.provider}
                 {sim.llm.model ? ` / ${sim.llm.model}` : ""}
               </b>
-              <span className="m">{sim.llm.route ? `route « ${sim.llm.route} »` : "aucune route : choix par défaut"}{sim.llm.reviewer ? ` · relu par ${sim.llm.reviewer}` : ""}</span>
+              <span className="m">{sim.llm.route ? `route « ${sim.llm.route} »` : t("routing.noRoute")}{sim.llm.reviewer ? t("routing.reviewedBy", { reviewer: sim.llm.reviewer }) : ""}</span>
             </li>
             <li>
-              <span className="k">Action</span>
-              <b>{ACTION_LABEL[sim.llm.action] ?? sim.llm.action}</b>
+              <span className="k">{t("routing.action")}</span>
+              <b>{ACTION_LABEL[sim.llm.action] ? t(ACTION_LABEL[sim.llm.action]) : sim.llm.action}</b>
             </li>
             <li>
-              <span className="k">Estimation</span>
+              <span className="k">{t("routing.estimate")}</span>
               <b>{fmtCost(sim.llm.est_cost_usd)}</b>
               <span className="m">
                 ≈ {fmtTokens(sim.llm.est_input_tokens)} + {fmtTokens(sim.llm.est_output_tokens)} tok
@@ -186,6 +189,7 @@ const ROUTE_PAGE_SIZE = 25;
 
 /** Routes LLM par contenu (`[[llm.routes]]`, la première qui correspond gagne). */
 function ModelRoutes({ p, setP, go }: { p: ProfileJson; setP: (p: ProfileJson) => void; go: (page: string) => void }) {
+  const { t } = useT();
   const routes = p.llm.routes ?? [];
   const [hydrated, setHydrated] = useState(() => routes.length <= ROUTE_PAGE_SIZE);
   const [visibleCount, setVisibleCount] = useState(ROUTE_PAGE_SIZE);
@@ -204,7 +208,7 @@ function ModelRoutes({ p, setP, go }: { p: ProfileJson; setP: (p: ProfileJson) =
   return (
     <>
       <div className="row tab-actions">
-        <span className="hint">Le document est d'abord classé (type, langue, sensibilité…), puis la première route qui correspond choisit le modèle.</span>
+        <span className="hint">{t("routing.routesIntro")}</span>
         <span className="spacer" />
         <button
           className="btn btn-sm"
@@ -215,11 +219,11 @@ function ModelRoutes({ p, setP, go }: { p: ProfileJson; setP: (p: ProfileJson) =
           }}
           disabled={providers.length === 0}
         >
-          + Route
+          {t("routing.addRoute")}
         </button>
       </div>
       {!hydrated ? (
-        <LoadingBlock label={`Préparation des ${routes.length} routes…`} rows={3} />
+        <LoadingBlock label={t("routing.preparingRoutes", { v0: routes.length })} rows={3} />
       ) : routes.length === 0 ? (
         <Empty kind="routes" go={go} />
       ) : (
@@ -227,12 +231,12 @@ function ModelRoutes({ p, setP, go }: { p: ProfileJson; setP: (p: ProfileJson) =
           <table className="table rules-table">
             <thead>
               <tr>
-                <th>Nom</th>
-                <th>Quand</th>
-                <th>Type</th>
-                <th>Modèle</th>
-                <th>Action</th>
-                <th>Relecture</th>
+                <th>{t("routing.name")}</th>
+                <th>{t("routing.when")}</th>
+                <th>{t("common.type")}</th>
+                <th>{t("routing.model")}</th>
+                <th>{t("routing.action")}</th>
+                <th>{t("routing.review")}</th>
                 <th />
               </tr>
             </thead>
@@ -240,11 +244,11 @@ function ModelRoutes({ p, setP, go }: { p: ProfileJson; setP: (p: ProfileJson) =
               {shown.map((r, i) => (
                 <tr key={i}>
                   <td>
-                    <input value={r.name} onChange={(e) => upd(i, { name: e.target.value })} aria-label="Nom de la route" />
+                    <input value={r.name} onChange={(e) => upd(i, { name: e.target.value })} aria-label={t("routing.routeName")} />
                   </td>
                   <td className="when">{describeWhen(r.when)}</td>
                   <td>
-                    <select value={one(r.when.kind)} onChange={(e) => upd(i, { when: { ...r.when, kind: e.target.value || undefined } })} aria-label="Type de document">
+                    <select value={one(r.when.kind)} onChange={(e) => upd(i, { when: { ...r.when, kind: e.target.value || undefined } })} aria-label={t("routing.docType")}>
                       {KINDS.map((k) => (
                         <option key={k} value={k}>
                           {k || "tous"}
@@ -253,18 +257,18 @@ function ModelRoutes({ p, setP, go }: { p: ProfileJson; setP: (p: ProfileJson) =
                     </select>
                   </td>
                   <td className="row">
-                    <select value={r.provider} onChange={(e) => upd(i, { provider: e.target.value })} aria-label="Fournisseur">
+                    <select value={r.provider} onChange={(e) => upd(i, { provider: e.target.value })} aria-label={t("routing.provider")}>
                       {providers.map((x) => (
                         <option key={x}>{x}</option>
                       ))}
                     </select>
-                    <input value={r.model ?? ""} onChange={(e) => upd(i, { model: e.target.value || undefined })} placeholder="modèle (défaut)" aria-label="Modèle" size={12} />
+                    <input value={r.model ?? ""} onChange={(e) => upd(i, { model: e.target.value || undefined })} placeholder={t("routing.modelDefault")} aria-label={t("routing.model")} size={12} />
                   </td>
                   <td>
-                    <select value={r.action ?? ""} onChange={(e) => upd(i, { action: e.target.value || undefined })} aria-label="Action">
+                    <select value={r.action ?? ""} onChange={(e) => upd(i, { action: e.target.value || undefined })} aria-label={t("routing.action")}>
                       {ACTIONS.map((a) => (
                         <option key={a} value={a}>
-                          {a ? ACTION_LABEL[a] : "par défaut"}
+                          {a ? t(ACTION_LABEL[a]) : t("common.default")}
                         </option>
                       ))}
                     </select>
@@ -279,19 +283,19 @@ function ModelRoutes({ p, setP, go }: { p: ProfileJson; setP: (p: ProfileJson) =
                             : undefined,
                         })
                       }
-                      aria-label="Relecteur"
+                      aria-label={t("routing.reviewer")}
                     >
-                      <option value="">aucune</option>
+                      <option value="">{t("routing.noneF")}</option>
                       {providers.map((x) => (
                         <option key={x}>{x}</option>
                       ))}
                     </select>
                   </td>
                   <td className="row">
-                    <button className="btn btn-sm" onClick={() => set(i > 0 ? [...routes.slice(0, i - 1), r, routes[i - 1], ...routes.slice(i + 1)] : routes)} aria-label="Monter">
+                    <button className="btn btn-sm" onClick={() => set(i > 0 ? [...routes.slice(0, i - 1), r, routes[i - 1], ...routes.slice(i + 1)] : routes)} aria-label={t("routing.moveUp")}>
                       ↑
                     </button>
-                    <button className="btn btn-sm btn-danger" onClick={() => set(routes.filter((_, k) => k !== i))} aria-label="Supprimer">
+                    <button className="btn btn-sm btn-danger" onClick={() => set(routes.filter((_, k) => k !== i))} aria-label={t("common.delete")}>
                       ✕
                     </button>
                   </td>
@@ -302,14 +306,14 @@ function ModelRoutes({ p, setP, go }: { p: ProfileJson; setP: (p: ProfileJson) =
           {remaining > 0 && (
             <div className="row rules-more">
               <span className="hint">
-                {shown.length} sur {routes.length} routes affichées
+                {t("routing.routesShown", { n: shown.length, total: routes.length })}
               </span>
               <span className="spacer" />
               <button type="button" className="btn btn-sm" onClick={() => setVisibleCount((n) => n + ROUTE_PAGE_SIZE)}>
-                Afficher {Math.min(ROUTE_PAGE_SIZE, remaining)} de plus
+                {t("routing.showMore", { n: Math.min(ROUTE_PAGE_SIZE, remaining) })}
               </button>
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => setVisibleCount(routes.length)}>
-                Tout afficher ({routes.length})
+                {t("routing.showAll", { n: routes.length })}
               </button>
             </div>
           )}

@@ -1,6 +1,7 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Empty, LoadingBlock } from "../../components/ui";
 import type { ProfileJson, RoutingRule, VaultCfg } from "../../ipc/api";
+import { frT, useT, type TFn } from "../../i18n";
 
 const PAGE_SIZE = 25;
 const EMPTY_FOLDERS: string[] = [];
@@ -23,10 +24,10 @@ function vaultFolders(v: VaultCfg | undefined): string[] {
 }
 
 /** Traduit un motif (souvent une regex) en résumé lisible pour éviter d'afficher du regex brut partout. */
-export function humanizePattern(pattern: string, on: RoutingRule["on"]): string {
+export function humanizePattern(pattern: string, on: RoutingRule["on"], t: TFn = frT): string {
   const raw = pattern.trim();
-  const target = on === "content" ? "Contenu" : "Nom";
-  if (!raw) return `${target} : (à définir)`;
+  const target = t(on === "content" ? "routing.targetContent" : "routing.targetName");
+  if (!raw) return t("routing.patternUnset", { target });
   const cleaned = raw
     .replace(/^\(\?[a-z]+\)/i, "")
     .replace(/^\\b|\b$/g, "")
@@ -43,17 +44,18 @@ export function humanizePattern(pattern: string, on: RoutingRule["on"]): string 
   if (looksSimple) {
     const shown = simpleParts.slice(0, 3).join(", ");
     const suffix = simpleParts.length > 3 ? ` (+${simpleParts.length - 3})` : "";
-    return `${target} contient « ${shown}${suffix} »`;
+    return t("routing.patternContains", { target, words: `${shown}${suffix}` });
   }
-  return `${target} correspond au motif avancé`;
+  return t("routing.patternAdvanced", { target });
 }
 
-function destinationSummary(rule: RoutingRule): string {
-  if (rule.action === "skip") return "Ignorer le fichier";
-  if (rule.action === "archive_only") return "Archiver uniquement";
-  const v = rule.vault || "coffre auto";
+/** Résumé lisible de la destination d'une règle (liste des règles). */
+function destinationSummary(rule: RoutingRule, t: TFn): string {
+  if (rule.action === "skip") return t("routing.destSkip");
+  if (rule.action === "archive_only") return t("routing.destArchive");
+  const v = rule.vault || t("routing.autoVault");
   if (rule.action === "inbox") return `${v} · Inbox`;
-  return rule.folder ? `${v} / ${rule.folder}` : `${v} · (dossier à choisir)`;
+  return rule.folder ? `${v} / ${rule.folder}` : t("routing.folderToPick", { v });
 }
 
 interface RuleItemProps {
@@ -85,6 +87,7 @@ const RuleItem = memo(function RuleItem({
   onMove,
   onRemove,
 }: RuleItemProps) {
+  const { t } = useT();
   const regexErr = useMemo(() => {
     if (!rule.pattern) return null;
     try {
@@ -107,25 +110,25 @@ const RuleItem = memo(function RuleItem({
           <span className="rule-chev" aria-hidden="true">
             {expanded ? "▾" : "▸"}
           </span>
-          <span className="rule-when">{humanizePattern(rule.pattern, rule.on)}</span>
+          <span className="rule-when">{humanizePattern(rule.pattern, rule.on, t)}</span>
           <span className="rule-arrow" aria-hidden="true">
             →
           </span>
           <span className={`tag${rule.action === "skip" ? " tag-warn" : ""}`}>{ACTION_BADGE[rule.action]}</span>
-          <span className="rule-dest">{destinationSummary(rule)}</span>
-          {regexErr && <span className="tag tag-danger">motif invalide</span>}
+          <span className="rule-dest">{destinationSummary(rule, t)}</span>
+          {regexErr && <span className="tag tag-danger">{t("routing.badPattern")}</span>}
         </button>
         <div className="row rule-quick-acts">
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => onToggle(index)}>
             {expanded ? "Fermer" : "Modifier"}
           </button>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onMove(index, -1)} disabled={index === 0} aria-label="Monter">
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onMove(index, -1)} disabled={index === 0} aria-label={t("routing.moveUp")}>
             ↑
           </button>
-          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onMove(index, 1)} disabled={index >= total - 1} aria-label="Descendre">
+          <button type="button" className="btn btn-sm btn-ghost" onClick={() => onMove(index, 1)} disabled={index >= total - 1} aria-label={t("routing.moveDown")}>
             ↓
           </button>
-          <button type="button" className="btn btn-sm btn-danger" aria-label="Supprimer la règle" onClick={() => onRemove(index)}>
+          <button type="button" className="btn btn-sm btn-danger" aria-label={t("routing.deleteRule")} onClick={() => onRemove(index)}>
             ✕
           </button>
         </div>
@@ -134,13 +137,13 @@ const RuleItem = memo(function RuleItem({
       {expanded && (
         <div className="rule-editor">
           <label className="rule-field rule-field-wide">
-            <span>Mot-clé ou motif (regex avancée acceptée)</span>
+            <span>{t("routing.patternLabel")}</span>
             <input
               value={rule.pattern}
               onChange={(e) => onUpdate(index, { pattern: e.target.value })}
               aria-label="Regex"
               aria-invalid={!!regexErr}
-              placeholder="ex. facture|reçu ou cours-algo"
+              placeholder={t("routing.patternPlaceholder")}
               spellCheck={false}
             />
             {regexErr && (
@@ -150,34 +153,34 @@ const RuleItem = memo(function RuleItem({
             )}
           </label>
           <label className="rule-field">
-            <span>Chercher dans</span>
-            <select value={rule.on} onChange={(e) => onUpdate(index, { on: e.target.value as RoutingRule["on"] })} aria-label="Cible">
-              <option value="name">nom du fichier</option>
-              <option value="content">contenu du fichier</option>
+            <span>{t("routing.searchIn")}</span>
+            <select value={rule.on} onChange={(e) => onUpdate(index, { on: e.target.value as RoutingRule["on"] })} aria-label={t("routing.target")}>
+              <option value="name">{t("routing.fileNameLower")}</option>
+              <option value="content">{t("routing.fileContent")}</option>
             </select>
           </label>
           <label className="rule-field">
-            <span>Action</span>
-            <select value={rule.action} onChange={(e) => onActionChange(index, e.target.value as RoutingRule["action"])} aria-label="Action">
-              <option value="route">ranger dans un dossier</option>
-              <option value="inbox">envoyer en inbox</option>
-              <option value="skip">ignorer</option>
-              <option value="archive_only">archiver seulement</option>
+            <span>{t("routing.action")}</span>
+            <select value={rule.action} onChange={(e) => onActionChange(index, e.target.value as RoutingRule["action"])} aria-label={t("routing.action")}>
+              <option value="route">{t("routing.fileInFolder")}</option>
+              <option value="inbox">{t("routing.sendInbox")}</option>
+              <option value="skip">{t("routing.skip")}</option>
+              <option value="archive_only">{t("routing.archiveOnly")}</option>
             </select>
           </label>
           <label className="rule-field">
-            <span>Coffre</span>
-            <select value={rule.vault ?? ""} onChange={(e) => onVaultChange(index, e.target.value || undefined)} aria-label="Coffre">
-              <option value="">(auto)</option>
+            <span>{t("common.vault")}</span>
+            <select value={rule.vault ?? ""} onChange={(e) => onVaultChange(index, e.target.value || undefined)} aria-label={t("common.vault")}>
+              <option value="">{t("routing.auto")}</option>
               {vaultIds.map((id) => (
                 <option key={id}>{id}</option>
               ))}
             </select>
           </label>
           <label className="rule-field">
-            <span>Dossier</span>
-            <select value={rule.folder ?? ""} onChange={(e) => onUpdate(index, { folder: e.target.value || undefined })} disabled={rule.action !== "route"} aria-label="Dossier">
-              <option value="">{rule.action === "route" ? "(choisir un dossier)" : "(non applicable)"}</option>
+            <span>{t("common.folder")}</span>
+            <select value={rule.folder ?? ""} onChange={(e) => onUpdate(index, { folder: e.target.value || undefined })} disabled={rule.action !== "route"} aria-label={t("common.folder")}>
+              <option value="">{rule.action === "route" ? t("routing.pickFolder") : "(non applicable)"}</option>
               {folders.map((f) => (
                 <option key={f} value={f}>
                   {f}
@@ -193,6 +196,7 @@ const RuleItem = memo(function RuleItem({
 
 /** Règles de destination déterministes (la première qui correspond gagne). Présentation lisible ; édition à la demande. */
 export function Destinations({ p, setP, go }: { p: ProfileJson; setP: (p: ProfileJson) => void; go: (page: string) => void }) {
+  const { t } = useT();
   const rules = p.routing.rules;
   const pRef = useRef(p);
   pRef.current = p;
@@ -298,7 +302,7 @@ export function Destinations({ p, setP, go }: { p: ProfileJson; setP: (p: Profil
     <>
       <div className="row tab-actions rules-toolbar">
         <span className="hint">
-          Range automatiquement un fichier dans le bon coffre avant d'appeler l'IA. Clique sur une règle pour la modifier.
+          {t("routing.destIntro")}
         </span>
         <span className="spacer" />
         {rules.length > 6 && (
@@ -310,23 +314,23 @@ export function Destinations({ p, setP, go }: { p: ProfileJson; setP: (p: Profil
               setFilter(e.target.value);
               setVisibleCount(PAGE_SIZE);
             }}
-            placeholder={`Filtrer (${rules.length} règles)…`}
-            aria-label="Filtrer les règles"
+            placeholder={t("routing.filterRules", { v0: rules.length })}
+            aria-label={t("routing.filterRulesLabel")}
           />
         )}
         <button className="btn btn-sm" onClick={addRule}>
-          + Règle
+          {t("routing.addRule")}
         </button>
       </div>
       {!hydrated ? (
-        <LoadingBlock label={`Préparation des ${rules.length} règles…`} rows={3} />
+        <LoadingBlock label={t("routing.preparingRules", { v0: rules.length })} rows={3} />
       ) : rules.length === 0 ? (
         <Empty kind="destinations" go={go} />
       ) : indexed.length === 0 ? (
-        <p className="hint rules-empty">Aucune règle ne correspond à « {filter} ».</p>
+        <p className="hint rules-empty">{t("routing.noRuleMatch", { filter })}</p>
       ) : (
         <>
-          <ul className="rules-list" aria-label="Règles de destination">
+          <ul className="rules-list" aria-label={t("routing.destRules")}>
             {shown.map(({ rule, index }) => (
               <RuleItem
                 key={index}
@@ -348,15 +352,15 @@ export function Destinations({ p, setP, go }: { p: ProfileJson; setP: (p: Profil
           {remaining > 0 && (
             <div className="row rules-more">
               <span className="hint">
-                {shown.length} règles affichées sur {indexed.length}
+                {t("routing.rulesShown", { n: shown.length, total: indexed.length })}
               </span>
               <span className="spacer" />
               <button className="btn btn-sm" onClick={() => setVisibleCount((n) => n + PAGE_SIZE)}>
-                Afficher {Math.min(PAGE_SIZE, remaining)} de plus
+                {t("routing.showMore", { n: Math.min(PAGE_SIZE, remaining) })}
               </button>
               {remaining > PAGE_SIZE && (
                 <button className="btn btn-sm btn-ghost" onClick={() => setVisibleCount(indexed.length)}>
-                  Tout afficher ({indexed.length})
+                  {t("routing.showAll", { n: indexed.length })}
                 </button>
               )}
             </div>

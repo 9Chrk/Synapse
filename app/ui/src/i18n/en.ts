@@ -9,6 +9,7 @@ import { home } from "./screens/home";
 import { llm } from "./screens/llm";
 import { settings } from "./screens/settings";
 import { search } from "./screens/search";
+import { routing } from "./screens/routing";
 
 // Traduction anglaise : `Dict` impose exactement les clés de `fr.ts` (ni manque, ni surplus).
 /** Traduction du socle (`frCore`). */
@@ -136,5 +137,6 @@ export const en: Dict = {
   ...llm.en,
   ...settings.en,
   ...search.en,
+  ...routing.en,
   // @screens-en
 };

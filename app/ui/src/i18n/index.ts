@@ -30,6 +30,9 @@ export function translate(lang: Lang, key: Key, vars: Record<string, string | nu
   return raw.replace(/\{(\w+)\}/g, (m, name: string) => (name in vars ? String(vars[name]) : m));
 }
 
+/** Traduction française par défaut des helpers purs (tests, appels hors interface). */
+export const frT: TFn = (key, vars) => translate("fr", key, vars);
+
 /** Clé dynamique de navigation (`nav.<id>`, `nav.<id>.blurb`, `section.<id>`), si elle existe. */
 function dynKey(key: string): Key | null {
   return key in fr ? (key as Key) : null;
