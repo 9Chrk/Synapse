@@ -4,6 +4,8 @@ import type { SearchHit } from "../ipc/api";
 import { useSy } from "../store";
 import { TOUR_UI } from "../features/tour/steps";
 import { Icon, type IconName } from "./Icon";
+import { useT } from "../i18n";
+import { modKey } from "../platform";
 
 interface Item {
   id: string;
@@ -14,8 +16,6 @@ interface Item {
   run: () => unknown;
 }
 
-const IS_MAC = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
-const MOD = IS_MAC ? "⌘" : "Ctrl+";
 
 /** Recherche ⌘/Ctrl+K : écrans, actions et recherche rapide de notes en direct. */
 export function Palette({
@@ -34,6 +34,8 @@ export function Palette({
 }) {
   const { b, globalPaused, refresh, toast, status, startTour } = useSy();
   const [q, setQ] = useState(initialQuery);
+  const L = useT();
+  const MOD = modKey();
   const [sel, setSel] = useState(0);
   const [noteHits, setNoteHits] = useState<SearchHit[]>([]);
   const prevFocus = useRef<HTMLElement | null>(null);
@@ -72,13 +74,16 @@ export function Palette({
   }, [b, q]);
 
   const items = useMemo(() => {
-    const sectionOf = (id: string) => SECTIONS.find((s) => s.pages.some((p) => p.id === id))?.label ?? "";
+    const sectionOf = (id: string) => {
+      const sec = SECTIONS.find((x) => x.pages.some((p) => p.id === id));
+      return sec ? L.section(sec) : "";
+    };
     const base: Item[] = [
       ...PAGES.map((p) => ({
         id: `page-${p.id}`,
-        label: p.label,
+        label: L.page(p),
         icon: p.icon,
-        group: "Aller à",
+        group: L.t("palette.group.goto"),
         where: [sectionOf(p.id), p.key ? `${MOD}${p.key}` : ""].filter(Boolean).join(" · "),
         run: () => go(p.id),
       })),
@@ -86,27 +91,27 @@ export function Palette({
         ? [
             {
               id: "act-liquid-glass",
-              label: liquidGlass ? "Désactiver Liquid Glass (Apple)" : "Activer Liquid Glass (Apple)",
+              label: L.t(liquidGlass ? "palette.liquidOff" : "palette.liquidOn"),
               icon: "settings" as IconName,
-              group: "Actions",
-              where: "Apparence",
+              group: L.t("palette.group.actions"),
+              where: L.t("palette.appearance"),
               run: () => setLiquidGlass(!liquidGlass),
             },
           ]
         : []),
       {
         id: "act-pause",
-        label: globalPaused ? "Reprendre tout" : "Mettre tout en pause",
+        label: L.t(globalPaused ? "palette.resumeAll" : "palette.pauseAll"),
         icon: globalPaused ? "play" : "pause",
-        group: "Actions",
+        group: L.t("palette.group.actions"),
         run: () => b?.setPause({ scope: "global" }, !globalPaused),
       },
       {
         id: "act-undo-1h",
-        label: "Annuler les écritures de la dernière heure",
+        label: L.t("palette.undoHour"),
         icon: "history",
-        group: "Actions",
-        where: "Historique",
+        group: L.t("palette.group.actions"),
+        where: L.t("palette.history"),
         run: async () => {
           const r = await b!.undoHours(1);
           const { undoFeedback } = await import("../features/history/model");
@@ -114,26 +119,26 @@ export function Palette({
           toast(fb.text, fb.level);
         },
       },
-      { id: "act-tour", label: TOUR_UI.restart, icon: "onboarding", group: "Actions", run: startTour },
-      { id: "act-refresh", label: "Rafraîchir", icon: "refresh", group: "Actions", run: refresh },
-      { id: "kb-palette", label: "Ouvrir la palette de commandes", where: `${MOD}K`, icon: "search", group: "Raccourcis globaux", run: () => {} },
-      { id: "kb-help", label: "Afficher cet aide-mémoire des raccourcis", where: "Touche ?", icon: "search", group: "Raccourcis globaux", run: () => {} },
-      { id: "kb-side", label: "Replier / déplier la barre latérale", where: `${MOD}B`, icon: "home", group: "Raccourcis globaux", run: () => {} },
-      { id: "kb-notif", label: "Centre de notifications", where: `${MOD}⇧N`, icon: "history", group: "Raccourcis globaux", run: () => {} },
-      { id: "kb-pause", label: "Tout mettre en pause / reprendre", where: `${MOD}⇧P`, icon: "pause", group: "Raccourcis globaux", run: () => b?.setPause({ scope: "global" }, !globalPaused) },
-      { id: "kb-close", label: "Fermer une fenêtre ou un tiroir", where: "Échap", icon: "search", group: "Raccourcis globaux", run: () => {} },
-      { id: "rev-nav", label: "Revue — Suivant / précédent", where: "Touche J / K", icon: "review", group: "Raccourcis Revue", run: () => go("review") },
-      { id: "rev-approve", label: "Revue — Approuver le plan sélectionné", where: "Touche A", icon: "review", group: "Raccourcis Revue", run: () => go("review") },
-      { id: "rev-edit", label: "Revue — Éditer le plan sélectionné", where: "Touche E", icon: "review", group: "Raccourcis Revue", run: () => go("review") },
-      { id: "rev-inbox", label: "Revue — Envoyer en Inbox", where: "Touche I", icon: "review", group: "Raccourcis Revue", run: () => go("review") },
-      { id: "rev-reject", label: "Revue — Rejeter le plan sélectionné", where: "Touche R", icon: "review", group: "Raccourcis Revue", run: () => go("review") },
-      { id: "rev-undo", label: "Revue — Annuler la dernière écriture", where: "Touche U", icon: "history", group: "Raccourcis Revue", run: () => go("review") },
+      { id: "act-tour", label: TOUR_UI.restart, icon: "onboarding", group: L.t("palette.group.actions"), run: startTour },
+      { id: "act-refresh", label: L.t("palette.refresh"), icon: "refresh", group: L.t("palette.group.actions"), run: refresh },
+      { id: "kb-palette", label: L.t("palette.kb.palette"), where: `${MOD}K`, icon: "search", group: L.t("palette.group.globalKeys"), run: () => {} },
+      { id: "kb-help", label: L.t("palette.kb.help"), where: L.t("palette.key", { key: "?" }), icon: "search", group: L.t("palette.group.globalKeys"), run: () => {} },
+      { id: "kb-side", label: L.t("palette.kb.side"), where: `${MOD}B`, icon: "home", group: L.t("palette.group.globalKeys"), run: () => {} },
+      { id: "kb-notif", label: L.t("palette.kb.notif"), where: `${MOD}⇧N`, icon: "history", group: L.t("palette.group.globalKeys"), run: () => {} },
+      { id: "kb-pause", label: L.t("palette.kb.pause"), where: `${MOD}⇧P`, icon: "pause", group: L.t("palette.group.globalKeys"), run: () => b?.setPause({ scope: "global" }, !globalPaused) },
+      { id: "kb-close", label: L.t("palette.kb.close"), where: L.t("palette.kb.escape"), icon: "search", group: L.t("palette.group.globalKeys"), run: () => {} },
+      { id: "rev-nav", label: L.t("palette.rev.nav"), where: L.t("palette.key", { key: "J / K" }), icon: "review", group: L.t("palette.group.reviewKeys"), run: () => go("review") },
+      { id: "rev-approve", label: L.t("palette.rev.approve"), where: L.t("palette.key", { key: "A" }), icon: "review", group: L.t("palette.group.reviewKeys"), run: () => go("review") },
+      { id: "rev-edit", label: L.t("palette.rev.edit"), where: L.t("palette.key", { key: "E" }), icon: "review", group: L.t("palette.group.reviewKeys"), run: () => go("review") },
+      { id: "rev-inbox", label: L.t("palette.rev.inbox"), where: L.t("palette.key", { key: "I" }), icon: "review", group: L.t("palette.group.reviewKeys"), run: () => go("review") },
+      { id: "rev-reject", label: L.t("palette.rev.reject"), where: L.t("palette.key", { key: "R" }), icon: "review", group: L.t("palette.group.reviewKeys"), run: () => go("review") },
+      { id: "rev-undo", label: L.t("palette.rev.undo"), where: L.t("palette.key", { key: "U" }), icon: "history", group: L.t("palette.group.reviewKeys"), run: () => go("review") },
       ...(status?.vaults ?? []).map(([id]) => ({
         id: `vault-garden-${id}`,
-        label: `Jardiner le coffre ${id}`,
+        label: L.t("palette.garden", { vault: id }),
         icon: "vaults" as IconName,
-        group: "Coffres",
-        run: async () => toast(`${await b!.garden(id)} fichier(s) mis à jour`, "ok"),
+        group: L.t("palette.group.vaults"),
+        run: async () => toast(L.t("palette.gardened", { n: await b!.garden(id) }), "ok"),
       })),
     ];
     const n = q.trim().toLowerCase();
@@ -142,16 +147,16 @@ export function Palette({
       id: `note-${h.vault}-${h.path}`,
       label: h.title || h.path.split("/").pop() || h.path,
       icon: "search",
-      group: "Notes",
+      group: L.t("palette.group.notes"),
       where: `${h.vault} · ${h.path}`,
       run: () => {
         b?.openNote(h.vault, h.path)
-          .then(() => toast(`Ouverture dans Obsidian : ${h.title || h.path}`, "ok"))
+          .then(() => toast(L.t("palette.openedInObsidian", { title: h.title || h.path }), "ok"))
           .catch((e) => toast(String(e), "error"));
       },
     }));
     return [...notes, ...filtered];
-  }, [q, b, globalPaused, go, refresh, toast, status, startTour, noteHits, liquidGlass, setLiquidGlass]);
+  }, [q, b, globalPaused, go, refresh, toast, status, startTour, noteHits, liquidGlass, setLiquidGlass, L, MOD]);
 
   const activeIdx = Math.min(sel, Math.max(items.length - 1, 0));
 
@@ -167,7 +172,7 @@ export function Palette({
         className="palette"
         role="dialog"
         aria-modal="true"
-        aria-label="Palette de commandes et recherche de notes"
+        aria-label={L.t("palette.label")}
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === "Escape") {
@@ -188,7 +193,7 @@ export function Palette({
             aria-expanded="true"
             aria-controls="pal-list"
             aria-autocomplete="list"
-            placeholder="Chercher une note, aller à un écran, lancer une action…"
+            placeholder={L.t("palette.placeholder")}
             value={q}
             aria-activedescendant={items.length > 0 ? `pal-${activeIdx}` : undefined}
             onChange={(e) => {
@@ -235,12 +240,12 @@ export function Palette({
               </li>,
             ];
           })}
-          {items.length === 0 && <li className="item muted">Aucun résultat</li>}
+          {items.length === 0 && <li className="item muted">{L.t("palette.empty")}</li>}
         </ul>
         <footer className="palette-foot" aria-hidden="true">
-          <span><kbd className="kbd">↑</kbd><kbd className="kbd">↓</kbd> naviguer</span>
-          <span><kbd className="kbd">↵</kbd> ouvrir</span>
-          <span><kbd className="kbd">esc</kbd> fermer</span>
+          <span><kbd className="kbd">↑</kbd><kbd className="kbd">↓</kbd> {L.t("palette.navigate")}</span>
+          <span><kbd className="kbd">↵</kbd> {L.t("palette.open")}</span>
+          <span><kbd className="kbd">esc</kbd> {L.t("palette.close")}</span>
         </footer>
       </div>
     </div>

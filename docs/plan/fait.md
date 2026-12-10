@@ -2,6 +2,7 @@
 
 | Id | Tâche | Statut | Date | PR | Notes |
 | --- | --- | --- | --- | --- | --- |
+| T-021 | Internationalisation FR / EN et polissage multi-OS | fait | 2026-12-10 | #28 | Socle i18n typé, sélecteur de langue, coquille, Palette, mises à jour ; fenêtre et tray adaptés à Windows et Linux ; migration des autres écrans : T-025 |
 | T-019 | Accessibilité WCAG AA et navigation clavier | fait | 2026-12-10 | #27 | Hors DA : focus trap, touche ?, audit a11y de chaque écran, contrastes AA testés (thème sombre unique) ; dépendance T-018 levée par l'utilisateur (DA plus tard) |
 | T-003 | Mises à jour signées en un clic (opt-in) | fait | 2026-12-10 | #26 | Réseau via sy-llm::update (pas de tauri-plugin-updater), minisign, installeur ouvert par sy-agents ; clé publique à générer (docs/RELEASE.md) |
 | T-002 | CLI sy embarquée + installation en un clic | fait | 2026-12-10 | #25 | externalBin via tauri.cli.conf.json, sy_agents::cli_install, carte Réglages + fin onboarding |

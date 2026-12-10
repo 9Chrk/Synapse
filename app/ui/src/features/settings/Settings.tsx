@@ -8,6 +8,7 @@ import { readPref, writePref } from "../../components/collapse";
 import { TOUR_UI } from "../tour/steps";
 import { PluginsSection } from "./PluginsSection";
 import { CliInstallCard } from "./CliInstallCard";
+import { LanguageSetting } from "./LanguageSetting";
 import { UpdatesPanel } from "../updates/UpdatesPanel";
 
 /** Réglages : 1) Apparence & Interface, 2) Configuration & Prise en main, 3) Avancé (profil TOML replié par défaut). */
@@ -122,6 +123,7 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
     <div className="stack">
       <Panel title="Apparence et interface">
         <div className="settings-rows">
+          <LanguageSetting />
           <div className="setting">
             <div>
               <b>Liquid Glass (Apple)</b>

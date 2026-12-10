@@ -52,6 +52,7 @@ le pipeline de bout en bout avec un LLM simulé, et la CLI expose toutes les act
 | Nouvel écran | `app/ui/src/features/<nom>/` + commande `app/src-tauri/src/lib.rs` + `ipc/api.ts` | `docs/extending/add-screen.md` |
 | Ajouter une étape à la visite guidée | `app/ui/src/features/tour/steps.ts` + un `data-tour` sur l'élément | `docs/extending/add-tour-step.md` |
 | Ajouter un terme d'aide `?` / un état vide expliqué | `app/ui/src/help/glossary.ts` (+ `<Help term="…" />` ou `help="…"` sur `Panel`) ; `help/empty.ts` (+ `<Empty kind="…" go={go} />`) | — |
+| Ajouter un texte traduit (FR / EN) | `app/ui/src/i18n/fr.ts` + `en.ts`, `useT()` dans le composant | `docs/extending/add-translation.md` |
 | Changer l'animation | `app/ui/src/ascii/engine.ts` | `docs/extending/ascii.md` |
 | Nouveau type partagé avec l'UI | `crates/sy-types` + `just gen-bindings` | — |
 
