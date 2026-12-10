@@ -25,6 +25,10 @@ test:
     npm --prefix {{ui}} test
     npm --prefix {{ui}} run typecheck
 
+# CI complète locale : poste + conteneur Linux (voir docs/ci-locale.md). Ex. : just ci-local --report
+ci-local *args:
+    sh scripts/ci-local.sh {{args}}
+
 # Lints + garde-fous de frontières.
 lint:
     mkdir -p {{ui}}/dist

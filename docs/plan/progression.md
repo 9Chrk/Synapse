@@ -1,5 +1,12 @@
 # Progression — Synapse
 
+## 2026-12-10 · CI locale (`just ci-local`) et correctifs de dépendances
+
+- **Fait** : `scripts/ci-local.sh` et `ci/` rejouent `synapse-ci.yml` sur un clone propre du commit, sur le poste (`test_core`, `ui`, `tauri_check`) et dans un conteneur Linux Docker/Colima (`lint`, `test_core`, `ui`, `tauri_check`, `bindings`, `supply_chain`, `windows_check` par compilation croisée mingw). `--report` publie les statuts `local-ci/host` et `local-ci/linux` sur le commit GitHub. `synapse-ci.yml` passe en déclenchement manuel ; les releases restent sur GitHub Actions. Mise à jour de `serde_json` / `serde` (#22) pour trois avis RUSTSEC.
+- **Vérifié** : `sh scripts/ci-local.sh all` : host ✓ (204 s), linux ✓ (1046 s, image froide).
+- **Constats** : C-005 (Actions bloquées faute de quota) résolu. Le conteneur tourne en utilisateur non root, car `sy12_unreadable_subdir…` échoue en root (root lit tout).
+- **Suite** : `T-009` (affichage du mode de recherche), `T-002`, `T-003`, `T-019`, `T-021`, `T-022`, `T-023`, puis `T-024` (publication soumise à validation). `T-018` attend la DA.
+
 ## 2026-12-08 · `T-006` (Serveur MCP natif `sy mcp` sur stdio JSON-RPC 2.0)
 
 - **Fait** : ajout de la façade MCP dans `crates/sy-engine/src/mcp.rs` (`mcp_list_vaults`, `mcp_list_notes`, `mcp_read_note`, `mcp_propose_note`) et du serveur stdio borné dans `crates/sy-cli/src/mcp.rs` (`sy mcp` : `initialize`, `notifications/initialized`, `ping`, `tools/list`, `tools/call` pour `search_memory`, `get_project_context`, `list_vaults`, `list_notes`, `read_note`, `propose_note`). Application stricte via `WritePlan` + `sy-vault`, masquage des secrets (`scrub_secrets`), blocage `never_llm` / `SY_CHILD`, annulation `sy undo`, zéro réseau et zéro Node.

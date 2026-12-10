@@ -2,6 +2,7 @@
 
 | Id | Tâche | Statut | Date | PR | Notes |
 | --- | --- | --- | --- | --- | --- |
+| CI-LOCALE | CI locale sans quota GitHub (`just ci-local`) : poste + conteneur Linux, contrôle de compilation Windows (mingw), statuts `local-ci/*` | fait | 2026-12-10 | #22, #23 | #22 : `serde_json` 1.0.157 (RUSTSEC-2026-0649, -0650, -0659) · Résout C-005 |
 | T-000 | Socle v0.1.0 : 17 crates Rust, CLI `sy`, app Tauri 2 + Cortex 3D, garde-fous, workflow release | fait | 2026-12-07 | #1, #2, #3 | Tag `sy-v0.1.0` |
 | T-010 | Nettoyage des références personnelles (`Accueil ULB`, `INSTALL.md` legacy) | fait | 2026-12-08 | #6 | `318a651` · Résout C-004 |
 | T-001 | Embarquer `presets/` par défaut dans le binaire `sy` (`user > disk > embedded`) | fait | 2026-12-08 | #7 | `fa4006c` · Résout C-002 |
@@ -17,4 +18,4 @@
 | T-016 | Revue par lots (`batch_review`), filtres, édition inline & raccourcis clavier | fait | 2026-12-08 | #17 | `eaea08f` |
 | T-017 | Gestionnaire de plugins WASM dans l’UI & plugins `normaliser-frontmatter` / `nettoyer-transcript` | fait | 2026-12-08 | #18 | `332dd16` |
 | T-020 | Performance 10 000+ notes, index SQLite v4, pagination UI & sobriété Cortex 3D | fait | 2026-12-08 | #19 | `be69e99` |
-| T-006 | Serveur MCP natif `sy mcp` (stdio JSON-RPC 2.0, 6 outils, jail `sy-vault`, `WritePlan`, `sy undo`) | fait | 2026-12-08 | — | Zéro Node/réseau ; débloque `agent-brain T-011` et `T-009` |
+| T-006 | Serveur MCP natif `sy mcp` (stdio JSON-RPC 2.0, 6 outils, jail `sy-vault`, `WritePlan`, `sy undo`) | fait | 2026-12-08 | #21 | Zéro Node/réseau ; débloque `agent-brain T-011` et `T-009` |

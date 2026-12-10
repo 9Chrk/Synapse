@@ -255,12 +255,13 @@ synapse/
 │   └── ui/                 # React + TypeScript (Vite), cortex three.js, fond ASCII
 ├── presets/                # Profils, fournisseurs, pipelines, prompts, questionnaire
 ├── plugins/                # Exemples de plugins WASM
-├── scripts/                # Garde-fous de frontières, toolchain, version de release
+├── scripts/                # Garde-fous de frontières, toolchain, version de release, CI locale
+├── ci/                     # Recette de la CI locale : local.conf, steps.sh, Dockerfile
 ├── docs/
 │   ├── ARCHITECTURE.md     # Architecture, routage LLM, thermique, ADR, sécurité
 │   ├── extending/          # Recettes « ajouter un fournisseur, un écran, une action… »
 │   └── captures/           # Captures du README
-├── .github/workflows/      # CI (lint, tests 3 OS, supply chain) et release
+├── .github/workflows/      # CI GitHub (manuelle) et release
 ├── justfile                # Tâches : setup, dev, test, lint, build, cli
 └── AGENTS.md               # Règles et carte « je veux X → je modifie Y »
 ```
@@ -274,9 +275,10 @@ just test     # Rust (unitaires, sécurité, bout en bout, zéro réseau) + UI (
 just lint     # rustfmt, clippy -D warnings, garde-fous de frontières
 just audit    # cargo deny, cargo audit, npm audit
 just ci       # tout, plus la vérification des bindings TypeScript
+just ci-local # CI complète : poste + conteneur Linux (Docker / Colima), statuts sur la PR
 ```
 
-La CI GitHub exécute les tests sur Ubuntu, macOS et Windows. Le test `sy-cli/tests/zero_network.rs` lance le parcours complet derrière un proxy espion et échoue à la moindre connexion non déclarée.
+La vérification de référence est la **CI locale** ([docs/ci-locale.md](docs/ci-locale.md)) : elle rejoue la CI GitHub sur le poste et dans un conteneur Linux, y compris une compilation croisée Windows, sans dépendre du quota GitHub Actions. Le workflow `synapse-ci.yml` (Ubuntu, macOS, Windows) reste disponible en déclenchement manuel. Le test `sy-cli/tests/zero_network.rs` lance le parcours complet derrière un proxy espion et échoue à la moindre connexion non déclarée.
 
 <a id="securite"></a>
 
