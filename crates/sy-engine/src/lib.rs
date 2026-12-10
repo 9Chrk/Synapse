@@ -21,6 +21,7 @@ pub mod prompts;
 pub mod search;
 pub mod thermal;
 pub mod tray;
+pub mod updates;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

@@ -2,6 +2,7 @@
 
 | Id | Tâche | Statut | Date | PR | Notes |
 | --- | --- | --- | --- | --- | --- |
+| T-003 | Mises à jour signées en un clic (opt-in) | fait | 2026-12-10 | #26 | Réseau via sy-llm::update (pas de tauri-plugin-updater), minisign, installeur ouvert par sy-agents ; clé publique à générer (docs/RELEASE.md) |
 | T-002 | CLI sy embarquée + installation en un clic | fait | 2026-12-10 | #25 | externalBin via tauri.cli.conf.json, sy_agents::cli_install, carte Réglages + fin onboarding |
 | T-009 | Recherche hybride locale (FTS5 + embeddings Ollama, RRF) et affichage du mode actif | fait | 2026-12-10 | #24 | Socle RRF déjà en place ; ajout de `search_report` (CLI, MCP, écran Recherche) et réglage du modèle dans Modèles. Embeddings OpenAI-compatibles non inclus (local uniquement) |
 | CI-LOCALE | CI locale sans quota GitHub (`just ci-local`) : poste + conteneur Linux, contrôle de compilation Windows (mingw), statuts `local-ci/*` | fait | 2026-12-10 | #22, #23 | #22 : `serde_json` 1.0.157 (RUSTSEC-2026-0649, -0650, -0659) · Résout C-005 |

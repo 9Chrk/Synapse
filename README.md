@@ -97,7 +97,7 @@ just build
 
 Les fichiers sont écrits dans `target/release/bundle/`. L’installeur **embarque la CLI `sy`** (`scripts/prepare-sidecar.sh`, puis `tauri build --config tauri.cli.conf.json`) : **Réglages › CLI sy › Installer la CLI sy** (ou l’écran de fin d’onboarding) pose en un clic un lien `~/.local/bin/sy` vers elle, qui suit les mises à jour de l’app (copie vérifiée sous Windows). Lorsqu’une release GitHub est publiée, les installeurs et leur `SHA256SUMS` y sont disponibles. Tant que les binaires ne sont pas signés, macOS demande un clic droit → **Ouvrir**.
 
-Synapse ne se met **jamais à jour tout seul** : réinstallez simplement la nouvelle version par-dessus l’ancienne ; le profil, la file SQLite, le trousseau et les coffres sont conservés.
+Par défaut, Synapse ne contacte aucun serveur pour se mettre à jour. **Réglages › Mises à jour** active une vérification au plus toutes les 12 h (ou « Vérifier maintenant ») vers les releases GitHub du projet : l’installeur n’est ouvert qu’après vérification de sa signature minisign, et chaque requête apparaît dans Audit (ADR 0009, `docs/RELEASE.md`). Sinon, réinstallez la nouvelle version par-dessus l’ancienne ; le profil, la file SQLite, le trousseau et les coffres sont conservés.
 
 <a id="lancement"></a>
 

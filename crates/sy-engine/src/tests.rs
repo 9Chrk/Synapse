@@ -3063,3 +3063,15 @@ fn export_reimport_deduplicates_unchanged_items_by_sha256() {
     assert_eq!(job(&env, &unchanged.id).state, JobState::Skipped);
     assert_eq!(env.e.queue.list(Some(JobState::Applied), 20).unwrap().len(), 3);
 }
+
+/// T-003 : sans `app.updates`, la vérification automatique ne fait aucune requête (audit vide).
+#[test]
+fn automatic_update_check_is_opt_in_and_offline_by_default() {
+    let env = env("review", "");
+    assert!(!env.e.profile().app.updates);
+    let info = env.e.check_update("0.1.0", false).unwrap();
+    assert!(!info.available && info.latest_version.is_none(), "{info:?}");
+    assert!(info.detail.contains("désactivée"));
+    let egress = env.e.queue.list_egress(50).unwrap();
+    assert!(egress.iter().all(|r| r.provider != "updater"), "aucune requête updater attendue : {egress:?}");
+}

@@ -84,9 +84,44 @@ jobs:
           releaseName: "Synapse ${{ github.ref_name }}"
           releaseDraft: true
           args: ${{ matrix.args }} --config tauri.cli.conf.json
+      - name: Signer l'installeur et écrire le fragment de mise à jour (ADR 0009)
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          mkdir -p update
+          case "${{ matrix.os }}" in
+            macos-latest) f=$(ls target/universal-apple-darwin/release/bundle/dmg/*.dmg | head -1); keys="darwin-aarch64 darwin-x86_64" ;;
+            windows-latest) f=$(ls target/release/bundle/msi/*.msi | head -1); keys="windows-x86_64" ;;
+            *) f=$(ls target/release/bundle/appimage/*.AppImage | head -1); keys="linux-x86_64" ;;
+          esac
+          code=0
+          sh scripts/update-manifest.sh fragment "$f" "${{ github.ref_name }}" $keys > "update/${{ matrix.os }}.json" || code=$?
+          if [ "$code" = 3 ]; then rm -f "update/${{ matrix.os }}.json"; echo "pas de clé de signature : pas de mise à jour automatique pour cette release"; elif [ "$code" != 0 ]; then exit "$code"; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: update-${{ matrix.os }}
+          path: update/
+          if-no-files-found: ignore
       - name: Publier l'archive CLI sy dans la release
         env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
         run: gh release upload "${{ github.ref_name }}" "cli-dist/${{ matrix.cli_asset }}" --clobber
+  update-manifest:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { pattern: "update-*", path: update, merge-multiple: true }
+      - name: Publier latest.json (mises à jour signées, ADR 0009)
+        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        run: |
+          ls update/*.json >/dev/null 2>&1 || { echo "aucun fragment signé : pas de latest.json"; exit 0; }
+          gh release view "${{ github.ref_name }}" --json body -q .body > notes.md || echo "" > notes.md
+          version=$(echo "${{ github.ref_name }}" | sed 's/^[^0-9]*//')
+          sh scripts/update-manifest.sh merge "$version" notes.md update/*.json > latest.json
+          gh release upload "${{ github.ref_name }}" latest.json --clobber
   checksums-sbom:
     needs: build
     runs-on: ubuntu-latest

@@ -111,7 +111,7 @@ const WEB_CLIP_TIMEOUT: Duration = Duration::from_secs(15);
 const WEB_CLIP_MAX_BYTES: usize = 5 * 1024 * 1024;
 const WEB_CLIP_MAX_REDIRECTS: usize = 5;
 
-fn validate_public_url(raw_url: &str) -> SyResult<(Url, AllowedHost)> {
+pub(crate) fn validate_public_url(raw_url: &str) -> SyResult<(Url, AllowedHost)> {
     let u = Url::parse(raw_url.trim()).map_err(|e| SyError::Egress(format!("URL invalide : {e}")))?;
     if u.scheme() != "https" {
         return Err(SyError::Egress("capture web : HTTPS obligatoire".into()));
@@ -263,7 +263,7 @@ impl GuardedHttp {
         &self.guard
     }
 
-    fn agent(&self, a: &AllowedHost, timeout: Duration) -> ureq::Agent {
+    pub(crate) fn agent(&self, a: &AllowedHost, timeout: Duration) -> ureq::Agent {
         let key = (a.loopback, timeout.as_secs());
         let mut cache = self.agents.lock().unwrap_or_else(|p| p.into_inner());
         cache

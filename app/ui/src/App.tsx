@@ -26,6 +26,7 @@ import { Bell } from "./features/notifications/Bell";
 import { isSidebarToggle, readPref, toggleIn, usePref, visiblePages } from "./components/collapse";
 import { RecoveryView } from "./components/RecoveryView";
 import { dropReportFeedback } from "./features/drop/Drop";
+import { UpdateBanner } from "./features/updates/UpdateBanner";
 
 export type { ScreenId, ScreenProps } from "./nav";
 
@@ -406,6 +407,7 @@ function Shell() {
         </nav>
 
         <main className="content" ref={contentRef}>
+          <UpdateBanner b={b} toast={toast} />
           {startupError && (
             <div className="callout warn" role="alert">
               <p>{ready ? "Actualisation impossible" : "Démarrage impossible"} — {startupError}</p>

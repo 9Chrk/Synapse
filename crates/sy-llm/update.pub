@@ -1,0 +1,3 @@
+# Clé publique minisign des mises à jour (sortie de « npx tauri signer generate », fichier .pub, une ligne base64).
+# Vide tant que le développeur n'a pas généré sa paire de clés : l'installation des mises à jour est alors refusée.
+# Voir docs/RELEASE.md. Les lignes commençant par # sont ignorées.

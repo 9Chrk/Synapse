@@ -8,11 +8,13 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Ajouté
 
+- **Mises à jour signées (opt-in)** : `sy-llm::update` (manifeste figé, liste blanche GitHub revérifiée à chaque redirection, audit `updater`), signature minisign obligatoire (`crates/sy-llm/update.pub`), installeur déposé et ouvert par `sy-agents::installer`. Commandes IPC `check_for_update`, `install_update`, `set_auto_updates` ; vérification au démarrage au plus toutes les 12 h ; bandeau « Mettre à jour et relancer » et panneau **Réglages › Mises à jour**. `synapse-release.yml` signe les installeurs et publie `latest.json` (ADR 0009, `docs/RELEASE.md`).
 - **CLI `sy` embarquée** : l’installeur contient le binaire `sy` (`externalBin`, `scripts/prepare-sidecar.sh`). Commandes IPC `cli_status` / `install_cli` (`sy_agents::cli_install`, sans shell) : lien atomique `~/.local/bin/sy` (copie vérifiée sous Windows), idempotent, qui ne remplace jamais un `sy` installé autrement ; ligne `PATH` prête à copier. Carte **CLI sy** dans Réglages et en fin d’onboarding.
 - **Mode de recherche affiché** : `Engine::search_report` indique si la recherche a été hybride (FTS5 + embeddings locaux fusionnés par RRF) ou en plein texte seul ; affiché par `sy search` (« Mode : … »), `search_memory` (champ `mode`) et l’écran Recherche (pastille « Hybride » / « Plein texte »). Le modèle d’embeddings se règle dans **Modèles › Recherche sémantique** (commande IPC `set_embed_model`, nom validé).
 
 ### Modifié
 
+- `app.updates` n'est plus « réservé » : il active la vérification automatique des mises à jour de l'app desktop (`sy doctor` et l'écran Audit le décrivent).
 - `sy --json search` renvoie désormais un objet `{ query, mode, count, results }` (au lieu d’un tableau), aligné sur `search_memory`.
 
 - **CI locale** `scripts/ci-local.sh` (`just ci-local`) : rejoue `synapse-ci.yml` sur le poste et dans un conteneur Linux (Docker / Colima), avec compilation croisée Windows, et publie les statuts `local-ci/*` sur la PR. Le workflow GitHub passe en déclenchement manuel.
