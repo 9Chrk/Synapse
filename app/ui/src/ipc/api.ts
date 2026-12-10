@@ -3,6 +3,7 @@ import { shareEventListener } from "./eventChannel";
 // (`./generated`, via `just gen-bindings`) : ne pas les éditer à la main.
 // Hors Tauri (navigateur, tests), un backend simulé est utilisé.
 
+import type { CliInstallStatus } from "./generated/CliInstallStatus";
 import type { DropRejection } from "./generated/DropRejection";
 import type { DropReport } from "./generated/DropReport";
 import type { Event } from "./generated/Event";
@@ -54,6 +55,7 @@ import type { UsageBucket } from "./generated/UsageBucket";
 import type { UsageDay } from "./generated/UsageDay";
 
 export type {
+  CliInstallStatus,
   DropRejection,
   DropReport,
   Event,
@@ -387,6 +389,10 @@ export interface Backend {
   searchNotesReport?(query: string, vault?: string, limit?: number): Promise<SearchReport>;
   /** Règle le modèle d'embeddings de la recherche hybride (`null` ou vide : plein texte seul) ; renvoie la valeur enregistrée. */
   setEmbedModel?(model: string | null): Promise<string | null>;
+  /** État de la CLI `sy` embarquée (`~/.local/bin/sy`) ; absente des backends simulés. */
+  cliStatus?(): Promise<CliInstallStatus>;
+  /** Installe ou met à jour la CLI `sy` en un clic (lien, ou copie sous Windows). */
+  installCli?(): Promise<CliInstallStatus>;
   /** Ouvre une note trouvée par la recherche (le moteur vérifie qu'elle existe dans le coffre). */
   openNote(vault: string, path: string): Promise<void>;
   /** Lit le contenu Markdown brut d'une note du coffre (lecture seule). */
@@ -498,6 +504,8 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     routeTest: (name, content) => invoke("route_test", { name, content }),
     searchNotes: (query, vault, limit) => invoke("search_notes", { query, vault: vault ?? null, limit: limit ?? 30 }),
     setEmbedModel: (model) => invoke("set_embed_model", { model }),
+    cliStatus: () => invoke("cli_status"),
+    installCli: () => invoke("install_cli"),
     searchNotesReport: (query, vault, limit) => invoke("search_notes_report", { query, vault: vault ?? null, limit: limit ?? 30 }),
     openNote: (vault, path) => invoke("open_note", { vault, path }),
     readNote: (vault, path) => invoke("read_note", { vault, path }),

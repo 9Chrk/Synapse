@@ -8,6 +8,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Ajouté
 
+- **CLI `sy` embarquée** : l’installeur contient le binaire `sy` (`externalBin`, `scripts/prepare-sidecar.sh`). Commandes IPC `cli_status` / `install_cli` (`sy_agents::cli_install`, sans shell) : lien atomique `~/.local/bin/sy` (copie vérifiée sous Windows), idempotent, qui ne remplace jamais un `sy` installé autrement ; ligne `PATH` prête à copier. Carte **CLI sy** dans Réglages et en fin d’onboarding.
 - **Mode de recherche affiché** : `Engine::search_report` indique si la recherche a été hybride (FTS5 + embeddings locaux fusionnés par RRF) ou en plein texte seul ; affiché par `sy search` (« Mode : … »), `search_memory` (champ `mode`) et l’écran Recherche (pastille « Hybride » / « Plein texte »). Le modèle d’embeddings se règle dans **Modèles › Recherche sémantique** (commande IPC `set_embed_model`, nom validé).
 
 ### Modifié

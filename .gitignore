@@ -5,3 +5,4 @@ app/ui/dist/
 app/src-tauri/gen/
 *.tsbuildinfo
 .DS_Store
+app/src-tauri/binaries/

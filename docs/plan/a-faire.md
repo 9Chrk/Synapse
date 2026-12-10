@@ -25,7 +25,7 @@ Objectif de cette vague (`v0.2.0`) : rendre **Synapse** 100 % autonome, installa
 ```mermaid
 flowchart LR
     subgraph V1["Vague 1 · Autonomie & Zéro Friction (V1)"]
-        T001["✓ T-001 · Presets embarqués"] --> T002["T-002 · sy bundlé + install 1 clic"]
+        T001["✓ T-001 · Presets embarqués"] --> T002["✓ T-002 · sy bundlé + install 1 clic"]
         T002 --> T003["T-003 · Auto-updater 1 clic"]
         T004["✓ T-004 · Autostart + daemon install"]
         T005["✓ T-005 · Pont agent-brain"]
@@ -71,30 +71,6 @@ flowchart LR
 ---
 
 ## À faire
-
-### T-002 · Embarquer la CLI `sy` dans l’app desktop + bouton « Installer la CLI `sy` » (1 clic)
-- statut : à faire
-- propriétaire : —
-- dépend de : T-001 (fait)
-- phase : 6
-- critère de fin : le bundle Tauri inclut le binaire `sy` ; la commande IPC `cli_status` / `install_cli` crée un lien (macOS/Linux) ou copie vérifiée (Windows) vers `~/.local/bin/sy` sans sous-process shell ; bouton dédié présent dans Réglages et fin d’onboarding ; `just lint && just test && just gen-bindings` verts
-- notes : quand l’app se met à jour via `T-003`, le lien `~/.local/bin/sy` pointe automatiquement vers la nouvelle version de `sy`
-
-**Plan d’implémentation** :
-1. **Packaging du binaire `sy` dans le bundle Tauri** :
-   - Compiler `sy-cli` avant `tauri build` (ajouter l’étape dans `justfile` et `.github/workflows/synapse-release.yml`) et inclure le binaire dans le bundle Tauri (`externalBin` ou `bundle.resources` — vérifier le chemin exact à l’exécution dans `app/src-tauri/src/lib.rs`, ex. à côté de l’exécutable principal `Synapse` dans `Contents/MacOS/sy` sur macOS).
-   - Conserver aussi les archives CLI standalone (`sy-macos-universal.tar.gz`, etc.) dans `synapse-release.yml` pour les serveurs/headless.
-2. **Commandes IPC côté Rust (`app/src-tauri/src/cli_install.rs`)** :
-   - Définir `CliInstallStatus` dans `sy-types` (dérivé `ts_rs::TS`) : `installed: bool`, `in_path: bool`, `target_path: String`, `bundled_path: Option<String>`, `needs_path_hint: Option<String>`.
-   - `cli_status()` : vérifie si le binaire embarqué existe, si `~/.local/bin/sy` pointe dessus (ou correspond au même hash sur Windows) et si `~/.local/bin` est dans `PATH`.
-   - `install_cli()` : crée `~/.local/bin` si besoin, crée un lien symbolique atomique (`symlink` vers un nom temporaire puis `rename`) sur macOS/Linux (ou copie atomique sur Windows), **sans aucun appel shell** (respect de la frontière `sy-agents` !).
-   - Si `~/.local/bin` n’est pas dans `PATH`, renvoyer l’instruction courte prête à copier (`export PATH="$HOME/.local/bin:$PATH"`).
-3. **UI (`app/ui`)** :
-   - Créer un composant isolé `CliInstallCard.tsx` affichant l’état (`Installée et dans le PATH` / `Non installée` / `Mise à jour disponible`) + bouton 1 clic **« Installer la CLI `sy` »**.
-   - L’intégrer proprement dans l’écran **Réglages** (`Settings.tsx`) et dans l’étape finale de l’onboarding.
-4. **Tests** : tests unitaires Rust sur `install_cli` dans un `tempdir` (création, réinstallation idempotente, lien déjà présent) + `just gen-bindings` + Vitest.
-
----
 
 ### T-003 · Auto-updater en 1 clic dans Synapse (notification discrète + signature minisign + audit)
 - statut : à faire

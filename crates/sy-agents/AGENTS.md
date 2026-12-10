@@ -7,7 +7,7 @@
 > créer un sous-process (`scripts/check-boundaries.sh`). Nom conservé pour ne pas casser les
 > branches en cours ; un renommage (`sy-proc`) reste possible plus tard.
 
-**Rôle** : agents CLI comme fournisseurs (`AgentProvider` + `adapters` : claude-code, codex, gemini, générique), outils locaux optionnels (`tools` : tesseract, whisper-cli), snapshot `git` local (`git`), et installation/gestion du service de fond OS (`daemon` : `launchctl` macOS / `systemctl --user` Linux).
+**Rôle** : agents CLI comme fournisseurs (`AgentProvider` + `adapters` : claude-code, codex, gemini, générique), outils locaux optionnels (`tools` : tesseract, whisper-cli), snapshot `git` local (`git`), installation/gestion du service de fond OS (`daemon` : `launchctl` macOS / `systemctl --user` Linux), et installation de la CLI `sy` embarquée dans l’app (`cli_install` : lien atomique `~/.local/bin/sy`, copie sous Windows, sans sous-process ; ne remplace jamais un `sy` posé par un autre outil).
 
 **Fournisseurs agents CLI** : Synapse exige `sandbox-exec` sous macOS ou Bubblewrap avec namespaces sous Linux. Ces mécanismes masquent les chemins configurés. Le processus reçoit un répertoire de travail temporaire et une liste limitée de variables d'environnement. Le délai couvre l'exécution et la lecture des sorties. Claude Code reçoit `--tools ""`.
 

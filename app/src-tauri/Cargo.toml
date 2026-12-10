@@ -15,6 +15,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 sy-types.workspace = true
+sy-agents.workspace = true
 sy-config.workspace = true
 sy-engine.workspace = true
 sy-queue.workspace = true

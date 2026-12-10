@@ -2,6 +2,7 @@
 
 | Id | Tâche | Statut | Date | PR | Notes |
 | --- | --- | --- | --- | --- | --- |
+| T-002 | CLI sy embarquée + installation en un clic | fait | 2026-12-10 | #25 | externalBin via tauri.cli.conf.json, sy_agents::cli_install, carte Réglages + fin onboarding |
 | T-009 | Recherche hybride locale (FTS5 + embeddings Ollama, RRF) et affichage du mode actif | fait | 2026-12-10 | #24 | Socle RRF déjà en place ; ajout de `search_report` (CLI, MCP, écran Recherche) et réglage du modèle dans Modèles. Embeddings OpenAI-compatibles non inclus (local uniquement) |
 | CI-LOCALE | CI locale sans quota GitHub (`just ci-local`) : poste + conteneur Linux, contrôle de compilation Windows (mingw), statuts `local-ci/*` | fait | 2026-12-10 | #22, #23 | #22 : `serde_json` 1.0.157 (RUSTSEC-2026-0649, -0650, -0659) · Résout C-005 |
 | T-000 | Socle v0.1.0 : 17 crates Rust, CLI `sy`, app Tauri 2 + Cortex 3D, garde-fous, workflow release | fait | 2026-12-07 | #1, #2, #3 | Tag `sy-v0.1.0` |
