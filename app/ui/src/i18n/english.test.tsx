@@ -50,11 +50,21 @@ async function openInEnglish() {
   document.body.append(host);
   const root = createRoot(host);
   await act(async () => root.render(<SyProvider><App /></SyProvider>));
-  await act(async () => new Promise((r) => setTimeout(r, 50)));
+  // Démarrage terminé (accueil affiché), puis bascule confirmée : `<html lang="en">` et menu traduit.
+  const settle = async (ok: () => boolean, what: string) => {
+    for (let i = 0; i < 250 && !ok(); i++) await act(async () => new Promise((r) => setTimeout(r, 20)));
+    if (!ok()) throw new Error(`attente dépassée : ${what} (lang=${document.documentElement.lang}, nav=${host.querySelector('nav [data-page="settings"]')?.textContent})`);
+  };
+  await settle(() => !!host.querySelector('[data-screen-ready="home"]'), "accueil");
   const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find((x) => x.textContent?.includes(label));
   await act(async () => button("Réglages")!.click());
-  await act(async () => button("English")!.click());
-  await act(async () => new Promise((r) => setTimeout(r, 20)));
+  await settle(() => !!button("English"), "bouton English");
+  // Le backend simulé se charge par import dynamique : tant qu'il manque, le clic est ignoré. On réessaie.
+  for (let i = 0; i < 100 && document.documentElement.lang !== "en"; i++) {
+    await act(async () => button("English")!.click());
+    await act(async () => new Promise((r) => setTimeout(r, 50)));
+  }
+  await settle(() => document.documentElement.lang === "en" && !!host.querySelector('nav [data-page="settings"]')?.textContent?.includes("Settings"), "interface en anglais");
   return { host, root };
 }
 
@@ -69,7 +79,7 @@ describe("Interface entièrement en anglais (T-025)", () => {
         if (found) return found;
         await act(async () => new Promise((r) => setTimeout(r, 20)));
       }
-      throw new Error(`introuvable : ${what}`);
+      throw new Error(`introuvable : ${what} (langue de la page : ${document.documentElement.lang}, écran : ${host.querySelector("[data-screen-ready]")?.getAttribute("data-screen-ready")})`);
     };
     let visited = 0;
     for (const page of PAGES.filter(inMenu)) {
