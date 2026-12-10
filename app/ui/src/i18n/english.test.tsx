@@ -71,6 +71,64 @@ describe("Interface entièrement en anglais (T-025)", () => {
       await act(async () => new Promise((r) => setTimeout(r, 20)));
       for (const text of uiTexts(host)) if (FRENCH.test(text)) report.add(`[${page.id}] ${text.slice(0, 140)}`);
     }
+    const scan = (where: string) => {
+      for (const text of uiTexts(document.body)) if (FRENCH.test(text)) report.add(`[${where}] ${text.slice(0, 140)}`);
+    };
+    const wait = () => act(async () => new Promise((r) => setTimeout(r, 30)));
+    const click = async (el: HTMLElement | null | undefined, what: string) => {
+      expect(el, what).toBeTruthy();
+      await act(async () => el!.click());
+      await wait();
+    };
+    const byText = (label: string) => [...document.querySelectorAll<HTMLButtonElement>("button")].find((x) => x.textContent?.includes(label));
+    const openSettings = () => click(host.querySelector<HTMLElement>('nav [data-page="settings"]'), "Settings");
+
+    // Onglets des pages (Réglages › Machine, Sécurité, Comment ça marche).
+    await openSettings();
+    const tabCount = document.querySelectorAll("button.page-tab").length;
+    expect(tabCount).toBeGreaterThan(1);
+    for (let i = 0; i < tabCount; i++) {
+      await click(document.querySelectorAll<HTMLElement>("button.page-tab")[i], `onglet ${i}`);
+      scan(`tab ${i}`);
+    }
+
+    // Pages hors menu et surfaces superposées : guide, centre de notifications, palette, visite, questionnaire.
+    await openSettings();
+    await click(byText("How it works"), "How it works");
+    for (let i = 0; i < 20; i++) {
+      scan("howto");
+      const next = document.querySelector<HTMLButtonElement>('button[aria-label="Next step"]');
+      if (!next || next.disabled) break;
+      await click(next, "Next step");
+    }
+
+    await click(document.querySelector<HTMLElement>('button[aria-label^="Notifications"]'), "Bell");
+    scan("notifications");
+    await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    await wait();
+
+    await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true })));
+    await wait();
+    scan("palette");
+    await act(async () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })));
+    await wait();
+
+    await openSettings();
+    await click(byText("Restart the guided tour"), "Tour");
+    for (let i = 0; i < 30; i++) {
+      scan("tour");
+      const next = byText("Next");
+      if (!next) break;
+      await click(next, "Tour next");
+    }
+    const finish = byText("Finish");
+    if (finish) await click(finish, "Tour finish");
+
+    await openSettings();
+    await click(byText("Start ✦"), "Onboarding");
+    await act(async () => new Promise((r) => setTimeout(r, 100)));
+    scan("onboarding");
+
     act(() => root.unmount());
     host.remove();
     expect(visited).toBe(PAGES.filter(inMenu).length);

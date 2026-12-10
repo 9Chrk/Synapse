@@ -3,7 +3,7 @@ import { api, type Backend, type Event, type Job, type PresetInfo, type ProfileJ
 import { subscribeWithRetry } from "./ipc/eventChannel";
 import type { SceneState } from "./ascii/engine";
 import { fxRipple } from "./ascii/bus";
-import { LangContext, langOf } from "./i18n";
+import { frT, LangContext, langOf, translate, type TFn } from "./i18n";
 
 export interface ToastAction {
   label: string;
@@ -57,6 +57,10 @@ export function SyProvider({ children }: { children: ReactNode }) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [profile, setProfile] = useState<ProfileJson | null>(null);
+  // Langue courante lue par les toasts émis depuis l'abonnement aux événements (créé une seule fois).
+  const langRef = useRef(langOf(profile?.app?.language));
+  langRef.current = langOf(profile?.app?.language);
+  const tr: TFn = (key, vars) => translate(langRef.current, key, vars);
   const [presets, setPresets] = useState<PresetInfo[] | null>(null);
   const [hover, setHover] = useState(false);
   const [pulseAt, setPulseAt] = useState(-1e9);
@@ -208,9 +212,9 @@ export function SyProvider({ children }: { children: ReactNode }) {
           }
           if (e.job.state === "applied") {
             fxRipple("bloom"); // éclosion en losange : la signature « diamant »
-            toast(`Appliqué : ${e.job.source.name}`, "ok");
+            toast(tr("shell.applied", { name: e.job.source.name }), "ok");
           }
-          if (e.job.state === "needs_review") toast(`À revoir : ${e.job.source.name}`, "warn");
+          if (e.job.state === "needs_review") toast(tr("shell.toReview", { name: e.job.source.name }), "warn");
           break;
         case "usage_recorded":
           setTps(Math.round((e.usage.output_tokens * 1000) / Math.max(e.usage.latency_ms, 1)));
@@ -218,11 +222,11 @@ export function SyProvider({ children }: { children: ReactNode }) {
           tpsTimer.current = window.setTimeout(() => setTps(0), 4000);
           break;
         case "pause_changed":
-          toast(e.paused ? "Pause activée" : "Reprise", "info");
+          toast(tr(e.paused ? "shell.pauseOn" : "shell.resumed"), "info");
           void refresh();
           break;
         case "egress":
-          if (!e.record.allowed) toast(`Réseau refusé : ${e.record.host} (${e.record.reason})`, "error");
+          if (!e.record.allowed) toast(tr("shell.egressDenied", { host: e.record.host, reason: e.record.reason }), "error");
           break;
         case "log":
           toast(e.message, e.level === "error" ? "error" : e.level === "warn" ? "warn" : "info");
@@ -231,7 +235,7 @@ export function SyProvider({ children }: { children: ReactNode }) {
           setThermal(e.status);
           break;
         case "budget_warning":
-          toast(formatBudgetWarning(e.scope, e.ratio), "warn");
+          toast(formatBudgetWarning(e.scope, e.ratio, tr), "warn");
           break;
       }
     }, () => {
@@ -240,7 +244,7 @@ export function SyProvider({ children }: { children: ReactNode }) {
     }, () => {
       if (warned) return;
       warned = true;
-      toast("Événements en direct momentanément indisponibles. Reconnexion en cours.", "warn");
+      toast(tr("shell.liveDown"), "warn");
     });
 
     const schedulePoll = () => {
@@ -350,16 +354,17 @@ export function useSy(): Ctx {
   return c;
 }
 
-export function formatBudgetWarning(scope: string, ratio: number): string {
+/** Message d'alerte de budget (portée lisible + pourcentage du plafond). */
+export function formatBudgetWarning(scope: string, ratio: number, t: TFn = frT): string {
   const pct = Math.round(ratio * 100);
   if (scope === "global:monthly_budget") {
-    return `Budget cloud mensuel : ${pct} % du plafond atteint`;
+    return t("shell.budgetGlobal", { pct });
   }
   const m = /^provider:([^:]+):(daily_tokens|monthly_cost)$/.exec(scope);
   if (m) {
-    const label = m[2] === "daily_tokens" ? "tokens du jour" : "coût mensuel";
-    return `Budget ${m[1]} (${label}) : ${pct} % du plafond atteint`;
+    const label = t(m[2] === "daily_tokens" ? "shell.budgetDaily" : "shell.budgetMonthly");
+    return t("shell.budgetProvider", { provider: m[1], label, pct });
   }
-  return `Budget (${scope}) : ${pct} % du plafond atteint`;
+  return t("shell.budgetScope", { scope, pct });
 }
 

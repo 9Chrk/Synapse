@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import "./markdown.css";
+import { useT } from "../i18n";
 
 interface Props {
   content: string;
@@ -84,6 +85,7 @@ function renderInline(text: string, onWikiLink?: (target: string) => void): Reac
 
 /** Rendu Markdown Obsidian pur React (éléments JSX uniquement, zéro injection HTML brute). */
 export function MarkdownView({ content, onWikiLink }: Props) {
+  const { t } = useT();
   const { fm, body } = splitFrontmatter(content);
   const lines = body.split(/\r?\n/);
   const blocks: ReactNode[] = [];
@@ -275,7 +277,7 @@ export function MarkdownView({ content, onWikiLink }: Props) {
   return (
     <article className="md-view">
       {fm.length > 0 && (
-        <dl className="md-fm" aria-label="Métadonnées de la note">
+        <dl className="md-fm" aria-label={t("shell.noteMeta")}>
           {fm
             .filter(([, v]) => v)
             .map(([key, val]) => (

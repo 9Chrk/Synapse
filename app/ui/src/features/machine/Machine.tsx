@@ -43,7 +43,7 @@ const TAG: Record<Tone, string> = { ok: "tag-ok", warn: "tag-warn", danger: "tag
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 export function Machine(_: ScreenProps) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const { b, toast } = useSy();
   const [st, setSt] = useState<ThermalStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -212,7 +212,7 @@ export function Machine(_: ScreenProps) {
       >
         <p className="mc-cause">
           <span className="mc-cause-k">{t("machine.cause")}</span>
-          <span>{st?.reason ?? t("machine.waitingProbeDots")}</span>
+          <span data-i18n-data={st?.reason ? "" : undefined}>{st?.reason ?? t("machine.waitingProbeDots")}</span>
         </p>
         <dl className="mc-limits">
           <div className={th?.max_concurrent_jobs === 0 ? "mc-limit-alert" : undefined}>
@@ -243,7 +243,7 @@ export function Machine(_: ScreenProps) {
           </div>
           <div>
             <dt>{t("machine.ollamaCtx")}</dt>
-            <dd className="mc-limit-v">{th ? (th.local.num_ctx?.toLocaleString("fr-FR") ?? t("common.default")) : "—"}</dd>
+            <dd className="mc-limit-v">{th ? (th.local.num_ctx?.toLocaleString(locale) ?? t("common.default")) : "—"}</dd>
             <dd className="mc-limit-d mono">num_ctx</dd>
           </div>
         </dl>

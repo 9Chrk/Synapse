@@ -1,5 +1,7 @@
 // Contenu de l'écran « Comment ça marche » (lot C3) : le parcours d'un fichier, aligné sur les étapes du vrai pipeline
 // (crates/sy-types : Stage). Ajouter une étape = une entrée ici ; aucun texte dans le composant.
+import { HOWTO_STEPS_EN, HOWTO_UI_EN } from "./steps.en";
+
 export interface HowtoWhere {
   /** Id de page (nav.ts). */
   page: string;
@@ -126,3 +128,8 @@ export const HOWTO_STEPS: HowtoStep[] = [
     where: [{ page: "vaults", label: "Coffres" }],
   },
 ];
+
+/** Contenu de l'écran dans la langue demandée (repli sur le français). */
+export function howtoContent(lang: string): { ui: typeof HOWTO_UI; steps: HowtoStep[] } {
+  return lang === "en" ? { ui: HOWTO_UI_EN, steps: HOWTO_STEPS_EN } : { ui: HOWTO_UI, steps: HOWTO_STEPS };
+}

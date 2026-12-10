@@ -19,7 +19,8 @@ import { useT } from "../../i18n";
 // three.js (~600 Ko) n'est chargé qu'à l'ouverture de l'Accueil, pas au démarrage de l'app.
 const Cortex = lazy(() => import("./cortex/Cortex").then((m) => ({ default: m.Cortex })));
 
-const hhmm = (at: number) => new Date(at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+/** Heure courte « 14:05 » dans la locale de l'interface. */
+const hhmm = (at: number, locale = "fr-FR") => new Date(at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 
 /**
  * Accueil = la scène du cortex, plein cadre (comme la maquette « Obsidian Cortex »).
@@ -27,7 +28,7 @@ const hhmm = (at: number) => new Date(at).toLocaleTimeString("fr-FR", { hour: "2
  * (elle s'efface quand l'inspecteur d'une note s'ouvre), action principale en bas à gauche.
  */
 export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const { b, jobs, feed, globalPaused, status, thermal, toast, refresh } = useSy();
   const { failures, failureGroups, openCenter } = useNotifications();
   const [inspecting, setInspecting] = useState(false);
@@ -449,7 +450,7 @@ export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
         <ol className="hm-log">
           {feed.filter((f) => f.level !== "error").slice(0, 8).map((f, i) => (
             <li key={f.at + f.text} className={`lv-${f.level}`} style={{ opacity: Math.max(0.58, 1 - i * 0.06) }}>
-              <time>{hhmm(f.at)}</time>
+              <time>{hhmm(f.at, locale)}</time>
               <span>{f.text}</span>
             </li>
           ))}

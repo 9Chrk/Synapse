@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import type { ScreenProps } from "../../nav";
 import { Panel } from "../../components/ui";
-import { HOWTO_STEPS, HOWTO_UI } from "./steps";
+import { howtoContent } from "./steps";
+import { useT } from "../../i18n";
 import "./howto.css";
 
 const STEP_MS = 4500;
@@ -10,6 +11,8 @@ let rememberedStep: number | null = null;
 
 /** Comment ça marche : un fichier avance d'étape en étape (contenu : steps.ts). */
 export function Howto({ go, howtoStep }: ScreenProps) {
+  const { lang } = useT();
+  const { ui: HOWTO_UI, steps: HOWTO_STEPS } = howtoContent(lang);
   const n = HOWTO_STEPS.length;
   const calm = reduced();
   const initial = howtoStep ?? rememberedStep;

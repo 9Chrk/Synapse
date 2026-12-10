@@ -364,7 +364,7 @@ function Shell() {
       <div className={`shell${collapsed ? " side-collapsed" : ""}${sideAnim ? " side-anim" : ""}${tour.status === "active" ? " tour-active" : ""}`}>
         <header className="topbar" data-tauri-drag-region>
           <div className="topbar-left" data-tauri-drag-region>
-            <button type="button" className="brand" onClick={() => go("home")} title="Synapse — Accueil (⌘0)">
+            <button type="button" className="brand" onClick={() => go("home")} title={t("shell.brandTitle")}>
               <Logo size={20} />
               <span className="brand-word">Synapse</span>
             </button>
@@ -393,7 +393,7 @@ function Shell() {
               setPalette(true);
             }} title={L.t("shell.paletteTitle", { mod: MOD })}>
               <Icon name="search" size={14} />
-              Commandes <span className="kbd">⌘K</span>
+              {L.t("shell.commands")} <span className="kbd">⌘K</span>
             </button>
             <button
               type="button"
@@ -419,7 +419,7 @@ function Shell() {
           <div className="sidebar-foot">
             <div className="usage-card" title={t("shell.usageTitle")} aria-hidden={collapsed}>
               <div className="l">
-                <span>Aujourd'hui</span>
+                <span>{t("shell.today")}</span>
                 <span>{fmtCost(costToday)}</span>
               </div>
               <div className="v">
@@ -560,7 +560,7 @@ function Shell() {
             type="button"
             className="howto-return-close"
             aria-label={t("shell.howtoReturnHide")}
-            title="Masquer"
+            title={t("shell.hide")}
             onClick={() => setHowtoReturn(null)}
           >
             ✕

@@ -76,7 +76,7 @@ export function Audit({ go }: ScreenProps) {
             <div className="chips" role="tablist" aria-label={t("audit.filterLabel")}>
               {(
                 [
-                  ["all", "Toutes"],
+                  ["all", t("audit.all")],
                   ["ok", t("audit.allowed")],
                   ["denied", t("audit.denied")],
                 ] as const

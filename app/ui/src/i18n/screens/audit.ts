@@ -27,6 +27,7 @@ export const audit = screen(
     "audit.hash": "Empreinte du contenu",
     "audit.reason": "Motif",
     "audit.pagination": "Pagination de l'audit réseau",
+    "audit.all": "Toutes",
     // @fr-end
   },
   {
@@ -54,6 +55,7 @@ export const audit = screen(
     "audit.hash": "Content fingerprint",
     "audit.reason": "Reason",
     "audit.pagination": "Network audit pagination",
+    "audit.all": "All",
     // @en-end
   },
 );

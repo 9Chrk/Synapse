@@ -16,6 +16,8 @@ import { audit } from "./screens/audit";
 import { notif } from "./screens/notif";
 import { splash } from "./screens/splash";
 import { recovery } from "./screens/recovery";
+import { onb } from "./screens/onb";
+import { updates } from "./screens/updates";
 // Dictionnaire de référence (français). Les textes propres à un écran vivent dans `screens/<écran>.ts`. Toute clé ajoutée ici doit exister dans `en.ts` :
 // TypeScript le vérifie (`Dict`), et `i18n.test.ts` contrôle aussi les variables `{x}`.
 /** Textes de la coquille, de la navigation, de la Palette et des mises à jour (socle T-021). */
@@ -157,5 +159,7 @@ export const fr = {
   ...notif.fr,
   ...splash.fr,
   ...recovery.fr,
+  ...onb.fr,
+  ...updates.fr,
   // @screens-fr
 };

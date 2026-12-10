@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PAGES } from "../nav";
 import { EMPTY } from "./empty";
+import { EMPTY_EN } from "./empty.en";
 import { GLOSSARY } from "./glossary";
 import { GLOSSARY_EN } from "./glossary.en";
 
@@ -18,6 +19,10 @@ function helpUses() {
 }
 
 describe("glossaire", () => {
+  it("états vides : mêmes clés et mêmes destinations en anglais (T-025)", () => {
+    expect(Object.keys(EMPTY_EN).sort()).toEqual(Object.keys(EMPTY).sort());
+    for (const [k, e] of Object.entries(EMPTY)) expect(EMPTY_EN[k].action?.to).toBe(e.action?.to);
+  });
   it("existe en anglais pour chaque terme, et seulement ceux-là (T-025)", () => {
     expect(Object.keys(GLOSSARY_EN).sort()).toEqual(Object.keys(GLOSSARY).sort());
     for (const e of Object.values(GLOSSARY_EN)) {

@@ -6,7 +6,8 @@ import { MAX_TOASTS } from "../features/notifications/burst";
 import { frT, useT, type TFn } from "../i18n";
 
 const ICON: Record<FeedItem["level"], IconName> = { ok: "ok", error: "error", warn: "warn", info: "info" };
-const hhmm = (at: number) => new Date(at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+/** Heure courte « 14:05 » dans la locale de l'interface. */
+const hhmm = (at: number, locale = "fr-FR") => new Date(at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 
 /** Durée d'un tour du ticker (s) : lent et lisible, ~14 s par entrée, jamais moins de 90 s. */
 export const tickerDuration = (n: number) => Math.max(90, n * 14);
@@ -19,7 +20,7 @@ export const failSegment = (n: number, t: TFn = frT): string | null => (n > 0 ? 
  * (info / ok uniquement) qui défile. Monochrome et atténué : aucune erreur brute ici.
  */
 export function Ticker() {
-  const { t } = useT();
+  const { t, locale } = useT();
   const { feed, status } = useSy();
   const { failures, openCenter } = useNotifications();
   const items = feed.filter((f) => f.level === "info" || f.level === "ok").slice(0, 14);
@@ -43,7 +44,7 @@ export function Ticker() {
             items.map((f) => (
               <span key={f.at + f.text}>
                 <b>·</b>
-                {hhmm(f.at)} {f.text}
+                {hhmm(f.at, locale)} {f.text}
               </span>
             ))
           )}

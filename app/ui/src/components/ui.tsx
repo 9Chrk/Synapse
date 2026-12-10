@@ -1,6 +1,7 @@
 import { useId, useState, type ReactNode } from "react";
 import { STATE_LABEL, type Job } from "../ipc/api";
 import { EMPTY } from "../help/empty";
+import { EMPTY_EN } from "../help/empty.en";
 import { panelKey, usePref } from "./collapse";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
@@ -120,7 +121,8 @@ export function Pre({ text, className }: { text: string; className?: string }) {
 /** État vide : un glyphe, une phrase qui dit quoi faire (jamais juste « rien ici »).
  *  `kind` = entrée de help/empty.ts (ce que c'est, pourquoi c'est vide, bouton vers l'action suivante). */
 export function Empty({ kind, go, children }: { kind?: string; go?: (page: string) => void; children?: ReactNode }) {
-  const t = kind ? EMPTY[kind] : undefined;
+  const { lang } = useT();
+  const t = kind ? ((lang === "en" ? EMPTY_EN[kind] : undefined) ?? EMPTY[kind]) : undefined;
   return (
     <div className="empty-state">
       <span className="empty-glyph" aria-hidden="true">
