@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Answer, BrainImportPreview, Question } from "../../ipc/api";
-import type { ScreenProps } from "../../nav";
+import type { Page, ScreenProps } from "../../nav";
 import { useSy } from "../../store";
 import { Pre } from "../../components/ui";
 import { Logo } from "../../brand/Logo";
@@ -26,6 +26,7 @@ import {
   type SummaryLine,
 } from "./view";
 import "./onboarding.css";
+import { useT } from "../../i18n";
 
 const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -66,16 +67,18 @@ function Diamond({ progress, cols = 30, rows = 15 }: { progress: number; cols?: 
 /** En-tête d'une section de l'app (icône, nom, raccourci) : le guide apprend où tout se retrouve. */
 function Where({ page }: { page: GuidePage }) {
   const ui = PAGE_UI[page];
+  const L = useT();
   return (
     <span className="onb-where-tag">
       <Icon name={ui.icon} size={13} />
-      <b>{ui.label}</b>
+      <b>{L.page({ id: page, label: ui.label } as Page)}</b>
       <span className="kbd">{ui.key}</span>
     </span>
   );
 }
 
 function Groups({ lines, pending, all }: { lines: SummaryLine[]; pending?: string; all: boolean }) {
+  const { t } = useT();
   const current = pending ? sectionOf(pending) : null;
   return (
     <div className="onb-map" aria-live="polite">
@@ -94,7 +97,7 @@ function Groups({ lines, pending, all }: { lines: SummaryLine[]; pending?: strin
                 </div>
               ))
             ) : (
-              <p className="onb-none">à venir</p>
+              <p className="onb-none">{t("onb.upcoming")}</p>
             )}
           </section>
         ))}
@@ -104,10 +107,11 @@ function Groups({ lines, pending, all }: { lines: SummaryLine[]; pending?: strin
 
 /** Aperçu : le diamant se taille avec la progression, les réponses se rangent sous la section de l'app qui les gardera. */
 function Profile({ lines, progress, pending }: { lines: SummaryLine[]; progress: number; pending?: string }) {
+  const { t } = useT();
   return (
-    <aside className="onb-profile panel" aria-label="Aperçu de ton espace">
+    <aside className="onb-profile panel" aria-label={t("onb.previewTitle")}>
       <div className="onb-profile-head">
-        <span className="eyebrow">Ton espace</span>
+        <span className="eyebrow">{t("onb.yourSpace")}</span>
         <b>{Math.round(progress * 100).toString().padStart(3, " ")} %</b>
       </div>
       <Diamond progress={Math.max(progress, 0.08)} cols={26} rows={12} />
@@ -118,6 +122,7 @@ function Profile({ lines, progress, pending }: { lines: SummaryLine[]; progress:
 
 /** Onboarding par QCM : le questionnaire est une donnée (presets/questionnaire.yaml). Une question par écran. */
 export function Onboarding({ go }: Partial<ScreenProps> = {}) {
+  const { t } = useT();
   const { b, toast, refresh } = useSy();
   const [qs, setQs] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
@@ -164,7 +169,7 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
 
   const total = useMemo(() => estimateTotal(qs, history.length, cur, live), [qs, history, cur, live]);
   const progress = done !== undefined ? 1 : progressRatio(history.length, total);
-  const lines = useMemo(() => summaryLines(qs, live, cur ? [...history, cur.id] : history), [qs, live, history, cur]);
+  const lines = useMemo(() => summaryLines(qs, live, cur ? [...history, cur.id] : history, t), [qs, live, history, cur, t]);
   const isLast = cur ? !nextQuestion(qs, cur.id, live) : false;
 
   const next = useCallback(async () => {
@@ -185,11 +190,11 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
         try {
           await b.setLaunchAtLogin(true);
         } catch (err) {
-          toast(`Démarrage automatique non activé : ${String(err)}`, "warn");
+          toast(t("onb.autostartFailed", { v0: String(err) }), "warn");
         }
       }
       setDone(custom);
-      toast("Configuration enregistrée", "ok");
+      toast(t("onb.configSaved"), "ok");
       refresh();
     } catch (e) {
       setHistory((h) => h.slice(0, -1));
@@ -248,16 +253,16 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
           <div className="onb-final-mark">
             <Diamond progress={1} cols={40} rows={19} />
           </div>
-          <div className="eyebrow">Configuration terminée</div>
-          <h1 className="onb-q">C'est prêt.</h1>
-          <p className="onb-help">Ton profil est enregistré. Chaque réponse se retrouve, et se modifie, dans la section indiquée.</p>
+          <div className="eyebrow">{t("onb.configDone")}</div>
+          <h1 className="onb-q">{t("onb.ready")}</h1>
+          <p className="onb-help">{t("onb.readyHint")}</p>
           <div className="onb-final-map">
-            <Groups lines={summaryLines(qs, answers, history)} all={false} />
+            <Groups lines={summaryLines(qs, answers, history, t)} all={false} />
           </div>
           <div className="onb-next">
-            <span className="eyebrow">Par où commencer</span>
+            <span className="eyebrow">{t("onb.whereStart")}</span>
             <div className="onb-next-row">
-              {nextSteps(answers).map((st) => {
+              {nextSteps(answers, t).map((st) => {
                 const ui = PAGE_UI[st.go];
                 return (
                   <button key={st.go} type="button" className="onb-step" onClick={() => go?.(st.go)}>
@@ -275,15 +280,15 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
           {done && (
             <div className="onb-custom">
               <p>
-                Ton besoin spécifique est décrit dans <code>CUSTOM_NEEDS.md</code>, avec un prompt prêt à coller dans ton agent :
+                {t("onb.customNeeds1")} <code>CUSTOM_NEEDS.md</code>{t("onb.customNeeds2")}
               </p>
-              <div className="callout" role="note" aria-label="Contenu partagé lors de la copie">
+              <div className="callout" role="note" aria-label={t("onb.sharedContent")}>
                 <p>
-                  <b>Avant de copier, vérifie l'aperçu exact ci-dessous :</b>
+                  <b>{t("onb.checkPreview")}</b>
                 </p>
                 <ul>
-                  <li>Inclus : structure anonymisée du profil (coffres, réglages génériques) et le besoin que tu viens de saisir.</li>
-                  <li>Exclu : aucun secret, aucune clé API, aucun jeton d'accès ni contenu de tes notes.</li>
+                  <li>{t("onb.included")}</li>
+                  <li>{t("onb.excluded")}</li>
                 </ul>
               </div>
               <Pre text={done} />
@@ -295,7 +300,7 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
                     navigator.clipboard?.writeText(done).catch(() => {});
                   }}
                 >
-                  Copier l'aperçu anonymisé
+                  {t("onb.copyPreview")}
                 </button>
               </div>
             </div>
@@ -305,7 +310,7 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
           </div>
           <div className="onb-actions">
             <button type="button" className="btn btn-primary btn-lg" autoFocus onClick={() => go?.("home")}>
-              Ouvrir l'accueil →
+              {t("onb.openHome")}
             </button>
           </div>
         </section>
@@ -317,7 +322,7 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
       <div className="onb">
         <section className="onb-stage empty-state">
           <Logo size={40} mono />
-          <b>Chargement du questionnaire…</b>
+          <b>{t("onb.loading")}</b>
         </section>
       </div>
     );
@@ -334,10 +339,10 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
         <header className="onb-head">
           <Logo size={22} />
           <div className="eyebrow">
-            Question {step} / ~{total}
+            {t("onb.question")} {step} / ~{total}
           </div>
           <span className="onb-where" key={sectionOf(cur.id)}>
-            se règle ensuite dans <Where page={sectionOf(cur.id) as GuidePage} />
+            {t("onb.setLaterIn")} <Where page={sectionOf(cur.id) as GuidePage} />
           </span>
         </header>
         <div className="ticks onb-ticks" aria-hidden="true">
@@ -353,7 +358,7 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
             next();
           }}
         >
-          <hgroup className="onb-title">
+          <hgroup className="onb-title" data-i18n-data>
             <h1 className="onb-q" id={`q-${cur.id}`}>
               {text.title}
             </h1>
@@ -369,14 +374,14 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
             )}
           </hgroup>
           {cur.id === "vault_path" && brain && (
-            <section className="panel onb-vp ok" aria-label="Profil agent-brain détecté" style={{ marginBottom: 12 }}>
+            <section className="panel onb-vp ok" aria-label={t("onb.brainDetected")} style={{ marginBottom: 12 }}>
               <p className="onb-vp-title">
                 <span aria-hidden="true">✓ </span>
-                Profil agent-brain détecté ({brain.vaults.map((v) => v.name).join(", ")})
+                {t("onb.brainDetectedOf", { names: brain.vaults.map((v) => v.name).join(", ") })}
               </p>
               <p className="hint" style={{ marginBottom: 8 }}>
-                {brain.vaults.length} coffre(s) ({brain.memory_mode})
-                {brain.hooks_synapse ? " · hooks Synapse actifs" : ""}
+                {t("onb.brainVaults", { n: brain.vaults.length, mode: brain.memory_mode })}
+                {brain.hooks_synapse ? t("onb.brainHooks") : ""}
               </p>
               <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
                 <button
@@ -385,14 +390,14 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
                   onClick={() => {
                     setUseBrain(true);
                     if (brain.vaults[0]?.path) setDraft(brain.vaults[0].path);
-                    toast("Coffres agent-brain pré-remplis", "ok");
+                    toast(t("onb.brainPrefilled"), "ok");
                   }}
                 >
-                  {useBrain ? "✓ Pré-rempli depuis agent-brain" : "Pré-remplir automatiquement"}
+                  {useBrain ? t("onb.prefilledDone") : t("onb.prefillAuto")}
                 </button>
                 {useBrain && (
                   <button type="button" className="btn btn-sm btn-ghost" onClick={() => setUseBrain(false)}>
-                    Annuler
+                    {t("common.cancel")}
                   </button>
                 )}
               </div>
@@ -408,7 +413,7 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
                     <span className="onb-glyph" aria-hidden="true">
                       {optionGlyph(o.id, o.label)}
                     </span>
-                    <span className="onb-label">{o.label}</span>
+                    <span className="onb-label" data-i18n-data>{o.label}</span>
                     <span className="onb-key kbd" aria-hidden="true">
                       {i < 9 ? i + 1 : ""}
                     </span>
@@ -422,7 +427,7 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
           )}
           {!choice &&
             (cur.id === "custom_needs" ? (
-              <textarea className="onb-input" rows={5} autoFocus aria-labelledby={`q-${cur.id}`} aria-describedby={text.notes.length ? `qs-${cur.id}` : undefined} value={draft as string} onChange={(e) => setDraft(e.target.value)} placeholder="Décris librement ton besoin… (facultatif)" />
+              <textarea className="onb-input" rows={5} autoFocus aria-labelledby={`q-${cur.id}`} aria-describedby={text.notes.length ? `qs-${cur.id}` : undefined} value={draft as string} onChange={(e) => setDraft(e.target.value)} placeholder={t("onb.needPlaceholder")} />
             ) : (
               <div className="onb-field">
                 <span className="onb-prompt" aria-hidden="true">
@@ -437,21 +442,21 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
                   spellCheck={cur.kind === "text"}
                   value={draft as string}
                   onChange={(e) => setDraft(e.target.value)}
-                  placeholder={cur.kind === "path" ? "~/Obsidian/MonCoffre" : cur.kind === "number" ? "0" : "Ta réponse…"}
+                  placeholder={cur.kind === "path" ? "~/Obsidian/MonCoffre" : cur.kind === "number" ? "0" : t("onb.answerPlaceholder")}
                 />
               </div>
             ))}
           {cur.id === "vault_path" && typeof draft === "string" && <VaultPicker value={draft} onPick={setDraft} />}
-          {cur.kind === "path" && <p className="hint">Chemin absolu ou commençant par « ~ ».</p>}
+          {cur.kind === "path" && <p className="hint">{t("onb.pathHint")}</p>}
           {isLast && (
             <label className={`onb-opt ${launchAtLogin ? "on" : ""}`} style={{ marginTop: 8 }}>
               <input
                 type="checkbox"
                 checked={launchAtLogin}
-                aria-label="Lancer au démarrage (minimisé dans la barre de menus)"
+                aria-label={t("settings.autostart")}
                 onChange={(e) => setLaunchAtLogin(e.target.checked)}
               />
-              <span className="onb-label">Lancer au démarrage (minimisé dans la barre de menus)</span>
+              <span className="onb-label">{t("settings.autostart")}</span>
               <span className="onb-check" aria-hidden="true">
                 {launchAtLogin ? "✓" : "□"}
               </span>
@@ -460,24 +465,24 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
           <div className="onb-actions">
             {history.length > 0 && (
               <button type="button" className="btn btn-ghost btn-lg" onClick={back}>
-                ← Retour
+                {t("onb.back")}
               </button>
             )}
             <button className="btn btn-primary btn-lg" disabled={busy}>
-              {busy ? "Enregistrement…" : isLast ? "Terminer" : isEmpty(draft) ? "Passer →" : "Continuer →"}
+              {t(busy ? "onb.saving" : isLast ? "onb.finish" : isEmpty(draft) ? "onb.skip" : "onb.continue")}
             </button>
           </div>
           <p className="onb-keys hint">
             {choice && (
               <>
-                <span className="kbd">1</span>–<span className="kbd">9</span> choisir ·{" "}
+                <span className="kbd">1</span>–<span className="kbd">9</span> {t("onb.choose")}{" "}
               </>
             )}
-            <span className="kbd">Entrée</span> suivant
+            <span className="kbd">{t("onb.enter")}</span> {t("onb.next")}
             {history.length > 0 && (
               <>
                 {" "}
-                · <span className="kbd">⌫</span> / <span className="kbd">Alt ←</span> retour
+                · <span className="kbd">⌫</span> / <span className="kbd">Alt ←</span> {t("onb.backLower")}
               </>
             )}
           </p>

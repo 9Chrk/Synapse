@@ -54,6 +54,7 @@ import type { PricingFile } from "./generated/PricingFile";
 import type { UsageBreakdown } from "./generated/UsageBreakdown";
 import type { UsageBucket } from "./generated/UsageBucket";
 import type { UsageDay } from "./generated/UsageDay";
+import type { Key } from "../i18n";
 
 export type {
   CliInstallStatus,
@@ -592,14 +593,15 @@ export function fmtCost(usd: number): string {
   return usd === 0 ? "0 $" : usd < 0.01 ? "< 0,01 $" : `${usd.toFixed(2).replace(".", ",")} $`;
 }
 
-export const STATE_LABEL: Record<JobState, string> = {
-  queued: "en file",
-  running: "en cours",
-  paused: "en pause",
-  waiting_budget: "budget",
-  needs_review: "à revoir",
-  applied: "appliqué",
-  failed: "échec",
-  cancelled: "annulé",
-  skipped: "ignoré",
+/** Clé de dictionnaire du libellé de chaque état de job (traduire avec `t`). */
+export const STATE_LABEL: Record<JobState, Key> = {
+  queued: "common.stateQueued",
+  running: "common.stateRunning",
+  paused: "common.statePaused",
+  waiting_budget: "common.stateWaitingBudget",
+  needs_review: "common.stateNeedsReview",
+  applied: "common.stateApplied",
+  failed: "common.stateFailed",
+  cancelled: "common.stateCancelled",
+  skipped: "common.stateSkipped",
 };

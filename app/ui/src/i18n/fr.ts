@@ -1,6 +1,27 @@
-// Dictionnaire de référence (français). Toute clé ajoutée ici doit exister dans `en.ts` :
+import { common } from "./screens/common";
+import { shell } from "./screens/shell";
+import { vaults } from "./screens/vaults";
+import { review } from "./screens/review";
+import { drop } from "./screens/drop";
+import { home } from "./screens/home";
+import { llm } from "./screens/llm";
+import { settings } from "./screens/settings";
+import { search } from "./screens/search";
+import { routing } from "./screens/routing";
+import { history } from "./screens/history";
+import { watch } from "./screens/watch";
+import { machine } from "./screens/machine";
+import { queue } from "./screens/queue";
+import { audit } from "./screens/audit";
+import { notif } from "./screens/notif";
+import { splash } from "./screens/splash";
+import { recovery } from "./screens/recovery";
+import { onb } from "./screens/onb";
+import { updates } from "./screens/updates";
+// Dictionnaire de référence (français). Les textes propres à un écran vivent dans `screens/<écran>.ts`. Toute clé ajoutée ici doit exister dans `en.ts` :
 // TypeScript le vérifie (`Dict`), et `i18n.test.ts` contrôle aussi les variables `{x}`.
-export const fr = {
+/** Textes de la coquille, de la navigation, de la Palette et des mises à jour (socle T-021). */
+export const frCore = {
   // Navigation : une entrée par écran de `nav.ts` (libellé + phrase d'en-tête).
   "nav.home": "Accueil",
   "nav.home.blurb": "Ton cerveau de notes et l'activité en direct.",
@@ -116,3 +137,29 @@ export const fr = {
   "updates.hideLabel": "Masquer jusqu'au prochain démarrage",
   "updates.available": "est disponible",
 } as const;
+
+/** Dictionnaire complet : socle puis dictionnaires d'écran (`screens/`). */
+export const fr = {
+  ...frCore,
+  ...common.fr,
+  ...shell.fr,
+  ...vaults.fr,
+  ...review.fr,
+  ...drop.fr,
+  ...home.fr,
+  ...llm.fr,
+  ...settings.fr,
+  ...search.fr,
+  ...routing.fr,
+  ...history.fr,
+  ...watch.fr,
+  ...machine.fr,
+  ...queue.fr,
+  ...audit.fr,
+  ...notif.fr,
+  ...splash.fr,
+  ...recovery.fr,
+  ...onb.fr,
+  ...updates.fr,
+  // @screens-fr
+};

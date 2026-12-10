@@ -4,6 +4,7 @@ import { buildDust, type DustCloud } from "./anatomy";
 import { buildGraph, buildGraphFromReal, cortexActivity, nodeForJob, snapshot, sparkPaths, sparks, type CortexData } from "./graph";
 import { createCortex, type CortexEngine, type CortexMode, type CortexView, type Overlay } from "./engine";
 import "./cortex.css";
+import { useT } from "../../../i18n";
 
 // Le nuage (~15 000 points) ne dépend de rien : calculé une fois par session.
 let dustCache: DustCloud | null = null;
@@ -62,6 +63,7 @@ export function Cortex({
   reserveRight?: number;
   reserveLeft?: number;
 }) {
+  const { t } = useT();
   const graph = useMemo(
     () => (realGraph && realGraph.nodes.length > 0 ? buildGraphFromReal(realGraph, []) : buildGraph(data)),
     [realGraph, data],
@@ -257,8 +259,8 @@ export function Cortex({
 
   if (failed || graph.nodes.length === 0) {
     return (
-      <div className="cx cx-empty" role="img" aria-label="Cortex indisponible">
-        <span>{failed ? "Le cerveau 3D a besoin de WebGL, indisponible ici." : "Aucun coffre pour l'instant."}</span>
+      <div className="cx cx-empty" role="img" aria-label={t("home.cortexDown")}>
+        <span>{t(failed ? "home.cortexNoWebgl" : "home.cortexEmpty")}</span>
       </div>
     );
   }

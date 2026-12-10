@@ -1,6 +1,7 @@
 // Aides PURES de l'écran d'onboarding (glyphes, progression, résumé du profil). Testées dans view.test.ts.
 import type { Answer, Question } from "../../ipc/api";
 import { nextQuestion } from "./flow";
+import { frT, type Key, type TFn } from "../../i18n";
 
 /** Minuscules sans accents, pour comparer des mots-clés. */
 export function fold(s: string): string {
@@ -54,28 +55,28 @@ export function optionGlyph(id: string, label = ""): string {
   return "◆";
 }
 
-const SHORT: Record<string, string> = {
-  vault_path: "Coffre",
-  usage: "Usage",
-  structure: "Structure",
-  llm_mode: "Moteur IA",
-  api_provider: "Fournisseur",
-  agent_choice: "Agent",
-  local_model: "Modèle local",
-  sensitivity: "Sensibilité",
-  automation: "Automatisation",
-  file_types: "Fichiers",
-  watch_dir: "Dossier suivi",
-  language: "Langue",
-  budget: "Budget",
-  custom_needs: "Besoin",
+const SHORT: Record<string, Key> = {
+  vault_path: "onb.shortVaultPath",
+  usage: "onb.shortUsage",
+  structure: "onb.shortStructure",
+  llm_mode: "onb.shortLlmMode",
+  api_provider: "onb.shortApiProvider",
+  agent_choice: "onb.shortAgentChoice",
+  local_model: "onb.shortLocalModel",
+  sensitivity: "onb.shortSensitivity",
+  automation: "onb.shortAutomation",
+  file_types: "onb.shortFileTypes",
+  watch_dir: "onb.shortWatchDir",
+  language: "onb.shortLanguage",
+  budget: "onb.shortBudget",
+  custom_needs: "onb.shortCustomNeeds",
 };
 
 /** Libellé court d'une question pour l'aperçu du profil. */
-export function shortLabel(q: Pick<Question, "id" | "question">): string {
-  if (SHORT[q.id]) return SHORT[q.id];
-  const t = q.question.replace(/\s*\?\s*$/, "").trim();
-  return t.length > 22 ? `${t.slice(0, 21).trimEnd()}…` : t;
+export function shortLabel(q: Pick<Question, "id" | "question">, t: TFn = frT): string {
+  if (SHORT[q.id]) return t(SHORT[q.id]);
+  const text = q.question.replace(/\s*\?\s*$/, "").trim();
+  return text.length > 22 ? `${text.slice(0, 21).trimEnd()}…` : text;
 }
 
 /** Libellé d'option raccourci : coupe avant « ( » ou « — ». */
@@ -166,7 +167,7 @@ export interface SummaryLine {
 }
 
 /** Lignes lisibles du profil, dans l'ordre `order` ; les réponses vides sont omises. */
-export function summaryLines(qs: Question[], answers: Record<string, Answer>, order: string[]): SummaryLine[] {
+export function summaryLines(qs: Question[], answers: Record<string, Answer>, order: string[], t: TFn = frT): SummaryLine[] {
   const out: SummaryLine[] = [];
   const done = new Set<string>();
   for (const id of order) {
@@ -179,7 +180,7 @@ export function summaryLines(qs: Question[], answers: Record<string, Answer>, or
     if (Array.isArray(a)) value = a.map((o) => shortOption(q.options.find((x) => x.id === o)?.label ?? o)).join(", ");
     else value = a.trim().replace(/\s+/g, " ");
     if (value.length > 48) value = `${value.slice(0, 47).trimEnd()}…`;
-    out.push({ id, key: shortLabel(q), value });
+    out.push({ id, key: shortLabel(q, t), value });
   }
   return out;
 }
@@ -228,15 +229,15 @@ export interface NextStep {
 }
 
 /** Premiers pas proposés à la fin, selon les réponses (clé API à ajouter, dossier à suivre…). */
-export function nextSteps(answers: Record<string, Answer>): NextStep[] {
+export function nextSteps(answers: Record<string, Answer>, t: TFn = frT): NextStep[] {
   const pick = (id: string) => {
     const a = answers[id];
     return Array.isArray(a) ? a[0] : a?.trim() || undefined;
   };
-  const steps: NextStep[] = [{ go: "drop", title: "Déposer un premier fichier", sub: "Un PDF, une page web ou du texte collé : suis-le jusqu'à la revue." }];
-  if (pick("llm_mode") === "api") steps.push({ go: "models", title: "Ajouter ta clé API", sub: "Elle part dans le trousseau du système, jamais dans le profil." });
-  if (!pick("watch_dir")) steps.push({ go: "watch", title: "Suivre un dossier", sub: "Téléchargements, captures… ce qui y tombe arrive tout seul." });
-  steps.push({ go: "vaults", title: "Vérifier ton coffre", sub: "Ce qui y arrive, sa confidentialité et ses dossiers." });
+  const steps: NextStep[] = [{ go: "drop", title: t("onb.nsDrop"), sub: t("onb.nsDropSub") }];
+  if (pick("llm_mode") === "api") steps.push({ go: "models", title: t("onb.nsKey"), sub: t("onb.nsKeySub") });
+  if (!pick("watch_dir")) steps.push({ go: "watch", title: t("onb.nsWatch"), sub: t("onb.nsWatchSub") });
+  steps.push({ go: "vaults", title: t("onb.nsVault"), sub: t("onb.nsVaultSub") });
   return steps.slice(0, 3);
 }
 

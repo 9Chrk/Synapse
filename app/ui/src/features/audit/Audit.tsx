@@ -4,11 +4,13 @@ import { useSy } from "../../store";
 import { Empty, Panel } from "../../components/ui";
 import { Pager } from "../../components/Pager";
 import type { ScreenProps } from "../../nav";
+import { useT } from "../../i18n";
 
 const PAGE = 50;
 
 /** Audit & Sécurité : chaque sortie réseau (jamais le contenu), hôtes autorisés, trousseau, exceptions. */
 export function Audit({ go }: ScreenProps) {
+  const { t } = useT();
   const { b, status, toast } = useSy();
   const [rows, setRows] = useState<EgressRecord[]>([]);
   const [updates, setUpdates] = useState(false);
@@ -30,7 +32,7 @@ export function Audit({ go }: ScreenProps) {
     setExporting(fmt);
     try {
       const saved = await b.exportAudit(fmt, 5000);
-      if (saved) toast?.(`Journal exporté → ${saved}`, "ok");
+      if (saved) toast?.(t("audit.exported", { saved }), "ok");
     } catch (err) {
       toast?.(String(err), "error");
     } finally {
@@ -39,21 +41,21 @@ export function Audit({ go }: ScreenProps) {
   };
   return (
     <div className="stack stagger">
-      <Panel title="Garanties">
+      <Panel title={t("audit.guarantees")}>
         <ul className="checks">
-          <li>✓ Aucune télémétrie, aucune police ni script distant (CSP : connexions IPC uniquement).</li>
-          <li>✓ Seul le module réseau peut ouvrir une connexion, et seulement vers les hôtes ci-dessous (HTTPS, sans redirection).</li>
-          <li>✓ Clés API dans le trousseau de l'OS, jamais relisibles par l'interface.</li>
-          <li>✓ Secrets masqués avant tout envoi ; dossiers « secret » réservés aux modèles locaux.</li>
+          <li>{t("audit.gNoTelemetry")}</li>
+          <li>{t("audit.gNetwork")}</li>
+          <li>{t("audit.gKeys")}</li>
+          <li>{t("audit.gSecrets")}</li>
           <li>
             {updates
-              ? "✓ Vérification des mises à jour activée : au plus toutes les 12 h, vers les GitHub Releases uniquement ; l'installeur n'est ouvert qu'après vérification de sa signature (minisign). Chaque requête apparaît ci-dessous (updater)."
-              : "✓ Mises à jour manuelles uniquement (GitHub Releases) — aucune vérification ni téléchargement réseau automatique (activable dans Réglages)."}
+              ? t("audit.gUpdatesOn")
+              : t("audit.gUpdatesOff")}
           </li>
-          <li>⚠ Un agent CLI gère lui-même son réseau : l'app ne peut pas le filtrer.</li>
+          <li>{t("audit.gAgent")}</li>
         </ul>
       </Panel>
-      <Panel title="Hôtes autorisés">
+      <Panel title={t("audit.hosts")}>
         {status?.allowed_hosts.length ? (
           <ul className="host-list">
             {status.allowed_hosts.map(([p, h]) => (
@@ -68,15 +70,15 @@ export function Audit({ go }: ScreenProps) {
         )}
       </Panel>
       <Panel
-        title={`Journal des sorties réseau (${filtered.length})`}
+        title={t("audit.log", { v0: filtered.length })}
         actions={
           <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <div className="chips" role="tablist" aria-label="Filtrer les sorties réseau">
+            <div className="chips" role="tablist" aria-label={t("audit.filterLabel")}>
               {(
                 [
-                  ["all", "Toutes"],
-                  ["ok", "Autorisées"],
-                  ["denied", "Refusées"],
+                  ["all", t("audit.all")],
+                  ["ok", t("audit.allowed")],
+                  ["denied", t("audit.denied")],
                 ] as const
               ).map(([id, label]) => (
                 <button
@@ -94,30 +96,30 @@ export function Audit({ go }: ScreenProps) {
               ))}
             </div>
             <button type="button" className="btn btn-sm" disabled={exporting !== null} onClick={() => void doExport("csv")}>
-              Exporter CSV
+              {t("audit.exportCsv")}
             </button>
             <button type="button" className="btn btn-sm" disabled={exporting !== null} onClick={() => void doExport("json")}>
-              Exporter JSON
+              {t("audit.exportJson")}
             </button>
           </div>
         }
       >
         {filtered.length === 0 ? (
-          rows.length === 0 ? <Empty kind="audit" go={go} /> : <Empty>Aucune sortie réseau dans cet état.</Empty>
+          rows.length === 0 ? <Empty kind="audit" go={go} /> : <Empty>{t("audit.noEntry")}</Empty>
         ) : (
           <>
             <div style={{ overflowX: "auto" }}>
               <table className="table">
                 <thead>
                   <tr>
-                    <th>Heure</th>
+                    <th>{t("audit.time")}</th>
                     <th />
-                    <th>Fournisseur</th>
-                    <th>Hôte</th>
-                    <th>↑ octets</th>
-                    <th>↓ octets</th>
-                    <th>Empreinte du contenu</th>
-                    <th>Motif</th>
+                    <th>{t("routing.provider")}</th>
+                    <th>{t("audit.host")}</th>
+                    <th>{t("audit.up")}</th>
+                    <th>{t("audit.down")}</th>
+                    <th>{t("audit.hash")}</th>
+                    <th>{t("audit.reason")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -147,7 +149,7 @@ export function Audit({ go }: ScreenProps) {
               total={!serverPaged ? filtered.length : undefined}
               hasNext={hasNext}
               onPage={setPage}
-              label="Pagination de l'audit réseau"
+              label={t("audit.pagination")}
             />
           </>
         )}

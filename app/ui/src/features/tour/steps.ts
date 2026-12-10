@@ -1,5 +1,7 @@
 // Contenu de la visite guidée (lot C1). Ajouter une étape = une entrée ici + un `data-tour` sur l'élément
 // (docs/extending/add-tour-step.md). Tous les textes de la visite vivent dans ce fichier.
+import { TOUR_TEXT_EN, TOUR_UI_EN } from "./steps.en";
+
 export type Placement = "top" | "bottom" | "left" | "right";
 
 export interface TourStep {
@@ -120,6 +122,14 @@ export const TOUR_STEPS: TourStep[] = [
     placement: "bottom",
   },
   {
+    id: "cli-updates",
+    target: "cli-sy",
+    page: "settings",
+    title: "La CLI et les mises à jour",
+    body: "Installe la commande `sy` en un clic pour piloter Synapse depuis un terminal ou un agent. Juste en dessous, active si tu veux la vérification des mises à jour : l'installeur n'est ouvert que si sa signature est valide.",
+    placement: "top",
+  },
+  {
     id: "settings",
     target: "tour-restart",
     page: "settings",
@@ -128,3 +138,13 @@ export const TOUR_STEPS: TourStep[] = [
     placement: "top",
   },
 ];
+
+/** Libellés de la visite dans la langue demandée. */
+export function tourUi(lang: string): typeof TOUR_UI {
+  return lang === "en" ? TOUR_UI_EN : TOUR_UI;
+}
+
+/** Titre et texte d'une étape dans la langue demandée (repli sur le français). */
+export function stepText(step: TourStep, lang: string): { title: string; body: string } {
+  return (lang === "en" ? TOUR_TEXT_EN[step.id] : undefined) ?? { title: step.title, body: step.body };
+}

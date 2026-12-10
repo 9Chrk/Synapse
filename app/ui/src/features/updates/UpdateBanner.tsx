@@ -29,9 +29,9 @@ function useUpdateEvent(onInfo: (info: UpdateInfo) => void) {
 
 /** Bandeau discret « Synapse vX disponible — Mettre à jour et relancer » (fermable). */
 export function UpdateBanner({ b, toast, initial = null }: Props) {
-  const up = useUpdater(b, (path) => toast(`Installeur vérifié et ouvert (${path}) : Synapse va se fermer.`, "ok"));
-  const [hidden, setHidden] = useState(false);
   const { t } = useT();
+  const up = useUpdater(b, (path) => toast(t("updates.installerOpened", { path }), "ok"));
+  const [hidden, setHidden] = useState(false);
   const { receive } = up;
   useEffect(() => {
     if (initial) receive(initial);

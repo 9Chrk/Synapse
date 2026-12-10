@@ -1,5 +1,7 @@
 // Contenu de l'écran « Comment ça marche » (lot C3) : le parcours d'un fichier, aligné sur les étapes du vrai pipeline
 // (crates/sy-types : Stage). Ajouter une étape = une entrée ici ; aucun texte dans le composant.
+import { HOWTO_STEPS_EN, HOWTO_UI_EN } from "./steps.en";
+
 export interface HowtoWhere {
   /** Id de page (nav.ts). */
   page: string;
@@ -111,4 +113,23 @@ export const HOWTO_STEPS: HowtoStep[] = [
       { page: "vaults", label: "Coffres" },
     ],
   },
+  {
+    id: "find",
+    glyph: "⌕",
+    title: "Retrouver, ici ou depuis un agent",
+    body: "La recherche hybride mêle mots exacts et sens proche pour retrouver une note même mal nommée. Un agent de code peut faire la même recherche avec `sy mcp`, et proposer une note qui passera par ta revue.",
+    where: [{ page: "search", label: "Rechercher" }],
+  },
+  {
+    id: "maintain",
+    glyph: "✿",
+    title: "Entretenir et sauvegarder",
+    body: "Le jardinage ajoute des liens et colore le graphe ; la consolidation archive les vieux récaps et fusionne les doublons. Chaque coffre peut aussi être sauvegardé dans Git, et poussé vers ton dépôt si tu le décides.",
+    where: [{ page: "vaults", label: "Coffres" }],
+  },
 ];
+
+/** Contenu de l'écran dans la langue demandée (repli sur le français). */
+export function howtoContent(lang: string): { ui: typeof HOWTO_UI; steps: HowtoStep[] } {
+  return lang === "en" ? { ui: HOWTO_UI_EN, steps: HOWTO_STEPS_EN } : { ui: HOWTO_UI, steps: HOWTO_STEPS };
+}

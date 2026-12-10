@@ -3,9 +3,11 @@ import type { VaultScan } from "../../ipc/api";
 import { useSy } from "../../store";
 import { Pre } from "../../components/ui";
 import { schemaLines, showVaultList, verdict } from "./vaultScan";
+import { useT } from "../../i18n";
 
 /** Sous le champ « chemin du coffre » : analyse (lecture seule) du dossier + choix d'un coffre si plusieurs. */
 export function VaultPicker({ value, onPick }: { value: string; onPick: (path: string) => void }) {
+  const { t } = useT();
   const { b } = useSy();
   const [res, setRes] = useState<{ typed: string; scan: VaultScan } | null>(null);
   const [parent, setParent] = useState<{ typed: string; scan: VaultScan } | null>(null);
@@ -17,7 +19,7 @@ export function VaultPicker({ value, onPick }: { value: string; onPick: (path: s
       return;
     }
     let live = true;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       b.scanVaultPath(typed)
         .then((s) => {
           if (!live) return;
@@ -27,12 +29,12 @@ export function VaultPicker({ value, onPick }: { value: string; onPick: (path: s
         .catch(
           () =>
             live &&
-            setRes({ typed, scan: { path: typed, kind: "invalid", vaults: [], truncated: false, message: "Analyse impossible pour le moment." } }),
+            setRes({ typed, scan: { path: typed, kind: "invalid", vaults: [], truncated: false, message: t("onb.scanFailed") } }),
         );
     }, 300);
     return () => {
       live = false;
-      clearTimeout(t);
+      clearTimeout(timer);
     };
   }, [b, value]);
 
@@ -42,11 +44,11 @@ export function VaultPicker({ value, onPick }: { value: string; onPick: (path: s
   const scan = res && res.typed === value.trim() ? res.scan : null;
   const shown = list ? list.scan : scan;
   if (!shown) return null;
-  const v = verdict(shown);
-  const lines = schemaLines(shown);
+  const v = verdict(shown, t);
+  const lines = schemaLines(shown, t);
 
   return (
-    <section className={`panel onb-vp ${v.tone}`} aria-live="polite" aria-label="Analyse du dossier">
+    <section className={`panel onb-vp ${v.tone}`} aria-live="polite" aria-label={t("onb.scanTitle")}>
       <p className="onb-vp-title">
         <span aria-hidden="true">{v.tone === "ok" ? "✓" : v.tone === "warn" ? "!" : v.tone === "error" ? "✕" : "·"} </span>
         {v.title}
@@ -54,7 +56,7 @@ export function VaultPicker({ value, onPick }: { value: string; onPick: (path: s
       <p className="hint">{v.detail}</p>
       {list && (
         <fieldset className="onb-vp-list">
-          <legend className="hint">Coffres trouvés</legend>
+          <legend className="hint">{t("onb.found")}</legend>
           {list.scan.vaults.map((f) => (
             <label key={f.path} className={`onb-vp-row${value.trim() === f.path ? " on" : ""}`}>
               <input type="radio" name="vault-pick" checked={value.trim() === f.path} onChange={() => onPick(f.path)} />

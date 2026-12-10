@@ -49,13 +49,21 @@ class ScreenBoundary extends Component<{ children: ReactNode }, { failed: boolea
 
   render() {
     if (!this.state.failed) return this.props.children;
-    return (
-      <div className="page" role="alert">
-        <p>Impossible de charger cet écran.</p>
-        <button type="button" className="btn" onClick={() => window.location.reload()}>Recharger l’application</button>
-      </div>
-    );
+    return <ScreenFailed />;
   }
+}
+
+/** Écran de repli quand un écran plante au rendu : message et rechargement de l'app. */
+function ScreenFailed() {
+  const { t } = useT();
+  return (
+    <div className="page" role="alert">
+      <p>{t("shell.screenFailed")}</p>
+      <button type="button" className="btn" onClick={() => window.location.reload()}>
+        {t("shell.reloadApp")}
+      </button>
+    </div>
+  );
 }
 
 function Shell() {
@@ -76,6 +84,7 @@ function Shell() {
   const [palette, setPalette] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
   const L = useT();
+  const t = L.t;
   const MOD = modKey();
   const [ascii, setAscii] = useState<boolean>(() => readPref("sy.ascii", true));
   const [liquidGlass, setLiquidGlassState] = useState<boolean>(() => readLiquidGlass());
@@ -179,7 +188,7 @@ function Shell() {
             fxRipple("drop", p.position.x / devicePixelRatio, p.position.y / devicePixelRatio);
             b.submitPaths(p.paths)
               .then((report) => {
-                const fb = dropReportFeedback(report);
+                const fb = dropReportFeedback(report, undefined, false, t);
                 toast(fb.text, fb.level);
               })
               .catch((err) => toast(String(err), "warn"));
@@ -314,6 +323,7 @@ function Shell() {
             <button
               key={p.id}
               className={`nav ${menuId === p.id ? "active" : ""}`}
+              data-page={p.id}
               onClick={() => go(p.id)}
               aria-current={menuId === p.id ? "page" : undefined}
               aria-label={collapsed ? `${L.page(p)}${counts[p.id] ? ` (${counts[p.id]})` : ""}` : undefined}
@@ -354,7 +364,7 @@ function Shell() {
       <div className={`shell${collapsed ? " side-collapsed" : ""}${sideAnim ? " side-anim" : ""}${tour.status === "active" ? " tour-active" : ""}`}>
         <header className="topbar" data-tauri-drag-region>
           <div className="topbar-left" data-tauri-drag-region>
-            <button type="button" className="brand" onClick={() => go("home")} title="Synapse — Accueil (⌘0)">
+            <button type="button" className="brand" onClick={() => go("home")} title={t("shell.brandTitle")}>
               <Logo size={20} />
               <span className="brand-word">Synapse</span>
             </button>
@@ -383,13 +393,13 @@ function Shell() {
               setPalette(true);
             }} title={L.t("shell.paletteTitle", { mod: MOD })}>
               <Icon name="search" size={14} />
-              Commandes <span className="kbd">⌘K</span>
+              {L.t("shell.commands")} <span className="kbd">⌘K</span>
             </button>
             <button
               type="button"
               className={`btn pause-btn ${globalPaused ? "btn-warn" : ""}`}
               onClick={() => b?.setPause({ scope: "global" }, !globalPaused)}
-              title="Pause dans la fenêtre (⌘/Ctrl+Shift+P)"
+              title={t("shell.pauseTitle")}
             >
               <Icon name={globalPaused ? "play" : "pause"} size={14} />
               {globalPaused ? "Reprendre" : "Pause"}
@@ -397,7 +407,7 @@ function Shell() {
           </div>
         </header>
 
-        <nav className="sidebar" aria-label="Écrans" data-tour="nav">
+        <nav className="sidebar" aria-label={t("shell.screensNav")} data-tour="nav">
           <div className={`side-scroll${glide ? " gliding" : ""}`} ref={sideScroll}>
             <span
               className="nav-glider"
@@ -407,9 +417,9 @@ function Shell() {
             {SECTIONS.filter((s) => !s.foot).map(renderSection)}
           </div>
           <div className="sidebar-foot">
-            <div className="usage-card" title="Tokens et coût estimé aujourd'hui" aria-hidden={collapsed}>
+            <div className="usage-card" title={t("shell.usageTitle")} aria-hidden={collapsed}>
               <div className="l">
-                <span>Aujourd'hui</span>
+                <span>{t("shell.today")}</span>
                 <span>{fmtCost(costToday)}</span>
               </div>
               <div className="v">
@@ -424,8 +434,8 @@ function Shell() {
           <UpdateBanner b={b} toast={toast} />
           {startupError && (
             <div className="callout warn" role="alert">
-              <p>{ready ? "Actualisation impossible" : "Démarrage impossible"} — {startupError}</p>
-              <button type="button" className="btn btn-sm" onClick={retryStartup}>Réessayer</button>
+              <p>{ready ? t("shell.refreshFailed") : t("shell.startupFailed")} — {startupError}</p>
+              <button type="button" className="btn btn-sm" onClick={retryStartup}>{t("shell.retry")}</button>
             </div>
           )}
           {status && status.profile_errors.length > 0 && (
@@ -436,7 +446,7 @@ function Shell() {
           {(!startupError || ready) && (
             firstRun && screen !== "onboarding" ? (
               <ScreenBoundary key="onboarding">
-                <Suspense fallback={<LoadingBlock label="Chargement de la configuration guidée…" rows={3} />}>
+                <Suspense fallback={<LoadingBlock label={t("shell.loadingOnboarding")} rows={3} />}>
                   <div className="page" data-screen-ready="onboarding">
                     <Onboarding go={go} ascii={ascii} setAscii={setAscii} liquidGlass={liquidGlass} setLiquidGlass={setLiquidGlass} />
                   </div>
@@ -511,7 +521,7 @@ function Shell() {
                       </header>
                     )}
                     <ScreenBoundary key={page.id}>
-                      <Suspense fallback={<LoadingBlock label="Chargement de la section…" rows={3} />}>
+                      <Suspense fallback={<LoadingBlock label={t("shell.loadingSection")} rows={3} />}>
                         <div className="page-body" key={page.id}>
                           <Current
                             go={go}
@@ -536,12 +546,12 @@ function Shell() {
         <Ticker />
       </div>
       {howtoReturn && page.id !== "howto" && !firstRun && tour.status !== "active" && (
-        <div className="howto-return" role="region" aria-label="Retour au guide Comment ça marche">
+        <div className="howto-return" role="region" aria-label={t("shell.howtoReturnRegion")}>
           <button type="button" className="howto-return-go" onClick={() => go("howto")}>
             <span className="howto-return-arrow" aria-hidden="true">
               ←
             </span>
-            <span>Revenir à « Comment ça marche »</span>
+            <span>{t("shell.howtoReturn")}</span>
             <span className="howto-return-meta">
               {howtoReturn.stepIndex + 1}/{howtoReturn.total} · {howtoReturn.stepTitle}
             </span>
@@ -549,8 +559,8 @@ function Shell() {
           <button
             type="button"
             className="howto-return-close"
-            aria-label="Masquer le retour au guide"
-            title="Masquer"
+            aria-label={t("shell.howtoReturnHide")}
+            title={t("shell.hide")}
             onClick={() => setHowtoReturn(null)}
           >
             ✕
@@ -560,8 +570,8 @@ function Shell() {
       {globalDrag && (
         <div className="global-drop" aria-hidden="true">
           <Logo size={48} />
-          <b>Lâche tes fichiers ici</b>
-          <span>Ils seront ingérés et aiguillés automatiquement vers le bon coffre.</span>
+          <b>{t("shell.dropHere")}</b>
+          <span>{t("shell.dropHint")}</span>
         </div>
       )}
       <Toasts />

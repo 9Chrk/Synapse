@@ -1,9 +1,11 @@
 import { useId, useState, type ReactNode } from "react";
 import { STATE_LABEL, type Job } from "../ipc/api";
 import { EMPTY } from "../help/empty";
+import { EMPTY_EN } from "../help/empty.en";
 import { panelKey, usePref } from "./collapse";
 import { Help } from "./Help";
 import { Icon } from "./Icon";
+import { useT, type Key } from "../i18n";
 
 export interface PanelProps {
   title: string;
@@ -75,32 +77,35 @@ export function Panel({ title, actions, children, id, collapsible = true, defaul
 }
 
 export function StateTag({ job }: { job: Job }) {
-  return <span className={`tag tag-${job.state}`}>{STATE_LABEL[job.state]}</span>;
+  const { t } = useT();
+  return <span className={`tag tag-${job.state}`}>{t(STATE_LABEL[job.state])}</span>;
 }
 
 const STAGES = ["detect", "convert", "archive", "redact", "classify", "route", "distill", "plan", "review", "apply", "garden"] as const;
 
-export const STAGE_LABEL: Record<string, string> = {
-  detect: "détection",
-  convert: "conversion",
-  archive: "archivage",
-  redact: "masquage",
-  classify: "classification",
-  route: "routage",
-  distill: "synthèse",
-  plan: "plan d'écriture",
-  review: "revue",
-  apply: "écriture",
-  garden: "jardinage",
+export const STAGE_LABEL: Record<string, Key> = {
+  detect: "queue.stageDetect",
+  convert: "queue.stageConvert",
+  archive: "queue.stageArchive",
+  redact: "queue.stageRedact",
+  classify: "queue.stageClassify",
+  route: "queue.stageRoute",
+  distill: "queue.stageDistill",
+  plan: "queue.stagePlan",
+  review: "queue.stageReview",
+  apply: "queue.stageApply",
+  garden: "queue.stageGarden",
 };
 
 /** Progression étape par étape (le fil d'activité montre où en est chaque job). */
 export function StageBar({ job }: { job: Job }) {
   const idx = STAGES.indexOf(job.stage);
   const done = job.state === "applied";
-  const label = STAGE_LABEL[job.stage] ?? job.stage;
+  const { t } = useT();
+  const key = STAGE_LABEL[job.stage];
+  const label = key ? t(key).toLowerCase() : job.stage;
   return (
-    <div className="stagebar" title={`étape : ${label}`} aria-label={`étape ${idx + 1} sur ${STAGES.length} : ${label}`}>
+    <div className="stagebar" title={t("common.stageTitle", { label })} aria-label={t("common.stageOf", { n: idx + 1, total: STAGES.length, label })}>
       {STAGES.map((s, i) => (
         <span key={s} className={done || i < idx ? "on" : i === idx ? "cur" : ""} />
       ))}
@@ -116,7 +121,8 @@ export function Pre({ text, className }: { text: string; className?: string }) {
 /** État vide : un glyphe, une phrase qui dit quoi faire (jamais juste « rien ici »).
  *  `kind` = entrée de help/empty.ts (ce que c'est, pourquoi c'est vide, bouton vers l'action suivante). */
 export function Empty({ kind, go, children }: { kind?: string; go?: (page: string) => void; children?: ReactNode }) {
-  const t = kind ? EMPTY[kind] : undefined;
+  const { lang } = useT();
+  const t = kind ? ((lang === "en" ? EMPTY_EN[kind] : undefined) ?? EMPTY[kind]) : undefined;
   return (
     <div className="empty-state">
       <span className="empty-glyph" aria-hidden="true">

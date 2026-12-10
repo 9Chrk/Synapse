@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ScreenProps } from "../../nav";
+import { Help } from "../../components/Help";
 import type { BatchReviewReport, Job, OpPreview, ProfileJson, ReviewAction, WritePlan } from "../../ipc/api";
 import { useSy } from "../../store";
 import { Empty, LoadingBlock, Panel, Pre } from "../../components/ui";
 import { MarkdownView } from "../../components/MarkdownView";
 import { undoFeedback } from "../history/model";
 import { diffLines } from "./diff";
+import { useT, type TFn } from "../../i18n";
 
 type WriteOp = WritePlan["ops"][number];
 
@@ -45,12 +47,13 @@ function fmValue(fm: [string, string][], key: string): string {
   return fm.find(([k]) => k === key)?.[1] ?? "";
 }
 
-function originLabel(kind: Job["source"]["origin"]["kind"]): string {
+/** Libellé traduit de l'origine d'un job (filtre « origine »). */
+function originLabel(kind: Job["source"]["origin"]["kind"], t: TFn): string {
   switch (kind) {
     case "drop":
-      return "Dépôt";
+      return t("review.originDrop");
     case "watcher":
-      return "Dossier suivi";
+      return t("review.originWatcher");
     case "cli":
       return "CLI";
     case "hook":
@@ -60,6 +63,7 @@ function originLabel(kind: Job["source"]["origin"]["kind"]): string {
 
 /** Revue des WritePlan : filtres, sélection par lots, diff temps réel, édition complète et triage clavier. */
 export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
+  const { t } = useT();
   const { b, jobs, lastSyncedAt, toast, refresh } = useSy();
   const [profile, setProfile] = useState<ProfileJson | null>(null);
   const [fetchedPending, setFetchedPending] = useState<Job[] | null>(null);
@@ -193,7 +197,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
         if (cancelled) return;
         setLoaded(plan?.job_id === current
           ? { key: reviewKey, preview, plan, prompt, revision }
-          : { key: reviewKey, error: "Plan introuvable pour ce job." });
+          : { key: reviewKey, error: t("review.planNotFound") });
       })
       .catch((error) => {
         if (!cancelled) setLoaded({ key: reviewKey, error: errorText(error) });
@@ -376,13 +380,13 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
       }
 
       const parts: string[] = [];
-      if (applied > 0) parts.push(`${applied} plan(s) appliqué(s)`);
-      if (belowThreshold > 0) parts.push(`${belowThreshold} sous le seuil (< 85 %)`);
-      if (conflicts > 0) parts.push(`${conflicts} conflit(s) de révision`);
+      if (applied > 0) parts.push(t("review.bulkApplied", { applied }));
+      if (belowThreshold > 0) parts.push(t("review.bulkBelow", { belowThreshold }));
+      if (conflicts > 0) parts.push(t("review.bulkConflicts", { conflicts }));
       if (errors > 0) parts.push(`${errors} erreur(s)`);
 
       if (applied === 0 && conflicts === 0 && errors === 0) {
-        toast("Aucun plan avec confiance ≥ 85 %", "info");
+        toast(t("review.noHighConfidence"), "info");
       } else {
         const level = errors > 0 && applied === 0 ? "error" : conflicts > 0 || errors > 0 ? "warn" : "ok";
         toast(parts.join(" · "), level);
@@ -430,7 +434,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
         }
       }
 
-      const actionWord = action === "approve" ? "approuvé(s)" : action === "send_to_inbox" ? "envoyé(s) en Inbox" : "rejeté(s)";
+      const actionWord = action === "approve" ? t("review.wordApproved") : action === "send_to_inbox" ? t("review.wordInboxed") : t("review.wordRejected");
       const parts: string[] = [];
       if (report.succeeded.length > 0) parts.push(`${report.succeeded.length} plan(s) ${actionWord}`);
       if (report.conflicts.length > 0) parts.push(`${report.conflicts.length} conflit(s)`);
@@ -441,7 +445,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
           : report.conflicts.length > 0 || report.errors.length > 0
             ? "warn"
             : "ok";
-      toast(parts.join(" · ") || "Aucun plan traité", parts.length ? level : "info");
+      toast(parts.join(" · ") || t("review.noneProcessed"), parts.length ? level : "info");
       if (current && succeededSet.has(current)) setSel(null);
     } catch (err) {
       toast(errorText(err), "error");
@@ -486,13 +490,13 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
         setSel(filteredPending[idx - 1].id);
       } else if (key === "a" && preview && canApprove) {
         e.preventDefault();
-        void act(() => b.approve(current, editedPlan(), preview.revision), "Plan appliqué", current);
+        void act(() => b.approve(current, editedPlan(), preview.revision), t("review.applied"), current);
       } else if (key === "i" && preview) {
         e.preventDefault();
-        void act(() => b.sendToInbox(current, preview.revision), "Envoyé en Inbox", current);
+        void act(() => b.sendToInbox(current, preview.revision), t("review.inboxed"), current);
       } else if (key === "r") {
         e.preventDefault();
-        void act(() => b.reject(current), "Rejeté");
+        void act(() => b.reject(current), t("review.rejected"));
       } else if (key === "e" && plan) {
         e.preventDefault();
         setTab((t) => (t === "edit" ? "preview" : "edit"));
@@ -507,7 +511,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
 
   if (pending.length === 0)
     return (
-      <Panel title="En attente" help="revue">
+      <Panel title={t("review.pending")} help="revue">
         <Empty kind="review" go={go} />
       </Panel>
     );
@@ -517,7 +521,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
   return (
     <div className="review">
       <Panel
-        title={`En attente (${filteredPending.length}${filteredPending.length !== pending.length ? ` / ${pending.length}` : ""})`}
+        title={t("review.pendingCount", { v0: filteredPending.length, v1: filteredPending.length !== pending.length ? ` / ${pending.length}` : "" })}
         help="revue"
         actions={
           filteredPending.length > 1 && (
@@ -525,7 +529,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
               className="btn btn-sm"
               disabled={batchBusy}
               onClick={approveHighConfidence}
-              title="Applique automatiquement les plans dont la confiance est ≥ 85 %"
+              title={t("review.autoApplyTitle")}
             >
               {batchBusy ? "Application…" : "Accepter ≥ 85 %"}
             </button>
@@ -534,19 +538,19 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
       >
         {(vaultOptions.length > 0 || originOptions.length > 0) && (
           <div className="review-filters">
-            <select aria-label="Filtrer par coffre" value={vaultFilter} onChange={(e) => setVaultFilter(e.target.value)}>
-              <option value="">Tous les coffres</option>
+            <select aria-label={t("review.filterVault")} value={vaultFilter} onChange={(e) => setVaultFilter(e.target.value)}>
+              <option value="">{t("review.allVaults")}</option>
               {vaultOptions.map((v) => (
                 <option key={v} value={v}>
                   {v}
                 </option>
               ))}
             </select>
-            <select aria-label="Filtrer par origine" value={originFilter} onChange={(e) => setOriginFilter(e.target.value)}>
-              <option value="">Toutes les origines</option>
+            <select aria-label={t("review.filterOrigin")} value={originFilter} onChange={(e) => setOriginFilter(e.target.value)}>
+              <option value="">{t("review.allOrigins")}</option>
               {originOptions.map((o) => (
                 <option key={o} value={o}>
-                  {originLabel(o)}
+                  {originLabel(o, t)}
                 </option>
               ))}
             </select>
@@ -554,7 +558,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
         )}
         {filteredPending.length > 0 && (
           <div className="review-select-bar">
-            <span>{visibleSelectedIds.length > 0 ? `${visibleSelectedIds.length} sélectionné(s)` : "Sélection multiple"}</span>
+            <span>{visibleSelectedIds.length > 0 ? t("review.selectedCount", { v0: visibleSelectedIds.length }) : t("review.multiSelect")}</span>
             <div className="row">
               <button
                 type="button"
@@ -562,7 +566,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                 onClick={() => setSelectedIds(new Set(filteredPending.map((j) => j.id)))}
                 disabled={visibleSelectedIds.length === filteredPending.length}
               >
-                Tout sélectionner
+                {t("review.selectAll")}
               </button>
               <button
                 type="button"
@@ -570,14 +574,14 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                 onClick={() => setSelectedIds(new Set())}
                 disabled={visibleSelectedIds.length === 0}
               >
-                Aucun
+                {t("common.none")}
               </button>
             </div>
           </div>
         )}
         {filteredPending.length === 0 ? (
           <div className="callout" style={{ marginTop: 10 }}>
-            <p>Aucun plan ne correspond aux filtres actifs.</p>
+            <p>{t("review.noMatch")}</p>
             <button
               type="button"
               className="btn btn-sm"
@@ -586,7 +590,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                 setOriginFilter("");
               }}
             >
-              Réinitialiser les filtres
+              {t("review.resetFilters")}
             </button>
           </div>
         ) : (
@@ -599,7 +603,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
               >
                 <input
                   type="checkbox"
-                  aria-label={`Sélectionner ${j.source.name}`}
+                  aria-label={t("review.selectItem", { name: j.source.name })}
                   checked={selectedIds.has(j.id)}
                   onClick={(e) => e.stopPropagation()}
                   onChange={() => toggleSelection(j.id)}
@@ -611,25 +615,25 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
           </ul>
         )}
         <p className="review-keys">
-          <span><kbd className="kbd">J</kbd>/<kbd className="kbd">K</kbd> naviguer</span>
-          <span><kbd className="kbd">A</kbd> accepter</span>
-          <span><kbd className="kbd">E</kbd> éditer</span>
-          <span><kbd className="kbd">I</kbd> inbox</span>
-          <span><kbd className="kbd">R</kbd> rejeter</span>
-          <span><kbd className="kbd">U</kbd> annuler</span>
+          <span><kbd className="kbd">J</kbd>/<kbd className="kbd">K</kbd> {t("review.kbNav")}</span>
+          <span><kbd className="kbd">A</kbd> {t("review.kbAccept")}</span>
+          <span><kbd className="kbd">E</kbd> {t("review.kbEdit")}</span>
+          <span><kbd className="kbd">I</kbd> {t("review.kbInbox")}</span>
+          <span><kbd className="kbd">R</kbd> {t("review.kbReject")}</span>
+          <span><kbd className="kbd">U</kbd> {t("review.kbUndo")}</span>
         </p>
       </Panel>
       <Panel
-        title="Plan d'écriture"
+        title={t("review.writePlan")}
         help="plan"
         actions={
           current && (
-            <div className="segmented" role="tablist" aria-label="Mode d'affichage du plan">
+            <div className="segmented" role="tablist" aria-label={t("review.viewMode")}>
               {(
                 [
-                  ["preview", "Aperçu"],
+                  ["preview", t("review.preview")],
                   ["diff", "Diff"],
-                  ["edit", hasEdits ? "Éditer •" : "Éditer"],
+                  ["edit", hasEdits ? t("review.editDirty") : t("review.edit")],
                 ] as const
               ).map(([id, label]) => (
                 <button
@@ -648,72 +652,72 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
         }
       >
         {visibleSelectedIds.length > 0 && (
-          <div className="review-bulk" role="region" aria-label="Actions groupées sur la sélection">
+          <div className="review-bulk" role="region" aria-label={t("review.bulkRegion")}>
             <span>
-              <b>{visibleSelectedIds.length}</b> plan(s) sélectionné(s)
+              <b>{visibleSelectedIds.length}</b> {t("review.plansSelected")} <Help term="revue-lot" />
             </span>
             <div className="review-bulk-actions">
               <button type="button" className="btn btn-sm btn-primary" disabled={batchBusy} onClick={() => void runBatch("approve")}>
-                Approuver la sélection
+                {t("review.approveSelection")}
               </button>
               <button type="button" className="btn btn-sm" disabled={batchBusy} onClick={() => void runBatch("send_to_inbox")}>
-                Sélection → Inbox
+                {t("review.selectionToInbox")}
               </button>
               <button type="button" className="btn btn-sm btn-danger" disabled={batchBusy} onClick={() => void runBatch("reject")}>
-                Rejeter la sélection
+                {t("review.rejectSelection")}
               </button>
               <button type="button" className="btn btn-sm" disabled={batchBusy} onClick={() => setSelectedIds(new Set())}>
-                Effacer
+                {t("review.clear")}
               </button>
             </div>
           </div>
         )}
         {current && (
-          <div className="review-bar" role="toolbar" aria-label="Décision sur le plan">
+          <div className="review-bar" role="toolbar" aria-label={t("review.decision")}>
             <div className="row">
               <button
                 className="btn btn-primary"
                 disabled={!canApprove}
-                onClick={() => preview && canApprove && act(() => b!.approve(current, editedPlan(), preview.revision), "Plan appliqué", current)}
+                onClick={() => preview && canApprove && act(() => b!.approve(current, editedPlan(), preview.revision), t("review.applied"), current)}
               >
-                {hasEdits ? "Accepter (modifié)" : "Accepter"}
+                {hasEdits ? t("review.acceptEdited") : "Accepter"}
               </button>
               <button
                 className="btn"
                 disabled={!preview}
-                onClick={() => preview && act(() => b!.sendToInbox(current, preview.revision), "Envoyé en Inbox", current)}
-                title="Crée une note brute dans le dossier Inbox du coffre sans appliquer le classement proposé"
+                onClick={() => preview && act(() => b!.sendToInbox(current, preview.revision), t("review.inboxed"), current)}
+                title={t("review.inboxTitle")}
               >
-                Envoyer en Inbox
+                {t("review.sendInbox")}
               </button>
             </div>
             <button
               className="btn btn-danger"
-              onClick={() => act(() => b!.reject(current), "Rejeté")}
-              title="Ignore ce plan sans rien écrire dans le coffre"
+              onClick={() => act(() => b!.reject(current), t("review.rejected"))}
+              title={t("review.rejectTitle")}
             >
-              Rejeter
+              {t("review.reject")}
             </button>
           </div>
         )}
-        {current && !selectedLoad && <LoadingBlock label="Chargement du plan…" rows={2} />}
+        {current && !selectedLoad && <LoadingBlock label={t("review.loadingPlan")} rows={2} />}
         {loadError && (
           <div className="callout warn" role="alert">
             <p>{loadError}</p>
-            <button type="button" className="btn btn-sm" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>Réessayer</button>
+            <button type="button" className="btn btn-sm" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>{t("common.retry")}</button>
           </div>
         )}
         {activeConflict && (
           <div className="callout warn" role="alert">
-            <p>Conflit de révision : {activeConflict}</p>
+            <p>{t("review.conflict")} {activeConflict}</p>
             <button type="button" className="btn btn-sm" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
-              Recharger le plan
+              {t("review.reloadPlan")}
             </button>
           </div>
         )}
         {activeValidationError && (
           <div className="callout warn" role="alert">
-            <p>Validation du plan édité : {activeValidationError}</p>
+            <p>{t("review.editValidation")} {activeValidationError}</p>
           </div>
         )}
         {currentJob?.last_error && (
@@ -723,19 +727,19 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
         )}
         {plan && (
           <p className="meta">
-            Confiance <b>{Math.round(plan.confidence * 100)} %</b> — {plan.rationale}
+            {t("review.confidence")} <b>{Math.round(plan.confidence * 100)} %</b> — <span data-i18n-data>{plan.rationale}</span>
           </p>
         )}
         {effectivePv.map((p, i) => {
           const opLabel: Record<string, string> = {
-            create_note: "Créer la note",
-            append_bullet: "Ajouter une entrée",
-            append_section: "Ajouter une section",
-            add_link: "Ajouter un lien",
-            move_to_inbox: "Envoyer en Inbox",
-            replace_marked_block: "Mettre à jour un bloc",
-            prune_bullets: "Fusionner des doublons",
-            archive_section: "Archiver une section",
+            create_note: t("review.opCreate"),
+            append_bullet: t("review.opBullet"),
+            append_section: t("review.opSection"),
+            add_link: t("review.opLink"),
+            move_to_inbox: t("review.sendInbox"),
+            replace_marked_block: t("review.opBlock"),
+            prune_bullets: t("review.opMerge"),
+            archive_section: t("review.opArchive"),
           };
           const op = plan?.ops[i];
           const ed = edits[i] ?? {};
@@ -759,7 +763,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
             <div key={i} className="op">
               <div className="op-head">
                 <span className="tag">{opLabel[p.op] ?? p.op}</span>{" "}
-                <span>{displayPath}</span>
+                <span className="path">{displayPath}</span>
               </div>
 
               {tab === "preview" && (
@@ -776,7 +780,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                     <>
                       <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
                         <label style={{ flex: "2 1 200px" }}>
-                          <span className="muted">Titre</span>
+                          <span className="muted">{t("review.title")}</span>
                           <input
                             value={ed.title ?? fmValue(op.frontmatter, "title")}
                             onChange={(e) => setEdit(i, { title: e.target.value })}
@@ -784,7 +788,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                         </label>
                         {allowedFolders.length > 0 && (
                           <label style={{ flex: "1 1 160px" }}>
-                            <span className="muted">Dossier cible</span>
+                            <span className="muted">{t("review.targetFolder")}</span>
                             <select
                               value={ed.folder ?? (op.path.includes("/") ? op.path.split("/").slice(0, -1).join("/") : "")}
                               onChange={(e) => setEdit(i, { folder: e.target.value })}
@@ -799,15 +803,15 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                         )}
                       </div>
                       <label>
-                        <span className="muted">Tags (séparés par des virgules)</span>
+                        <span className="muted">{t("review.tags")}</span>
                         <input
                           value={ed.tags ?? fmValue(op.frontmatter, "tags").replace(/^\[|\]$/g, "")}
                           onChange={(e) => setEdit(i, { tags: e.target.value })}
-                          placeholder="ex: cours, algo, synthèse"
+                          placeholder={t("review.tagsPlaceholder")}
                         />
                       </label>
                       <label>
-                        <span className="muted">Contenu Markdown</span>
+                        <span className="muted">{t("review.markdown")}</span>
                         <textarea
                           rows={12}
                           value={ed.body ?? op.body}
@@ -818,7 +822,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                   )}
                   {op.op === "append_section" && (
                     <label>
-                      <span className="muted">Contenu de la section « {op.heading} »</span>
+                      <span className="muted">{t("review.sectionContent", { heading: op.heading })}</span>
                       <textarea
                         rows={8}
                         value={ed.body ?? op.body}
@@ -828,7 +832,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                   )}
                   {op.op === "append_bullet" && (
                     <label>
-                      <span className="muted">Puce à ajouter sous « {op.section} »</span>
+                      <span className="muted">{t("review.bulletUnder", { section: op.section })}</span>
                       <input
                         value={ed.body ?? op.bullet}
                         onChange={(e) => setEdit(i, { body: e.target.value })}
@@ -836,11 +840,11 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                     </label>
                   )}
                   {op.op !== "create_note" && op.op !== "append_section" && op.op !== "append_bullet" && (
-                    <p className="hint">Cette opération ({opLabel[p.op] ?? p.op}) s'applique directement sans édition libre.</p>
+                    <p className="hint">{t("review.opDirect", { op: opLabel[p.op] ?? p.op })}</p>
                   )}
                   <div className="review-live-diff">
                     <p className="muted" style={{ fontSize: 12, margin: "0 0 6px" }}>
-                      Diff en temps réel {isValidatingEdits ? "(validation…)" : ""}
+                      {t("review.liveDiff")} {isValidatingEdits ? t("review.validating") : ""}
                     </p>
                     <ReviewDiffBlock path={displayPath} before={p.before ?? ""} after={previewContent} />
                   </div>
@@ -852,7 +856,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
         {prompt && (
           <div className="prompt-box">
             <button className="btn btn-sm" onClick={() => setShowPrompt((s) => !s)}>
-              {showPrompt ? "Masquer" : "Voir"} le prompt envoyé au modèle
+              {t(showPrompt ? "review.hidePrompt" : "review.showPrompt")}
             </button>
             {showPrompt && <Pre text={prompt} />}
           </div>
@@ -863,9 +867,10 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
 }
 
 function ReviewDiffBlock({ path, before, after }: { path: string; before: string; after: string }) {
+  const { t } = useT();
   const rows = useMemo(() => diffLines(before, after), [before, after]);
   return (
-    <div className="diff" role="region" aria-label={`Différences pour ${path}`}>
+    <div className="diff" role="region" aria-label={t("review.diffFor", { path })}>
       {rows.map((l, k) => (
         <div key={k} className={`dl dl-${l.kind}`}>
           <span className="dl-sign">{l.kind === "add" ? "+" : l.kind === "del" ? "−" : " "}</span>

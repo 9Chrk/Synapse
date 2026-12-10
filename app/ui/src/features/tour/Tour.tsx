@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { TOUR_STEPS, TOUR_UI } from "./steps";
+import { stepText, tourUi, TOUR_STEPS } from "./steps";
+import { useT } from "../../i18n";
 import { isLast, placeBubble, spotlightRect, type BubblePlacement, type Rect } from "./tourEngine";
 import "./tour.css";
 
@@ -31,6 +32,9 @@ function isInViewport(r: DOMRect, vw: number, vh: number, pad = 20): boolean {
 /** Visite guidée : projecteur qui glisse et se redimensionne en douceur entre chaque cible + bulle. */
 export function Tour({ index, onPrev, onNext, onSkip, go }: Props) {
   const step = TOUR_STEPS[index];
+  const { t, lang } = useT();
+  const TOUR_UI = tourUi(lang);
+  const text = stepText(step, lang);
   const total = TOUR_STEPS.length;
   const last = isLast({ index, status: "active" }, total);
   const bubbleRef = useRef<HTMLDivElement>(null);
@@ -210,13 +214,13 @@ export function Tour({ index, onPrev, onNext, onSkip, go }: Props) {
         <div className="tour-inner">
           <div className="tour-step-content" key={step.id}>
             <div className="panel-head">
-              <h2 id="tour-title">{step.title}</h2>
-              <span className="hint tour-count" aria-label={`étape ${index + 1} sur ${total}`}>
+              <h2 id="tour-title">{text.title}</h2>
+              <span className="hint tour-count" aria-label={t("common.stepOf", { n: index + 1, total })}>
                 {index + 1} / {total}
               </span>
             </div>
             <p className="tour-body" aria-live="polite">
-              {step.body}
+              {text.body}
             </p>
           </div>
           <div className="row tour-actions">

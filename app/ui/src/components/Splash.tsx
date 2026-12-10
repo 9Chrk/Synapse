@@ -3,6 +3,7 @@ import { Logo } from "../brand/Logo";
 import { useSy } from "../store";
 import { bootSteps, SLOW_MS, SPLASH_GUARD_MS, stamp } from "./splashSequence";
 import "./splash.css";
+import { useT } from "../i18n";
 
 const EXIT_MS = 260;
 
@@ -14,6 +15,7 @@ const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(pr
  * sortie immédiate dès que le moteur et les coffres sont prêts.
  */
 export function Splash() {
+  const { t } = useT();
   const { b, status, ready } = useSy();
   const [reduced] = useState(reducedMotion);
   const [out, setOut] = useState(false);
@@ -28,7 +30,7 @@ export function Splash() {
     ready,
     pendingJobs: status?.pending_jobs ?? 0,
     providers: status ? status.providers.filter((p) => p.enabled).length : 0,
-  });
+  }, t);
   for (const s of steps) if (s.done && !marks.current.has(s.key)) marks.current.set(s.key, performance.now() - t0.current);
   const doneCount = steps.filter((s) => s.done).length;
   const allDone = doneCount === steps.length;
@@ -62,11 +64,11 @@ export function Splash() {
     <div
       className={`splash${out ? " out" : ""}${reduced ? " still" : ""}`}
       role="progressbar"
-      aria-label="Démarrage de Synapse"
+      aria-label={t("splash.starting")}
       aria-valuemin={0}
       aria-valuemax={steps.length}
       aria-valuenow={doneCount}
-      aria-valuetext={allDone ? "Prêt" : steps[cur]?.label}
+      aria-valuetext={allDone ? t("splash.ready") : steps[cur]?.label}
     >
       <div className="splash-stage">
         <div className="splash-mark" style={{ ["--boot" as string]: ratio }} aria-hidden="true">
@@ -89,7 +91,7 @@ export function Splash() {
             <li className="ok">
               <span className="ts">{stamp(readyAt)}</span>
               <span className="st">◈</span>
-              <span className="lb">prêt</span>
+              <span className="lb">{t("splash.readyLower")}</span>
               <span className="in" />
             </li>
           )}

@@ -14,11 +14,13 @@ import { shouldPauseCortex } from "./cortex/power";
 import type { CortexHandle } from "./cortex/Cortex";
 import { DOTS, activityOrder, isInProgress, litDots, toneOf } from "./activity";
 import "./dashboard.css";
+import { useT } from "../../i18n";
 
 // three.js (~600 Ko) n'est chargé qu'à l'ouverture de l'Accueil, pas au démarrage de l'app.
 const Cortex = lazy(() => import("./cortex/Cortex").then((m) => ({ default: m.Cortex })));
 
-const hhmm = (at: number) => new Date(at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+/** Heure courte « 14:05 » dans la locale de l'interface. */
+const hhmm = (at: number, locale = "fr-FR") => new Date(at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 
 /**
  * Accueil = la scène du cortex, plein cadre (comme la maquette « Obsidian Cortex »).
@@ -26,6 +28,7 @@ const hhmm = (at: number) => new Date(at).toLocaleTimeString("fr-FR", { hour: "2
  * (elle s'efface quand l'inspecteur d'une note s'ouvre), action principale en bas à gauche.
  */
 export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
+  const { t, locale } = useT();
   const { b, jobs, feed, globalPaused, status, thermal, toast, refresh } = useSy();
   const { failures, failureGroups, openCenter } = useNotifications();
   const [inspecting, setInspecting] = useState(false);
@@ -158,7 +161,7 @@ export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
     (jobId: string) => {
       b?.retry(jobId)
         .then(() => {
-          toast("Fichier relancé.", "ok");
+          toast(t("home.retried"), "ok");
           refresh();
         })
         .catch((e) => toast(String(e), "error"));
@@ -167,18 +170,18 @@ export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
   );
 
   const state = workerError
-    ? "Moteur en erreur — traitement interrompu"
+    ? t("home.stateError")
     : globalPaused
-      ? "En pause — l'IA attend, la conversion continue."
+      ? t("home.statePaused")
       : thermalRegime === "paused"
-        ? "Pause thermique — traitement suspendu"
+        ? t("home.stateThermalPause")
         : scopedPauses.length
-          ? `${scopedPauses.length} pause(s) ciblée(s) active(s)`
+          ? t("home.stateScoped", { n: scopedPauses.length })
           : running
-            ? `${running} fichier(s) en route vers tes coffres`
+            ? t("home.stateRunning", { n: running })
             : thermalThrottled
-              ? `Au repos · régime thermique ${thermalRegime === "minimal" ? "minimal" : "réduit"}`
-              : "Au repos";
+              ? t(thermalRegime === "minimal" ? "home.stateIdleMinimal" : "home.stateIdleReduced")
+              : t("home.stateIdle");
 
   const resumeScope = (scope: (typeof scopedPauses)[number]) =>
     b
@@ -220,48 +223,48 @@ export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
         <span className="hm-eyebrow">{active ? <Decode text="Accueil" trigger={visitKey} /> : "Accueil"}</span>
         {active ? (
           <h1 className="hm-title">
-            <Decode text="Ton cortex" trigger={visitKey} />
+            <Decode text={t("home.cortex")} trigger={visitKey} />
           </h1>
         ) : (
           <span className="hm-title" aria-hidden="true">
-            Ton cortex
+            {t("home.cortex")}
           </span>
         )}
         <p>
-          {noteCount ?? "…"} notes · {vaultCount} coffre{vaultCount > 1 ? "s" : ""}
-          {!hasReal && cortex.demo ? " · exemple" : ""}
+          {t(vaultCount > 1 ? "home.notesVaultsMany" : "home.notesVaultsOne", { notes: noteCount ?? "…", vaults: vaultCount })}
+          {!hasReal && cortex.demo ? t("home.example") : ""}
         </p>
         {matchingGraph?.stale && (
-          <p role="status">{realGraph ? "Graphe non actualisé." : "Graphe des notes indisponible."}</p>
+          <p role="status">{realGraph ? t("home.graphStale") : t("home.graphDown")}</p>
         )}
       </header>
 
-      <nav className="hm-stats" aria-label="Aujourd'hui" data-ascii-mask data-tour="home-stats">
+      <nav className="hm-stats" aria-label={t("home.today")} data-ascii-mask data-tour="home-stats">
         <button className={`hm-stat${review ? " hot" : ""}`} onClick={() => go("review")}>
-          <span className="hm-l">À réviser</span>
+          <span className="hm-l">{t("home.toReview")}</span>
           <span className="hm-v"><Count value={review} /></span>
-          <span className="hm-d">{review ? "ton accord est attendu" : "rien en attente"}</span>
+          <span className="hm-d">{review ? t("home.approvalWaiting") : t("home.nothingPending")}</span>
         </button>
         <button className="hm-stat" onClick={() => go("queue")}>
-          <span className="hm-l">En cours</span>
+          <span className="hm-l">{t("home.inProgress")}</span>
           <span className="hm-v"><Count value={running} /></span>
           <span className="hm-d">
             {status
-              ? `${activeRunning} actif · ${activeQueued} en file · ≈ ${fmtTokens(status.pending_tokens)} tok`
+              ? t("home.activeLine", { activeRunning, activeQueued, v2: fmtTokens(status.pending_tokens) })
               : "…"}
           </span>
         </button>
         <div className="hm-stat-wrap">
           <button className="hm-stat" onClick={() => go("history")}>
-            <span className="hm-l">Appliqués aujourd'hui</span>
+            <span className="hm-l">{t("home.appliedToday")}</span>
             <span className="hm-v"><Count value={applied} /></span>
           </button>
           <span className={`hm-stat-sub${failed ? " down" : ""}`}>
             {failed ? (
               <button type="button" className="hm-statbtn" onClick={() => openCenter(undefined, "error")}>
-                {failed} en échec
+                {failed} {t("home.failed")}
               </button>
-            ) : "aucun échec"}
+            ) : t("home.noFailure")}
           </span>
         </div>
       </nav>
@@ -274,10 +277,10 @@ export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
         {scopedPauses.length > 0 && (
           <div className="hm-pauses">
             {scopedPauses.map((p) => {
-              const label = p.scope === "source" ? `source « ${p.id} »` : `modèle « ${p.id} »`;
+              const label = p.scope === "source" ? `source « ${p.id} »` : t("home.modelNamed", { id: p.id });
               return (
                 <button key={`${p.scope}:${p.id}`} className="hm-pause-pill" onClick={() => resumeScope(p)}>
-                  {label} en pause · <u>Reprendre</u>
+                  {label} {t("home.pausedSep")} <u>{t("home.resume")}</u>
                 </button>
               );
             })}
@@ -285,7 +288,7 @@ export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
         )}
         <button className="btn btn-primary" onClick={() => go("drop")}>
           <Icon name="drop" size={15} />
-          Déposer des fichiers
+          {t("home.dropFiles")}
         </button>
       </div>
 
@@ -295,28 +298,28 @@ export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
         aria-expanded={feedOpen}
         onClick={() => setFeedOpen((v) => !v)}
       >
-        Activité{running + failed + alertCount > 0 ? ` (${running + failed + alertCount})` : ""}
+        {t("home.activity")}{running + failed + alertCount > 0 ? ` (${running + failed + alertCount})` : ""}
       </button>
 
-      <aside className={`hm-feed${feedOpen ? " open" : ""}`} aria-label="Fil d'activité" aria-hidden={inspecting} data-ascii-mask>
+      <aside className={`hm-feed${feedOpen ? " open" : ""}`} aria-label={t("home.activityFeed")} aria-hidden={inspecting} data-ascii-mask>
         <header className="hm-feed-head">
-          <h3>Activité</h3>
+          <h3>{t("home.activity")}</h3>
           <span className={`hm-live${running && !workerError ? " on" : ""}`}>
             <i aria-hidden="true" />
-            {workerError ? "erreur moteur" : running ? `${running} en route` : "au repos"}
+            {workerError ? "erreur moteur" : running ? t("home.runningCount", { running }) : t("home.idle")}
           </span>
         </header>
         {workerError && (
           <div className="callout warn" role="alert" style={{ marginBottom: 10 }}>
             <p>
-              <b>Erreur du moteur :</b> {workerError}
+              <b>{t("home.engineError")}</b> {workerError}
             </p>
             <div className="row" style={{ marginTop: 6, gap: 6 }}>
               <button type="button" className="btn btn-sm" tabIndex={inspecting ? -1 : 0} onClick={() => void refresh()}>
-                Rafraîchir
+                {t("common.refresh")}
               </button>
               <button type="button" className="btn btn-sm btn-ghost" tabIndex={inspecting ? -1 : 0} onClick={() => go("queue")}>
-                Voir la file ›
+                {t("home.seeQueue")}
               </button>
             </div>
           </div>
@@ -324,7 +327,7 @@ export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
         {watcherErrors.length > 0 && (
           <div className="callout warn" role="alert" style={{ marginBottom: 10 }}>
             <p>
-              <b>Surveillance de dossiers ({watcherErrors.length})</b>
+              <b>{t("home.watchErrors", { n: watcherErrors.length })}</b>
             </p>
             <ul style={{ margin: "4px 0 6px", paddingLeft: 16 }}>
               {watcherErrors.map(([watcherId, message]) => (
@@ -334,27 +337,27 @@ export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
               ))}
             </ul>
             <button type="button" className="btn btn-sm btn-ghost" tabIndex={inspecting ? -1 : 0} onClick={() => go("watch")}>
-              Gérer les sources ›
+              {t("home.manageSources")}
             </button>
           </div>
         )}
         {auditErrors > 0 && (
           <div className="callout warn" role="alert" style={{ marginBottom: 10 }}>
             <p>
-              <b>Journal d'audit réseau :</b> {auditErrors} erreur{auditErrors > 1 ? "s" : ""} d'écriture.
+              <b>{t("home.auditLog")}</b> {t(auditErrors > 1 ? "home.auditErrorsMany" : "home.auditErrorsOne", { n: auditErrors })}
             </p>
             <button type="button" className="btn btn-sm btn-ghost" tabIndex={inspecting ? -1 : 0} onClick={() => go("audit")}>
-              Ouvrir Sécurité ›
+              {t("home.openSecurity")}
             </button>
           </div>
         )}
         {toolMissing > 0 && (
           <div className="callout warn" role="status" style={{ marginBottom: 10 }}>
             <p>
-              <b>Outil local manquant :</b> {toolMissing} fichier{toolMissing > 1 ? "s" : ""} ignoré{toolMissing > 1 ? "s" : ""} (OCR / audio).
+              <b>{t("home.toolMissing")}</b> {t(toolMissing > 1 ? "home.toolSkippedMany" : "home.toolSkippedOne", { n: toolMissing })}
             </p>
             <button type="button" className="btn btn-sm btn-ghost" tabIndex={inspecting ? -1 : 0} onClick={() => go("history")}>
-              Voir les ignorés ›
+              {t("home.seeSkipped")}
             </button>
           </div>
         )}
@@ -365,27 +368,34 @@ export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
                 {thermalRegime === "paused"
                   ? "Pause thermique"
                   : thermalRegime === "minimal"
-                    ? "Régime thermique minimal"
-                    : "Régime thermique réduit"}
+                    ? t("home.thermalMinimal")
+                    : t("home.thermalReduced")}
               </b>
               {thermalInfo?.reason ? ` — ${thermalInfo.reason}` : ""}
             </p>
             <button type="button" className="btn btn-sm btn-ghost" tabIndex={inspecting ? -1 : 0} onClick={() => go("machine")}>
-              Réglages Machine ›
+              {t("home.machineSettings")}
             </button>
           </div>
         )}
         {failed > 0 && (
           <button className="hm-fail" onClick={() => openCenter(undefined, "error")} tabIndex={inspecting ? -1 : 0}>
-            <span className="hm-fail-head"><span aria-hidden="true">⨯</span> {headline(failed)}</span>
-            <span className="hm-fail-go">voir ›</span>
-            <span className="hm-fail-sum">{summarize(failureGroups)}</span>
+            <span className="hm-fail-head"><span aria-hidden="true">⨯</span> {headline(failed, t)}</span>
+            <span className="hm-fail-go">{t("home.see")}</span>
+            <span className="hm-fail-sum">{summarize(failureGroups, 3, t)}</span>
           </button>
         )}
         {recent.length === 0 ? (
           <p className="hm-empty">
-            Rien en cours. <button className="hm-link" onClick={() => go("drop")}>Déposer un fichier</button> ou{" "}
-            <button className="hm-link" onClick={() => go("watch")}>suivre un dossier</button>.
+            {t("home.idleLead")}{" "}
+            <button className="hm-link" onClick={() => go("drop")}>
+              {t("home.idleDrop")}
+            </button>{" "}
+            {t("home.idleOr")}{" "}
+            <button className="hm-link" onClick={() => go("watch")}>
+              {t("home.idleWatch")}
+            </button>
+            .
           </p>
         ) : (
           // une ligne = un nœud du cortex : survol → onde sur sa note, clic → mise au point (ou revue si elle t'attend)
@@ -402,7 +412,7 @@ export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
                     onMouseEnter={() => cx.current?.pulseJob(j)}
                     onFocus={() => cx.current?.pulseJob(j)}
                     onClick={() => (isRev ? go("review", { jobId: j.id }) : cx.current?.focusJob(j))}
-                    title={isRev ? "Ouvrir la revue de cette fiche" : "Voir sa note dans le cortex"}
+                    title={isRev ? t("home.openReview") : t("home.seeInCortex")}
                   >
                     <span className="hm-dot" aria-hidden="true" />
                     <span className="hm-node-main">
@@ -412,12 +422,12 @@ export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
                         </span>
                         {isRev && (
                           <span className="hm-go">
-                            Réviser <Icon name="chevron" size={11} className="ico-next" />
+                            {t("home.review")} <Icon name="chevron" size={11} className="ico-next" />
                           </span>
                         )}
                       </span>
                       <span className="hm-node-meta">
-                        <b>{STATE_LABEL[j.state]}</b>
+                        <b>{t(STATE_LABEL[j.state])}</b>
                         {j.vault ? ` · ${j.vault}` : ""}
                         {tone === "live" ? ` · ${STAGE_LABEL[j.stage] ?? j.stage}` : ""}
                       </span>
@@ -435,16 +445,16 @@ export function Dashboard({ go, active = true, visitKey }: ScreenProps) {
           </ol>
         )}
         <header className="hm-feed-head">
-          <h3>Journal</h3>
+          <h3>{t("home.journal")}</h3>
         </header>
         <ol className="hm-log">
           {feed.filter((f) => f.level !== "error").slice(0, 8).map((f, i) => (
             <li key={f.at + f.text} className={`lv-${f.level}`} style={{ opacity: Math.max(0.58, 1 - i * 0.06) }}>
-              <time>{hhmm(f.at)}</time>
+              <time>{hhmm(f.at, locale)}</time>
               <span>{f.text}</span>
             </li>
           ))}
-          {feed.length === 0 && <li className="hm-note">Le journal se remplit au fil des événements.</li>}
+          {feed.length === 0 && <li className="hm-note">{t("home.journalEmpty")}</li>}
         </ol>
       </aside>
       <NoteDrawer note={previewNote} onClose={() => setPreviewNote(null)} onNavigate={setPreviewNote} />

@@ -34,9 +34,9 @@ function useAutoUpdates(b: Backend | null, toast: Props["toast"]) {
 
 /** Réglages › Mises à jour : opt-in, vérification manuelle, installation signée. */
 export function UpdatesPanel({ b, toast }: Props) {
-  const up = useUpdater(b, (path) => toast(`Installeur vérifié et ouvert (${path}) : Synapse va se fermer.`, "ok"));
-  const [auto, toggleAuto] = useAutoUpdates(b, toast);
   const { t } = useT();
+  const up = useUpdater(b, (path) => toast(t("updates.installerOpened", { path }), "ok"));
+  const [auto, toggleAuto] = useAutoUpdates(b, toast);
   if (!up.supported || !b?.setAutoUpdates) return null;
   const info = up.info;
 

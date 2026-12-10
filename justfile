@@ -18,6 +18,10 @@ dev:
 ui:
     npm --prefix {{ui}} run dev
 
+# Régénère les captures du README (docs/captures/*.jpg) depuis le mode démo, en headless.
+captures *args:
+    sh scripts/capture-screenshots.sh {{args}}
+
 # Toute la batterie : Rust (unitaires, sécurité, bout en bout, zéro réseau) + UI.
 test:
     mkdir -p {{ui}}/dist

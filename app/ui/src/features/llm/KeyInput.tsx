@@ -1,8 +1,10 @@
 import { useState } from "react";
 import { useSy } from "../../store";
+import { useT } from "../../i18n";
 
 /** Champ ÉCRITURE SEULE : la clé part au trousseau de l'OS et ne revient jamais à l'interface. */
 export function KeyInput({ provider, onSaved }: { provider: string; onSaved?: () => void }) {
+  const { t } = useT();
   const { b, toast, refresh } = useSy();
   const [v, setV] = useState("");
   return (
@@ -14,7 +16,7 @@ export function KeyInput({ provider, onSaved }: { provider: string; onSaved?: ()
         b.setSecret(provider, v)
           .then(() => {
             setV("");
-            toast("Clé enregistrée dans le trousseau de l'OS", "ok");
+            toast(t("llm.keySaved"), "ok");
             onSaved?.();
             refresh();
           })
@@ -25,13 +27,13 @@ export function KeyInput({ provider, onSaved }: { provider: string; onSaved?: ()
         type="password"
         autoComplete="off"
         spellCheck={false}
-        placeholder="clé API (écriture seule)"
+        placeholder={t("llm.keyPlaceholder")}
         value={v}
         onChange={(e) => setV(e.target.value)}
-        aria-label={`Clé API ${provider}`}
+        aria-label={t("llm.keyLabel", { provider })}
       />
       <button className="btn btn-sm" disabled={!v}>
-        Enregistrer
+        {t("common.save")}
       </button>
     </form>
   );

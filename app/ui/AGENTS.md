@@ -4,7 +4,7 @@
 
 **Règles** : aucun HTML brut (`dangerouslySetInnerHTML`, `innerHTML`, `eval` interdits — vérifié par `scripts/check-boundaries.sh`) ; tout texte venant d'un document est affiché en texte (`<pre>`) ; aucune ressource distante (polices système) ; clés API en champ `password` écriture seule.
 
-**Langue** (T-021) : `src/i18n/` (dictionnaires typés `fr.ts` / `en.ts`, `useT()` lit `profile.app.language`, pose `<html lang>`) ; `platform.ts` : `modKey()`, `pathExample()`. Coquille, navigation, Palette, Réglages › Langue et mises à jour sont traduits ; les autres écrans restent en français (T-025). Recette : `docs/extending/add-translation.md`.
+**Langue** (T-021) : `src/i18n/` (dictionnaires typés `fr.ts` / `en.ts`, `useT()` lit `profile.app.language`, pose `<html lang>`) ; `platform.ts` : `modKey()`, `pathExample()`. Dictionnaires par écran dans `src/i18n/screens/<écran>.ts` (`screen(fr, en)`), fusionnés dans `fr.ts` / `en.ts`. Tous les écrans sont traduits (T-025) ; `src/i18n/english.test.tsx` parcourt l'app en anglais. Le contenu venu du moteur se marque `data-i18n-data`. Recette : `docs/extending/add-translation.md`.
 
 **Accessibilité** (T-019) : `components/useFocusTrap.ts` (Tab bouclé, Échap, focus rendu au déclencheur) sur le tiroir de note (la Palette suit le motif combobox, la visite guidée a son propre piège) ; touche `?` = aide-mémoire des raccourcis dans la Palette ; `src/a11y.test.tsx` parcourt chaque écran du menu (nom accessible des contrôles, étiquettes, `alt`) ; `design/contrast.test.ts` vérifie les contrastes WCAG AA des jetons.
 

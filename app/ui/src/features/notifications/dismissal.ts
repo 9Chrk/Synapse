@@ -1,5 +1,6 @@
 // Effacement optimiste + annulation, relance de masse, réconciliation (§3.4, §5.4). Pur.
 import type { Notice } from "./group";
+import { frT, type TFn } from "../../i18n";
 
 export const UNDO_MS = 6000;
 export const RETRY_CONCURRENCY = 8;
@@ -30,20 +31,20 @@ export function undoDismiss(notices: readonly Notice[], removed: readonly Notice
 }
 
 /** « 204 notifications effacées » (le bouton « Annuler » est à part). */
-export function dismissMessage(n: number): string {
-  return n === 1 ? "1 notification effacée" : `${n} notifications effacées`;
+export function dismissMessage(n: number, t: TFn = frT): string {
+  return t(n === 1 ? "notif.dismissedOne" : "notif.dismissedMany", { n });
 }
 
 /** « 204 relances lancées » / « 200 relancées · 4 refusées ». */
-export function retryMessage(ok: number, ko: number): string {
-  if (ko === 0) return ok === 1 ? "1 relance lancée" : `${ok} relances lancées`;
-  return `${ok} ${ok > 1 ? "relancées" : "relancée"} · ${ko} ${ko > 1 ? "refusées" : "refusée"}`;
+export function retryMessage(ok: number, ko: number, t: TFn = frT): string {
+  if (ko === 0) return t(ok === 1 ? "notif.retriedOne" : "notif.retriedMany", { n: ok });
+  return `${t(ok > 1 ? "notif.okMany" : "notif.okOne", { n: ok })} · ${t(ko > 1 ? "notif.koMany" : "notif.koOne", { n: ko })}`;
 }
 
 /** « Impossible d'effacer : … » / « Impossible de relancer : … ». */
-export function ipcErrorMessage(verb: "effacer" | "relancer", reason: unknown): string {
+export function ipcErrorMessage(verb: "effacer" | "relancer", reason: unknown, t: TFn = frT): string {
   const r = reason instanceof Error ? reason.message : String(reason);
-  return `Impossible ${verb === "effacer" ? "d'effacer" : "de relancer"} : ${r}`;
+  return t(verb === "effacer" ? "notif.cantDismiss" : "notif.cantRetry", { reason: r });
 }
 
 /** Faut-il recharger en silence ? (compteur serveur ≠ liste locale, hors liste tronquée). */

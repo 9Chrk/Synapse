@@ -1,7 +1,29 @@
+import type { frCore } from "./fr";
 import type { Dict } from "./index";
+import { common } from "./screens/common";
+import { shell } from "./screens/shell";
+import { vaults } from "./screens/vaults";
+import { review } from "./screens/review";
+import { drop } from "./screens/drop";
+import { home } from "./screens/home";
+import { llm } from "./screens/llm";
+import { settings } from "./screens/settings";
+import { search } from "./screens/search";
+import { routing } from "./screens/routing";
+import { history } from "./screens/history";
+import { watch } from "./screens/watch";
+import { machine } from "./screens/machine";
+import { queue } from "./screens/queue";
+import { audit } from "./screens/audit";
+import { notif } from "./screens/notif";
+import { splash } from "./screens/splash";
+import { recovery } from "./screens/recovery";
+import { onb } from "./screens/onb";
+import { updates } from "./screens/updates";
 
 // Traduction anglaise : `Dict` impose exactement les clés de `fr.ts` (ni manque, ni surplus).
-export const en: Dict = {
+/** Traduction du socle (`frCore`). */
+const core: { [K in keyof typeof frCore]: string } = {
   "nav.home": "Home",
   "nav.home.blurb": "Your note brain and live activity.",
   "nav.search": "Search",
@@ -111,4 +133,30 @@ export const en: Dict = {
   "updates.later": "Later",
   "updates.hideLabel": "Hide until next launch",
   "updates.available": "is available",
+};
+
+/** Dictionnaire complet : socle puis dictionnaires d'écran (`screens/`). */
+export const en: Dict = {
+  ...core,
+  ...common.en,
+  ...shell.en,
+  ...vaults.en,
+  ...review.en,
+  ...drop.en,
+  ...home.en,
+  ...llm.en,
+  ...settings.en,
+  ...search.en,
+  ...routing.en,
+  ...history.en,
+  ...watch.en,
+  ...machine.en,
+  ...queue.en,
+  ...audit.en,
+  ...notif.en,
+  ...splash.en,
+  ...recovery.en,
+  ...onb.en,
+  ...updates.en,
+  // @screens-en
 };

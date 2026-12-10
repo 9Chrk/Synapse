@@ -1,10 +1,13 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { GLOSSARY } from "../help/glossary";
+import { GLOSSARY_EN } from "../help/glossary.en";
+import { useT } from "../i18n";
 import "./help.css";
 
 /** Petite bulle d'aide « ? » : s'ouvre au clic et au focus clavier, se ferme sur Échap ou clic dehors. */
 export function Help({ term }: { term: string }) {
-  const entry = GLOSSARY[term];
+  const { t, lang } = useT();
+  const entry = (lang === "en" ? GLOSSARY_EN[term] : undefined) ?? GLOSSARY[term];
   const id = useId();
   const [open, setOpen] = useState(false);
   const [shift, setShift] = useState(0);
@@ -47,7 +50,7 @@ export function Help({ term }: { term: string }) {
       <button
         type="button"
         className="help-btn"
-        aria-label={`Aide : ${entry.label}`}
+        aria-label={t("common.helpFor", { label: entry.label })}
         aria-expanded={open}
         aria-describedby={open ? id : undefined}
         onFocus={() => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { mockBackend } from "../../ipc/mock";
 import { canOpen, filesSummary, fmtDate, KIND_LABEL } from "./model";
+import { frT } from "../../i18n";
 
 describe("history", () => {
   it("résumé des fichiers", () => {
@@ -20,7 +21,7 @@ describe("history", () => {
     expect(canOpen({ reverted: false })).toBe(true);
   });
   it("libellés et dates", () => {
-    expect(KIND_LABEL.moved).toBe("déplacé");
+    expect(frT(KIND_LABEL.moved)).toBe("déplacé");
     expect(fmtDate("pas une date")).toBe("pas une date");
   });
   it("backend simulé", async () => {
