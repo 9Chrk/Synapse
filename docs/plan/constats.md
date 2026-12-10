@@ -6,6 +6,9 @@
 
 ## Résolus
 
+### C-005 · GitHub Actions bloquées (quota épuisé) : toute la CI passe au rouge sans exécuter de test
+- résolu par : CI locale `just ci-local` (PR #23) qui rejoue `synapse-ci.yml` sur le poste et dans un conteneur Linux, et publie les statuts `local-ci/*`.
+
 ### C-001 · Modifications UI locales non commitées sur le poste principal (31 fichiers `app/ui/src/`)
 - résolu par : PR de finition UI + `docs/plan/` mergée avant le lancement des agents cloud (63 fichiers de tests / 350 tests UI + `tsc` + frontières verts).
 
