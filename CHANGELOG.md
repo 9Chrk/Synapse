@@ -8,6 +8,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Ajouté
 
+- **Interface FR / EN (T-021)** : dictionnaires typés (`app/ui/src/i18n/`, parité des clés vérifiée par TypeScript et par test), sélecteur **Réglages › Langue de l'interface** appliqué sans redémarrage (`profile.app.language`). Coquille, navigation, Palette et mises à jour traduits ; les autres écrans suivront (T-025). Raccourcis `⌘` / `Ctrl+` et exemples de chemins adaptés à l'OS.
 - **Accessibilité (T-019)** : hook `useFocusTrap` (tiroir de note : Tab bouclé, Échap, focus rendu), aide-mémoire des raccourcis par la touche `?` (groupe « Raccourcis globaux » de la Palette), audit automatisé de chaque écran (contrôles nommés, champs étiquetés, images avec `alt`) et test de contraste WCAG AA des jetons ; étiquette ajoutée au sélecteur « Politique IA » des coffres.
 - **Mises à jour signées (opt-in)** : `sy-llm::update` (manifeste figé, liste blanche GitHub revérifiée à chaque redirection, audit `updater`), signature minisign obligatoire (`crates/sy-llm/update.pub`), installeur déposé et ouvert par `sy-agents::installer`. Commandes IPC `check_for_update`, `install_update`, `set_auto_updates` ; vérification au démarrage au plus toutes les 12 h ; bandeau « Mettre à jour et relancer » et panneau **Réglages › Mises à jour**. `synapse-release.yml` signe les installeurs et publie `latest.json` (ADR 0009, `docs/RELEASE.md`).
 - **CLI `sy` embarquée** : l’installeur contient le binaire `sy` (`externalBin`, `scripts/prepare-sidecar.sh`). Commandes IPC `cli_status` / `install_cli` (`sy_agents::cli_install`, sans shell) : lien atomique `~/.local/bin/sy` (copie vérifiée sous Windows), idempotent, qui ne remplace jamais un `sy` installé autrement ; ligne `PATH` prête à copier. Carte **CLI sy** dans Réglages et en fin d’onboarding.
@@ -15,6 +16,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Modifié
 
+- Windows / Linux : fenêtre opaque avec bordure et ombre natives (`tauri.windows.conf.json`, `tauri.linux.conf.json`) au lieu de la fenêtre transparente prévue pour l'effet macOS ; icône du tray en couleur (l'icône « template » noire était invisible sur une barre des tâches sombre).
 - `app.updates` n'est plus « réservé » : il active la vérification automatique des mises à jour de l'app desktop (`sy doctor` et l'écran Audit le décrivent).
 - `sy --json search` renvoie désormais un objet `{ query, mode, count, results }` (au lieu d’un tableau), aligné sur `search_memory`.
 

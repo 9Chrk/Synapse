@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import type { Backend } from "../../ipc/api";
 import { Panel } from "../../components/ui";
+import { useT } from "../../i18n";
 import { useUpdater } from "./useUpdater";
 
 interface Props {
@@ -11,6 +12,7 @@ interface Props {
 /** Interrupteur `app.updates` relu depuis le profil et enregistré côté Rust. */
 function useAutoUpdates(b: Backend | null, toast: Props["toast"]) {
   const [on, setOn] = useState(false);
+  const { t } = useT();
   useEffect(() => {
     if (!b?.setAutoUpdates || typeof b.profileJson !== "function") return;
     b.profileJson()
@@ -23,7 +25,7 @@ function useAutoUpdates(b: Backend | null, toast: Props["toast"]) {
     b.setAutoUpdates(!on)
       .then((saved) => {
         setOn(saved);
-        toast(saved ? "Vérification automatique activée (au plus toutes les 12 h)." : "Vérification automatique coupée.", "ok");
+        toast(t(saved ? "updates.autoOn" : "updates.autoOff"), "ok");
       })
       .catch((e) => toast(String(e), "error"));
   };
@@ -34,31 +36,32 @@ function useAutoUpdates(b: Backend | null, toast: Props["toast"]) {
 export function UpdatesPanel({ b, toast }: Props) {
   const up = useUpdater(b, (path) => toast(`Installeur vérifié et ouvert (${path}) : Synapse va se fermer.`, "ok"));
   const [auto, toggleAuto] = useAutoUpdates(b, toast);
+  const { t } = useT();
   if (!up.supported || !b?.setAutoUpdates) return null;
   const info = up.info;
 
   return (
-    <Panel title="Mises à jour" help="mises-a-jour">
+    <Panel title={t("updates.title")} help="mises-a-jour">
       <p className="hint">
-        Synapse interroge uniquement les releases GitHub du projet, en HTTPS. L'installeur n'est ouvert qu'après vérification de sa signature. Chaque requête apparaît dans Audit.
+        {t("updates.intro")}
       </p>
       <div className="setting">
         <div>
-          <b>Vérifier automatiquement</b>
-          <p className="hint">Au plus toutes les 12 h, jamais bloquant hors ligne.</p>
+          <b>{t("updates.auto")}</b>
+          <p className="hint">{t("updates.autoHint")}</p>
         </div>
-        <button type="button" className="switch" role="switch" aria-checked={auto} aria-label="Vérifier automatiquement les mises à jour" onClick={toggleAuto} />
+        <button type="button" className="switch" role="switch" aria-checked={auto} aria-label={t("updates.autoLabel")} onClick={toggleAuto} />
       </div>
       <div className="row">
         <button type="button" className="btn btn-sm" disabled={up.busy !== null} onClick={up.check}>
-          {up.busy === "check" ? "Vérification…" : "Vérifier maintenant"}
+          {up.busy === "check" ? t("updates.checking") : t("updates.checkNow")}
         </button>
       </div>
       {info && <p className="hint" role="status">{info.detail}</p>}
       {info?.available && info.notes && <pre className="hint">{info.notes}</pre>}
       {info?.can_install && (
         <button type="button" className="btn btn-sm btn-primary" disabled={up.busy !== null} onClick={up.install}>
-          {up.busy === "install" ? "Téléchargement et vérification…" : "Mettre à jour et relancer"}
+          {up.busy === "install" ? t("updates.installing") : t("updates.install")}
         </button>
       )}
       {up.error && (

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { pathExample } from "../../platform";
 import { isTauri, type DropReport } from "../../ipc/api";
 import { useSy } from "../../store";
 import { Empty, Panel, StageBar, StateTag } from "../../components/ui";
@@ -425,7 +426,7 @@ export function Drop({ go }: ScreenProps) {
                   id="dp-paths"
                   ref={pathField}
                   className="dp-input dp-mono dp-grow"
-                  placeholder={"/Users/moi/Documents/cours.pdf\n~/Téléchargements/export.zip"}
+                  placeholder={`${pathExample("Documents/cours.pdf")}\n${pathExample("Téléchargements/export.zip")}`}
                   value={paths}
                   onChange={(e) => setPaths(e.target.value)}
                   onKeyDown={(e) => onSubmitKey(e, () => void sendPaths())}

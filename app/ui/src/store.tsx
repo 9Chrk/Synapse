@@ -334,6 +334,11 @@ export function SyProvider({ children }: { children: ReactNode }) {
   return <C.Provider value={ctxValue}>{children}</C.Provider>;
 }
 
+/** Contexte Synapse ou `null` hors `SyProvider` (composants testés isolément, ex. i18n). */
+export function useSyMaybe(): Ctx | null {
+  return useContext(C);
+}
+
 export function useSy(): Ctx {
   const c = useContext(C);
   if (!c) throw new Error("SyProvider manquant");

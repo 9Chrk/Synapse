@@ -47,10 +47,12 @@ flowchart LR
         T018["T-018 · Polish UI pixel-perfect"]
         T019["✓ T-019 · Accessibilité WCAG AA"]
         T020["✓ T-020 · Perf 10k notes & Cortex 3D"]
-        T021["T-021 · i18n FR/EN & multi-OS"]
+        T021["✓ T-021 · i18n FR/EN & multi-OS"]
         T022["T-022 · Tour, Aide & Captures auto"]
         T023["T-023 · Tests E2E & Fuzzing"]
         T024["T-024 · Distribution & Release V1/V3"]
+        T025["T-025 · i18n des écrans restants"]
+        T021 --> T025
         T018 --> T022
         T019 --> T023
         T020 --> T023
@@ -92,26 +94,6 @@ flowchart LR
 
 ---
 
-### T-021 · Internationalisation propre (FR / EN) & polissage multi-OS (macOS / Windows / Linux)
-- statut : à faire
-- propriétaire : —
-- dépend de : T-018
-- phase : 6
-- critère de fin : basculer `profile.app.language` entre `fr` et `en` traduit proprement toute l’interface (zéro clé manquante vérifiée par test) ; les raccourcis (`⌘` vs `Ctrl`), placeholders de chemins et comportements de fenêtre/tray sont adaptés à macOS, Windows et Linux ; tests Vitest verts
-- notes : ouvre Synapse aux amis/collaborateurs anglophones et assure une finition native sur les 3 OS
-
-**Plan d’implémentation** :
-1. **i18n léger et typé (`app/ui/src/i18n/`)** :
-   - Créer un dictionnaire typé `fr.ts` / `en.ts` + hook `useT()` (zéro dépendance lourde, vérification TypeScript stricte que toutes les clés existent dans les deux langues !).
-   - Synchroniser avec `profile.app.language` (et sélecteur dans Réglages / Onboarding).
-2. **Adaptation multi-OS (`app/ui/src/platform.ts` + `app/src-tauri`)** :
-   - Helper `modKey()` (`⌘` sur macOS, `Ctrl` sur Windows/Linux) utilisé partout (Palette, Tour, Réglages, Revue).
-   - Placeholders de chemins adaptés à l’OS dans `Drop.tsx` et `Vaults.tsx` (ex. `C:\Users\...\cours.pdf` sur Windows, `~/Documents/cours.pdf` sur macOS/Linux).
-   - Vérifier les effets de fenêtre (`transparent` / `titleBarStyle` / `windowEffects`) pour garantir un rendu propre sans bordure cassée sur Windows 11 et Linux WebKitGTK, et icône tray template correcte sur chaque OS.
-3. **Tests** : test Vitest vérifiant la parité stricte des clés `fr`/`en` et l’affichage des raccourcis selon la plateforme mockée.
-
----
-
 ### T-022 · Visite guidée (`Tour`), centre d’aide (`Howto`) & génération automatisée des captures README
 - statut : à faire
 - propriétaire : —
@@ -145,6 +127,16 @@ flowchart LR
    - PDF tronqués/corrompus, archives ZIP zip-bomb / path-traversal (`../../evil.md`), JSON-RPC tronqué/gigantesque sur `sy mcp`, TOML malformé, noms de fichiers réservés Windows (`CON`, `NUL`, caractères nuls), symlinks sortant du coffre.
 3. **CI (`.github/workflows/synapse-ci.yml`)** :
    - S’assurer que tous les nouveaux tests (E2E, SSRF, MCP, accessibilité, bindings TS, `check-boundaries.sh`, `cargo deny`) tournent et passent sur les 3 OS sans flakiness.
+
+---
+
+### T-025 · Migrer les écrans restants vers l'i18n FR / EN
+- statut : à faire
+- propriétaire : —
+- dépend de : T-021
+- phase : 6
+- critère de fin : chaque écran de `app/ui/src/features/` (Accueil, Déposer, Revue, File, Historique, Sources, Aiguillage, Modèles, Coffres, Machine, Sécurité, Comment ça marche, Onboarding, visite guidée, aide `?`, états vides) n'affiche plus aucun texte en dur ; un test parcourt chaque écran en anglais et n'y trouve aucun mot français courant
+- notes : T-021 a livré le socle (dictionnaires typés, `useT`, sélecteur, coquille, Palette, mises à jour). Environ 1 900 lignes de texte restent à extraire, écran par écran (une PR par lot d'écrans). Les messages produits côté Rust (`sy doctor`, erreurs du moteur, menu du tray) restent en français
 
 ---
 

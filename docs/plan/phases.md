@@ -44,7 +44,7 @@ timeline
 - [ ] Audit & polish pixel-perfect des 16 écrans (clair/sombre, responsive, zéro warning build) — `T-018`
 - [x] Accessibilité WCAG AA complète & navigation 100 % clavier — `T-019` (#27)
 - [x] Performance gros coffres (10 000+ notes), virtualisation & sobriété Cortex 3D — `T-020` (PR #19)
-- [ ] Support i18n propre (FR / EN) & polissage natif macOS / Windows / Linux — `T-021`
+- [x] Support i18n propre (FR / EN) & polissage natif macOS / Windows / Linux — `T-021` (#28)
 - [ ] Visite guidée (`Tour`), centre d’aide (`Howto`) & script de captures README — `T-022`
 - [ ] Suite E2E complète, tests adversariaux parsers & CI 3 OS bétonnée — `T-023`
 - [ ] Distribution complète (Homebrew Cask, Winget, notes de release auto) & livraison `v1.0.0` — `T-024`

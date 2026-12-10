@@ -16,7 +16,12 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, Tray
 use tauri::{AppHandle, Emitter, Manager, Wry};
 
 /// Icône de la barre de menus (44×44, niveaux de gris + alpha), embarquée à la compilation.
+// macOS : icône monochrome « template » teintée par la barre de menus. Windows / Linux : icône
+// couleur de l'app (une template noire serait invisible sur une barre des tâches sombre).
+#[cfg(target_os = "macos")]
 const TRAY_ICON: Image<'static> = tauri::include_image!("icons/tray-template.png");
+#[cfg(not(target_os = "macos"))]
+const TRAY_ICON: Image<'static> = tauri::include_image!("icons/32x32.png");
 /// Identifiant du tray pour `app.tray_by_id`.
 const TRAY_ID: &str = "main";
 /// Délai minimal entre deux reconstructions du menu.
@@ -184,10 +189,9 @@ fn should_rebuild_now(last: Option<Instant>, now: Instant, min_interval: Duratio
 /// Crée le tray, lance le fil de rafraîchissement et demande le premier rafraîchissement.
 pub fn install(app: &AppHandle, engine: Arc<Engine>) -> tauri::Result<TrayRefresh> {
     let menu = Menu::with_items(app, &[&MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?])?;
-    // Icône monochrome « template » : macOS la teinte selon la barre de menus (clair/sombre).
     let _tray: TrayIcon = TrayIconBuilder::with_id(TRAY_ID)
         .icon(TRAY_ICON)
-        .icon_as_template(true)
+        .icon_as_template(cfg!(target_os = "macos"))
         .menu(&menu)
         .tooltip("Synapse")
         .on_menu_event(|app, ev| on_menu(app, ev.id().as_ref()))

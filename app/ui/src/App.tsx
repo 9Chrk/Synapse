@@ -10,6 +10,8 @@ import { Grain } from "./components/Grain";
 import { Ticker, Toasts } from "./components/Live";
 import { Logo } from "./brand/Logo";
 import { Icon } from "./components/Icon";
+import { useT } from "./i18n";
+import { modKey } from "./platform";
 import { Decode } from "./components/Decode";
 import { LoadingBlock } from "./components/ui";
 import { installSpotlight } from "./components/spotlight";
@@ -73,6 +75,8 @@ function Shell() {
   const [globalDrag, setGlobalDrag] = useState(false);
   const [palette, setPalette] = useState(false);
   const [paletteQuery, setPaletteQuery] = useState("");
+  const L = useT();
+  const MOD = modKey();
   const [ascii, setAscii] = useState<boolean>(() => readPref("sy.ascii", true));
   const [liquidGlass, setLiquidGlassState] = useState<boolean>(() => readLiquidGlass());
   const setLiquidGlass = useCallback((v: boolean) => {
@@ -217,7 +221,7 @@ function Shell() {
       } else if (e.key === "?" && !mod && !inField && !(e.target instanceof HTMLElement && e.target.isContentEditable)) {
         // Aide-mémoire des raccourcis (T-019).
         e.preventDefault();
-        setPaletteQuery("Raccourcis");
+        setPaletteQuery(L.t("palette.shortcutsQuery"));
         setPalette(true);
       } else if (mod && e.shiftKey && e.key.toLowerCase() === "n") {
         e.preventDefault();
@@ -239,7 +243,7 @@ function Shell() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [b, globalPaused, go, centerOpen, openCenter, closeCenter, toggleSide]);
+  }, [b, globalPaused, go, centerOpen, openCenter, closeCenter, toggleSide, L]);
 
   const tokensToday = status?.providers.reduce((a, p) => a + p.tokens_today, 0) ?? 0;
   const costToday = status?.providers.reduce((a, p) => a + p.cost_today, 0) ?? 0;
@@ -298,10 +302,10 @@ function Shell() {
     const pages = visiblePages(s.pages, isFolded, menuId, collapsed);
     const listId = `nav-${s.id}`;
     return (
-      <div key={s.id} className="nav-section" role="group" aria-label={s.label || (s.foot ? "Réglages" : "Essentiel")}>
+      <div key={s.id} className="nav-section" role="group" aria-label={L.section(s) || L.t(s.foot ? "shell.settingsGroup" : "section.start")}>
         {s.label && (
-          <button className="nav-head" aria-expanded={!isFolded} aria-controls={listId} onClick={() => toggleSection(s.id)} title={isFolded ? "Déplier la section" : "Replier la section"}>
-            {s.label}
+          <button className="nav-head" aria-expanded={!isFolded} aria-controls={listId} onClick={() => toggleSection(s.id)} title={L.t(isFolded ? "shell.unfoldSection" : "shell.foldSection")}>
+            {L.section(s)}
             <Icon name="chevron" size={12} className="chev" />
           </button>
         )}
@@ -312,17 +316,17 @@ function Shell() {
               className={`nav ${menuId === p.id ? "active" : ""}`}
               onClick={() => go(p.id)}
               aria-current={menuId === p.id ? "page" : undefined}
-              aria-label={collapsed ? `${p.label}${counts[p.id] ? ` (${counts[p.id]})` : ""}` : undefined}
-              title={p.key && !collapsed ? `⌘${p.key.toUpperCase()}` : undefined}
+              aria-label={collapsed ? `${L.page(p)}${counts[p.id] ? ` (${counts[p.id]})` : ""}` : undefined}
+              title={p.key && !collapsed ? `${MOD}${p.key.toUpperCase()}` : undefined}
             >
               <Icon name={p.icon} size={16} className="glyph" />
-              <span className="label">{p.label}</span>
+              <span className="label">{L.page(p)}</span>
               {!!counts[p.id] && <span className="badge">{counts[p.id]}</span>}
               {collapsed && (
                 <span className="nav-tip" aria-hidden="true">
-                  {p.label}
+                  {L.page(p)}
                   {!!counts[p.id] && <span className="badge">{counts[p.id]}</span>}
-                  {p.key && <span className="kbd">⌘{p.key.toUpperCase()}</span>}
+                  {p.key && <span className="kbd">{MOD}{p.key.toUpperCase()}</span>}
                 </span>
               )}
             </button>
@@ -359,17 +363,17 @@ function Shell() {
               className="side-toggle"
               onClick={toggleSide}
               aria-pressed={collapsed}
-              aria-label={collapsed ? "Déplier la barre latérale" : "Réduire la barre latérale"}
-              title={`${collapsed ? "Déplier" : "Réduire"} la barre latérale (⌘B)`}
+              aria-label={L.t(collapsed ? "shell.expandSidebar" : "shell.collapseSidebar")}
+              title={L.t("shell.sidebarTitle", { action: L.t(collapsed ? "shell.expand" : "shell.collapse"), mod: MOD })}
             >
               <Icon name="sidebar" size={16} />
             </button>
           </div>
-          <div className="top-dock" role="toolbar" aria-label="Outils">
+          <div className="top-dock" role="toolbar" aria-label={L.t("shell.tools")}>
             <div className="top-stats" aria-live="polite">
-              <span className={running ? "live" : ""} title="Jobs en attente et estimation">
+              <span className={running ? "live" : ""} title={L.t("shell.pendingTitle")}>
                 <i className="live-dot" aria-hidden="true" />
-                {status ? `${status.pending_jobs} en attente · ${fmtTokens(status.pending_tokens)} tok` : "…"}
+                {status ? L.t("shell.pending", { n: status.pending_jobs, tokens: fmtTokens(status.pending_tokens) }) : "…"}
               </span>
             </div>
             <span className="dock-sep" aria-hidden="true" />
@@ -377,7 +381,7 @@ function Shell() {
             <button type="button" className="btn btn-ghost search-btn" data-tour="palette" onClick={() => {
               setPaletteQuery("");
               setPalette(true);
-            }} title="Palette de commandes (⌘K)">
+            }} title={L.t("shell.paletteTitle", { mod: MOD })}>
               <Icon name="search" size={14} />
               Commandes <span className="kbd">⌘K</span>
             </button>
@@ -487,19 +491,19 @@ function Shell() {
                         <div>
                           {(section.label || section.foot) && (
                             <span className="page-eyebrow">
-                              <Decode text={section.label || "Système"} />
+                              <Decode text={L.section(section) || L.t("section.system")} />
                             </span>
                           )}
                           <h1>
-                            <Decode text={head.label} />
+                            <Decode text={L.page(head)} />
                           </h1>
-                          <p>{page.blurb}</p>
+                          <p>{L.blurb(page)}</p>
                         </div>
                         {tabs.length > 0 && (
-                          <div className="page-tabs" role="tablist" aria-label={`Sections de ${head.label}`}>
+                          <div className="page-tabs" role="tablist" aria-label={L.t("shell.tabsOf", { page: L.page(head) })}>
                             {tabs.map((t) => (
                               <button key={t.id} role="tab" aria-selected={t.id === page.id} className={`page-tab${t.id === page.id ? " on" : ""}`} onClick={() => go(t.id)}>
-                                {t.tab ?? t.label}
+                                {L.tab(t)}
                               </button>
                             ))}
                           </div>

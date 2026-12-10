@@ -17,7 +17,7 @@ const storeState = vi.hoisted(() => ({
   store: {} as Record<string, unknown>,
 }));
 
-vi.mock("./store", () => ({ useSy: () => storeState.store }));
+vi.mock("./store", () => ({ useSy: () => storeState.store, useSyMaybe: () => storeState.store }));
 vi.mock("./ascii/AsciiBackground", () => ({ AsciiBackground: () => null }));
 vi.mock("./components/Splash", () => ({ Splash: () => null }));
 vi.mock("./components/Grain", () => ({ Grain: () => null }));
