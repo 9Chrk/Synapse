@@ -4,6 +4,7 @@ import { isTauri, type ProfileJson, type WatcherCfg } from "../../ipc/api";
 import { useSy } from "../../store";
 import { Empty, LoadingBlock, Panel } from "../../components/ui";
 import { Help } from "../../components/Help";
+import { useT } from "../../i18n";
 
 type GlobField = "include" | "exclude";
 type GlobDrafts = Record<string, Partial<Record<GlobField, string>>>;
@@ -43,6 +44,7 @@ function parseGlobs(raw: string): string[] {
 
 /** Dossiers suivis : nom éditable, dossier (avec sélecteur natif), coffre, pipeline, sensibilité, politique, filtres, pause. */
 export function Watchers({ go }: ScreenProps) {
+  const { t } = useT();
   const { b, status, toast, refresh, profile: cachedProfile, setCachedProfile } = useSy();
   const [p, setP] = useState<ProfileJson | null>(() => cachedProfile ?? null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -82,17 +84,17 @@ export function Watchers({ go }: ScreenProps) {
 
   if (loadError && !p) {
     return (
-      <Panel plain title="Surveillés" help="dossier-suivi">
+      <Panel plain title={t("watch.watched")} help="dossier-suivi">
         <div className="callout warn" role="alert">
-          Impossible de charger les dossiers suivis : {loadError}
+          {t("watch.loadError")} {loadError}
         </div>
       </Panel>
     );
   }
   if (!p) {
     return (
-      <Panel plain title="Surveillés" help="dossier-suivi">
-        <LoadingBlock label="Chargement des dossiers suivis…" rows={2} />
+      <Panel plain title={t("watch.watched")} help="dossier-suivi">
+        <LoadingBlock label={t("watch.loading")} rows={2} />
       </Panel>
     );
   }
@@ -119,9 +121,9 @@ export function Watchers({ go }: ScreenProps) {
     const seen = new Set<string>();
     for (const w of watchers) {
       const id = w.id.trim();
-      if (!id) return "Chaque source doit avoir un nom.";
-      if (!WATCHER_ID_RE.test(id)) return `Nom de source invalide « ${id} » (lettres, chiffres, « - » et « _ » uniquement).`;
-      if (seen.has(id)) return `Deux sources portent le même nom « ${id} ».`;
+      if (!id) return t("watch.nameRequired");
+      if (!WATCHER_ID_RE.test(id)) return t("watch.nameInvalid", { id });
+      if (seen.has(id)) return t("watch.nameDuplicate", { id });
       seen.add(id);
     }
     return null;
@@ -197,7 +199,7 @@ export function Watchers({ go }: ScreenProps) {
   return (
     <Panel
       plain
-      title="Surveillés"
+      title={t("watch.watched")}
       help="dossier-suivi"
       actions={
         <div className="toolbar-right">
@@ -222,10 +224,10 @@ export function Watchers({ go }: ScreenProps) {
               });
             }}
           >
-            + Ajouter
+            {t("watch.add")}
           </button>
-          <button className="btn btn-sm btn-primary" onClick={() => save(p, "Sources enregistrées (redémarrage des watchers)")}>
-            Enregistrer
+          <button className="btn btn-sm btn-primary" onClick={() => save(p, t("watch.saved"))}>
+            {t("common.save")}
           </button>
         </div>
       }
@@ -239,26 +241,26 @@ export function Watchers({ go }: ScreenProps) {
         return (
           <fieldset key={rk} className="form watcher">
             <legend>
-              {trimmed || "Nouvelle source"} {sourcePaused(w.id) && <span className="tag tag-paused">en pause</span>}
+              {trimmed || "Nouvelle source"} {sourcePaused(w.id) && <span className="tag tag-paused">{t("common.paused")}</span>}
             </legend>
             <label>
-              <span>Nom</span>
+              <span>{t("watch.name")}</span>
               <input
                 value={w.id}
                 onChange={(e) => update(i, { id: e.target.value })}
-                placeholder="ex. cours-ba2, telechargements…"
-                aria-label="Nom de la source"
+                placeholder={t("watch.namePlaceholder")}
+                aria-label={t("watch.nameLabel")}
                 aria-invalid={badName || duplicate}
                 spellCheck={false}
               />
               {(badName || duplicate) && (
                 <span className="job-err" role="alert">
-                  {duplicate ? "Ce nom est déjà utilisé par une autre source." : "Lettres, chiffres, « - » et « _ » uniquement."}
+                  {duplicate ? t("watch.nameTaken") : "Lettres, chiffres, « - » et « _ » uniquement."}
                 </span>
               )}
             </label>
             <label>
-              <span>Dossier</span>
+              <span>{t("common.folder")}</span>
               <span className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
                 <input
                   value={w.path}
@@ -268,13 +270,13 @@ export function Watchers({ go }: ScreenProps) {
                 />
                 {tauri && b?.pickFolder && (
                   <button type="button" className="btn" onClick={() => void pickFolderFor(i, w)}>
-                    Parcourir…
+                    {t("watch.browse")}
                   </button>
                 )}
               </span>
             </label>
             <label>
-              <span>Coffre</span>
+              <span>{t("common.vault")}</span>
               <select value={w.vault} onChange={(e) => update(i, { vault: e.target.value })}>
                 {p.vaults.map((v) => (
                   <option key={v.id}>{v.id}</option>
@@ -287,26 +289,26 @@ export function Watchers({ go }: ScreenProps) {
             </label>
             <label>
               <span>
-                Sensibilité <Help term="sensibilite" />
+                {t("common.sensitivity")} <Help term="sensibilite" />
               </span>
               <select value={w.sensitivity ?? ""} onChange={(e) => update(i, { sensitivity: (e.target.value || undefined) as WatcherCfg["sensitivity"] })}>
-                <option value="">(celle du coffre)</option>
-                <option value="public">publique</option>
-                <option value="private">privée</option>
-                <option value="secret">secrète (local uniquement)</option>
+                <option value="">{t("watch.vaultDefault")}</option>
+                <option value="public">{t("watch.public")}</option>
+                <option value="private">{t("watch.private")}</option>
+                <option value="secret">{t("watch.secret")}</option>
               </select>
             </label>
             <label>
-              <span>Politique</span>
+              <span>{t("watch.policy")}</span>
               <select value={w.policy ?? ""} onChange={(e) => update(i, { policy: (e.target.value || undefined) as WatcherCfg["policy"] })}>
-                <option value="">(celle du coffre)</option>
-                <option value="review">tout valider</option>
-                <option value="auto">auto si confiance haute</option>
-                <option value="never_llm">règles seulement</option>
+                <option value="">{t("watch.vaultDefault")}</option>
+                <option value="review">{t("watch.reviewAll")}</option>
+                <option value="auto">{t("watch.autoHigh")}</option>
+                <option value="never_llm">{t("watch.rulesOnly")}</option>
               </select>
             </label>
             <label>
-              <span>Inclure</span>
+              <span>{t("watch.include")}</span>
               <input
                 value={drafts[rk]?.include ?? w.include.join(", ")}
                 onChange={(e) => setGlobDraft(i, rk, "include", e.target.value)}
@@ -314,7 +316,7 @@ export function Watchers({ go }: ScreenProps) {
               />
             </label>
             <label>
-              <span>Exclure</span>
+              <span>{t("watch.exclude")}</span>
               <input
                 value={drafts[rk]?.exclude ?? w.exclude.join(", ")}
                 onChange={(e) => setGlobDraft(i, rk, "exclude", e.target.value)}
@@ -336,7 +338,7 @@ export function Watchers({ go }: ScreenProps) {
               </button>
               <span className="spacer" />
               <button type="button" className="btn btn-sm btn-ghost btn-danger" onClick={() => removeWatcher(i, rk)}>
-                Retirer
+                {t("common.remove")}
               </button>
             </div>
           </fieldset>

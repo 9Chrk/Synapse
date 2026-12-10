@@ -9,6 +9,7 @@ import { NoteDrawer, type NoteTarget } from "../../components/NoteDrawer";
 import { isPurged, purgeMessage } from "../queue/purge";
 import { diffLines } from "../review/diff";
 import { canOpen, filesSummary, fmtDate, KIND_LABEL, undoFeedback } from "./model";
+import { useT } from "../../i18n";
 
 const PAGE = 50;
 
@@ -20,6 +21,7 @@ const WINDOWS = [
 
 /** Annuler par période (ex-Réglages) : deux clics, le second confirme. Les fichiers modifiés depuis sont signalés. */
 function UndoWindow({ onDone }: { onDone: () => void }) {
+  const { t } = useT();
   const { b, toast } = useSy();
   const [armed, setArmed] = useState<number | null>(null);
   useEffect(() => {
@@ -28,8 +30,8 @@ function UndoWindow({ onDone }: { onDone: () => void }) {
     return () => clearTimeout(id);
   }, [armed]);
   return (
-    <div className="row undo-window" role="group" aria-label="Annuler les écritures récentes">
-      <span className="hint">Annuler :</span>
+    <div className="row undo-window" role="group" aria-label={t("history.undoRecent")}>
+      <span className="hint">{t("history.undoLabel")}</span>
       {WINDOWS.map((w) => (
         <button
           key={w.h}
@@ -39,7 +41,7 @@ function UndoWindow({ onDone }: { onDone: () => void }) {
             setArmed(null);
             b!.undoHours(w.h)
               .then((report) => {
-                const fb = undoFeedback(report);
+                const fb = undoFeedback(report, t);
                 toast(fb.text, fb.level);
                 onDone();
               })
@@ -55,6 +57,7 @@ function UndoWindow({ onDone }: { onDone: () => void }) {
 
 /** Historique : ce que chaque job terminé a réellement écrit, avec diff, aperçu Markdown et ouverture dans Obsidian. */
 export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
+  const { t, locale } = useT();
   const { b, jobs, toast, refresh } = useSy();
   const [confirmPurge, setConfirmPurge] = useState<string | null>(null);
   const [items, setItems] = useState<HistoryEntry[]>([]);
@@ -128,7 +131,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
     b!
       .undoJob(job)
       .then((report) => {
-        const fb = undoFeedback(report);
+        const fb = undoFeedback(report, t);
         toast(fb.text, fb.level);
         refresh();
         load();
@@ -164,7 +167,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
     <>
       <Panel
         plain
-        title="Écritures"
+        title={t("history.writes")}
         help="annulation"
         actions={
           <>
@@ -172,8 +175,8 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
               <input
                 type="search"
                 className="input-sm"
-                placeholder="Filtrer par fichier…"
-                aria-label="Filtrer l'historique par nom de fichier"
+                placeholder={t("history.filterFile")}
+                aria-label={t("history.filterFileLabel")}
                 value={searchQ}
                 onChange={(e) => {
                   setSearchQ(e.target.value);
@@ -181,14 +184,14 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
                 }}
                 style={{ width: 170 }}
               />
-              <div className="chips" role="tablist" aria-label="Filtrer l'historique par état">
+              <div className="chips" role="tablist" aria-label={t("history.filterState")}>
                 {(
                   [
                     ["all", "Tous"],
-                    ["applied", "Appliqués"],
-                    ["failed", "Échecs"],
-                    ["skipped", "Ignorés"],
-                    ["cancelled", "Annulés"],
+                    ["applied", t("history.applied")],
+                    ["failed", t("history.failed")],
+                    ["skipped", t("history.skipped")],
+                    ["cancelled", t("history.undone")],
                   ] as const
                 ).map(([id, label]) => (
                   <button
@@ -207,14 +210,14 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
               </div>
               {vaults.length > 1 && (
                 <select
-                  aria-label="Filtrer par coffre"
+                  aria-label={t("history.filterVault")}
                   value={vaultFilter}
                   onChange={(e) => {
                     setVaultFilter(e.target.value);
                     setPage(0);
                   }}
                 >
-                  <option value="">Tous les coffres</option>
+                  <option value="">{t("search.allVaults")}</option>
                   {vaults.map((v) => (
                     <option key={v} value={v}>
                       {v}
@@ -227,7 +230,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
               <UndoWindow onDone={load} />
               <button className="btn btn-sm btn-ghost" onClick={load}>
                 <Icon name="refresh" size={14} />
-                Rafraîchir
+                {t("common.refresh")}
               </button>
             </div>
           </>
@@ -237,7 +240,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
           items.length === 0 ? (
             <Empty kind="history" go={go} />
           ) : (
-            <Empty>Aucune entrée ne correspond à ce filtre.</Empty>
+            <Empty>{t("history.noMatch")}</Empty>
           )
         ) : (
           <>
@@ -254,31 +257,31 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
                       </span>
                       <span className={`tag tag-${e.state}`}>{STATE_LABEL[e.state]}</span>
                       <span className="hist-vault">{e.vault_name ?? e.vault_id ?? "—"}</span>
-                      <span className="hist-files">{filesSummary(e)}</span>
-                      <time className="hist-date">{fmtDate(e.updated_at)}</time>
+                      <span className="hist-files">{filesSummary(e, t)}</span>
+                      <time className="hist-date">{fmtDate(e.updated_at, locale)}</time>
                     </button>
                     {open === e.job_id && (
                       <div className="hist-body">
                         <div className="row hist-actions">
                           {e.state === "applied" && e.files.some((f) => !f.reverted) && (
                             <button className="btn btn-sm" onClick={() => undo(e.job_id)}>
-                              Défaire ces écritures
+                              {t("history.undoThese")}
                             </button>
                           )}
                           {!isPurged(e) &&
                             (confirmPurge === e.job_id ? (
-                              <span className="row" role="alertdialog" aria-label="Confirmer la purge">
-                                <span className="muted">Ses écritures seront annulées et son archive brute supprimée.</span>
+                              <span className="row" role="alertdialog" aria-label={t("history.confirmPurge")}>
+                                <span className="muted">{t("history.purgeHint")}</span>
                                 <button className="btn btn-sm btn-danger" onClick={() => purge(e.job_id)}>
-                                  Confirmer
+                                  {t("history.confirm")}
                                 </button>
                                 <button className="btn btn-sm" onClick={() => setConfirmPurge(null)}>
-                                  Annuler
+                                  {t("common.cancel")}
                                 </button>
                               </span>
                             ) : (
                               <button className="btn btn-sm btn-ghost danger-text" onClick={() => setConfirmPurge(e.job_id)}>
-                                Purger
+                                {t("history.purge")}
                               </button>
                             ))}
                         </div>
@@ -290,21 +293,21 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
                             return (
                               <li key={`${f.vault}::${f.path}`} className="hist-file-row">
                                 <button className="hist-file-btn" onClick={() => setSel({ job: e.job_id, path: f.path, vault: fileVault })}>
-                                  <span className="tag">{KIND_LABEL[f.kind]}</span>
+                                  <span className="tag">{t(KIND_LABEL[f.kind])}</span>
                                   {showVaultBadge && <span className="tag">{f.vault_name ?? f.vault}</span>}
                                   <span>{f.path}</span>
-                                  {f.reverted && <span className="tag">annulé</span>}
+                                  {f.reverted && <span className="tag">{t("history.revertedTag")}</span>}
                                 </button>
                                 {canOpen(f) && fileVault && f.path.endsWith(".md") && (
                                   <button
                                     className="btn btn-sm"
                                     onClick={() => setPreviewNote({ vault: fileVault, path: f.path })}
                                   >
-                                    Aperçu
+                                    {t("search.preview")}
                                   </button>
                                 )}
                                 <button className="btn btn-sm" disabled={!canOpen(f)} onClick={() => openInObsidian(e.job_id, f.path, fileVault)}>
-                                  Ouvrir dans Obsidian
+                                  {t("search.openObsidian")}
                                 </button>
                               </li>
                             );
@@ -324,7 +327,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
               total={!serverPaged ? filtered.length : undefined}
               hasNext={hasNext}
               onPage={setPage}
-              label="Pagination de l'historique"
+              label={t("history.pagination")}
             />
           </>
         )}
@@ -335,21 +338,22 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
 }
 
 function HistoryDiffView({ path, diff }: { path: string; diff: HistoryDiff }) {
+  const { t } = useT();
   const rows = useMemo(() => diffLines(diff.before ?? "", diff.after ?? ""), [diff.before, diff.after]);
   const isDeleted = diff.after === null;
   return (
-    <div className="diff" role="region" aria-label={`Différences pour ${path}`}>
+    <div className="diff" role="region" aria-label={t("history.diffFor", { path })}>
       {isDeleted ? (
         <p className="empty" role="status">
-          Le fichier a été supprimé du coffre depuis l'écriture. La colonne de droite reflète l'état actuel sur disque.
+          {t("history.deletedSince")}
         </p>
       ) : diff.changed_since ? (
         <p className="empty" role="status">
-          Le fichier a été modifié depuis l'écriture. La colonne de droite reflète l'état actuel sur disque.
+          {t("history.modifiedSince")}
         </p>
       ) : (
         <p className="hint" style={{ marginBottom: 6 }}>
-          Comparaison : avant l'écriture vs état actuel sur disque.
+          {t("history.compare")}
         </p>
       )}
       {rows.map((l, k) => (

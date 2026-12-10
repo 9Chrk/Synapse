@@ -115,7 +115,7 @@ export function Palette({
         run: async () => {
           const r = await b!.undoHours(1);
           const { undoFeedback } = await import("../features/history/model");
-          const fb = undoFeedback(r);
+          const fb = undoFeedback(r, L.t);
           toast(fb.text, fb.level);
         },
       },
