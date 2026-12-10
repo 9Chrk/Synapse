@@ -1,7 +1,12 @@
+import type { frCore } from "./fr";
 import type { Dict } from "./index";
+import { common } from "./screens/common";
+import { shell } from "./screens/shell";
+import { vaults } from "./screens/vaults";
 
 // Traduction anglaise : `Dict` impose exactement les clés de `fr.ts` (ni manque, ni surplus).
-export const en: Dict = {
+/** Traduction du socle (`frCore`). */
+const core: { [K in keyof typeof frCore]: string } = {
   "nav.home": "Home",
   "nav.home.blurb": "Your note brain and live activity.",
   "nav.search": "Search",
@@ -111,4 +116,13 @@ export const en: Dict = {
   "updates.later": "Later",
   "updates.hideLabel": "Hide until next launch",
   "updates.available": "is available",
+};
+
+/** Dictionnaire complet : socle puis dictionnaires d'écran (`screens/`). */
+export const en: Dict = {
+  ...core,
+  ...common.en,
+  ...shell.en,
+  ...vaults.en,
+  // @screens-en
 };

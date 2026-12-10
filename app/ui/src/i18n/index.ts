@@ -1,6 +1,5 @@
-import { useEffect, useMemo } from "react";
+import { createContext, useContext, useEffect, useMemo } from "react";
 import type { Page, Section } from "../nav";
-import { useSyMaybe } from "../store";
 import { en } from "./en";
 import { fr } from "./fr";
 
@@ -44,9 +43,12 @@ export function navText(lang: Lang) {
   };
 }
 
+/** Langue courante, fournie par `SyProvider` depuis le profil ; français hors fournisseur (tests, écrans isolés). */
+export const LangContext = createContext<Lang>("fr");
+
 /** Hook de traduction : langue du profil chargé, `t()`, libellés de navigation ; pose `<html lang>`. */
 export function useT() {
-  const lang = langOf(useSyMaybe()?.profile?.app?.language);
+  const lang = useContext(LangContext);
   useEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);

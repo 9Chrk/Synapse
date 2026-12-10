@@ -3,6 +3,7 @@ import { api, type Backend, type Event, type Job, type PresetInfo, type ProfileJ
 import { subscribeWithRetry } from "./ipc/eventChannel";
 import type { SceneState } from "./ascii/engine";
 import { fxRipple } from "./ascii/bus";
+import { LangContext, langOf } from "./i18n";
 
 export interface ToastAction {
   label: string;
@@ -331,7 +332,11 @@ export function SyProvider({ children }: { children: ReactNode }) {
     [b, status, thermal, jobs, feed, scene, profile, setCachedProfile, presets, setCachedPresets, refresh, toast, globalPaused, ready, startupError, retryStartup, lastSyncedAt, syncError, recovery, tourRequest, startTour],
   );
 
-  return <C.Provider value={ctxValue}>{children}</C.Provider>;
+  return (
+    <C.Provider value={ctxValue}>
+      <LangContext.Provider value={langOf(profile?.app?.language)}>{children}</LangContext.Provider>
+    </C.Provider>
+  );
 }
 
 /** Contexte Synapse ou `null` hors `SyProvider` (composants testés isolément, ex. i18n). */
