@@ -307,7 +307,7 @@ export function Llm() {
                     setPricingOpen((v) => !v);
                   }}
                 >
-                  {pricingOpen ? "Masquer pricing.toml" : "Modifier pricing.toml"}
+                  {t(pricingOpen ? "llm.pricingHide" : "llm.pricingEdit")}
                 </button>
               </div>
               {pricingFile && <span className="hint mono">{pricingFile.path}</span>}

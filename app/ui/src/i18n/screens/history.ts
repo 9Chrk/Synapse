@@ -37,6 +37,8 @@ export const history = screen(
     "history.reverted": "{n} écriture(s) annulée(s)",
     "history.conflicts": "{n} conflit(s) non annulé(s) : {list}",
     "history.errors": "{n} erreur(s) : {list}",
+    "history.confirmWindow": "Confirmer {w} ?",
+    "history.week": "7 j",
     // @fr-end
   },
   {
@@ -74,6 +76,8 @@ export const history = screen(
     "history.reverted": "{n} write(s) undone",
     "history.conflicts": "{n} conflict(s) not undone: {list}",
     "history.errors": "{n} error(s): {list}",
+    "history.confirmWindow": "Confirm {w}?",
+    "history.week": "7 d",
     // @en-end
   },
 );

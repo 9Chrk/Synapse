@@ -132,6 +132,8 @@ export const llm = screen(
     "llm.keySaved": "Clé enregistrée dans le trousseau de l'OS",
     "llm.keyPlaceholder": "clé API (écriture seule)",
     "llm.keyLabel": "Clé API {provider}",
+    "llm.pricingHide": "Masquer pricing.toml",
+    "llm.pricingEdit": "Modifier pricing.toml",
     // @fr-end
   },
   {
@@ -264,6 +266,8 @@ export const llm = screen(
     "llm.keySaved": "Key saved in the OS keychain",
     "llm.keyPlaceholder": "API key (write-only)",
     "llm.keyLabel": "API key {provider}",
+    "llm.pricingHide": "Hide pricing.toml",
+    "llm.pricingEdit": "Edit pricing.toml",
     // @en-end
   },
 );

@@ -120,7 +120,7 @@ const RuleItem = memo(function RuleItem({
         </button>
         <div className="row rule-quick-acts">
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => onToggle(index)}>
-            {expanded ? "Fermer" : "Modifier"}
+            {t(expanded ? "common.close" : "common.edit")}
           </button>
           <button type="button" className="btn btn-sm btn-ghost" onClick={() => onMove(index, -1)} disabled={index === 0} aria-label={t("routing.moveUp")}>
             ↑

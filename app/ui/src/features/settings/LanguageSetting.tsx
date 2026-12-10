@@ -33,7 +33,7 @@ export function LanguageSetting() {
       </div>
       <div className="segmented" role="group" aria-label={t("settings.language")}>
         {LANGS.map(([id, label]) => (
-          <button key={id} type="button" lang={id} aria-pressed={lang === id} onClick={() => pick(id)}>
+          <button key={id} type="button" lang={id} translate="no" aria-pressed={lang === id} onClick={() => pick(id)}>
             {label}
           </button>
         ))}

@@ -16,6 +16,8 @@ import { machine } from "./screens/machine";
 import { queue } from "./screens/queue";
 import { audit } from "./screens/audit";
 import { notif } from "./screens/notif";
+import { splash } from "./screens/splash";
+import { recovery } from "./screens/recovery";
 
 // Traduction anglaise : `Dict` impose exactement les clés de `fr.ts` (ni manque, ni surplus).
 /** Traduction du socle (`frCore`). */
@@ -150,5 +152,7 @@ export const en: Dict = {
   ...queue.en,
   ...audit.en,
   ...notif.en,
+  ...splash.en,
+  ...recovery.en,
   // @screens-en
 };

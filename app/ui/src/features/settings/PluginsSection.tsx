@@ -162,7 +162,7 @@ export function PluginsSection() {
                           className="switch"
                           role="switch"
                           aria-checked={checked}
-                          aria-label={`Activer ${p.name} sur ${pipe}`}
+                          aria-label={t("settings.enablePluginOn", { name: p.name, pipeline: pipe })}
                           disabled={Boolean(p.error) || busyKey === key}
                           onClick={() => void toggle(p.name, pipe, !checked)}
                         />

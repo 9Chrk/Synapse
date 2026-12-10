@@ -18,6 +18,11 @@ export const shell = screen(
     "shell.dropHint": "Ils seront ingérés et aiguillés automatiquement vers le bon coffre.",
     "shell.reloadApp": "Recharger l’application",
     "shell.refreshFailed": "Actualisation impossible",
+    "shell.failSegOne": "{n} échec · voir",
+    "shell.failSegMany": "{n} échecs · voir",
+    "shell.idle": "veille · {v} coffre(s) · {m} modèle(s) · rien en cours",
+    "shell.connecting": "connexion au cœur…",
+    "shell.liveLog": "Journal en direct",
     // @fr-end
   },
   {
@@ -36,6 +41,11 @@ export const shell = screen(
     "shell.dropHint": "They'll be ingested and routed to the right vault automatically.",
     "shell.reloadApp": "Reload the app",
     "shell.refreshFailed": "Refresh failed",
+    "shell.failSegOne": "{n} failure · see",
+    "shell.failSegMany": "{n} failures · see",
+    "shell.idle": "idle · {v} vault(s) · {m} model(s) · nothing running",
+    "shell.connecting": "connecting to the core…",
+    "shell.liveLog": "Live log",
     // @en-end
   },
 );

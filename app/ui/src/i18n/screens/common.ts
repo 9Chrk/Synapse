@@ -56,6 +56,10 @@ export const common = screen(
     "common.stateFailed": "échec",
     "common.stateCancelled": "annulé",
     "common.stateSkipped": "ignoré",
+    "common.stageTitle": "étape : {label}",
+    "common.stageOf": "étape {n} sur {total} : {label}",
+    "common.ofTotal": " sur {total}",
+    "common.page": "page {n}",
     // @fr-end
   },
   {
@@ -112,6 +116,10 @@ export const common = screen(
     "common.stateFailed": "failed",
     "common.stateCancelled": "cancelled",
     "common.stateSkipped": "skipped",
+    "common.stageTitle": "stage: {label}",
+    "common.stageOf": "stage {n} of {total}: {label}",
+    "common.ofTotal": " of {total}",
+    "common.page": "page {n}",
     // @en-end
   },
 );

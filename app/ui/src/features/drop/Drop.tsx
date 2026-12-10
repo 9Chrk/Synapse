@@ -8,14 +8,14 @@ import type { ScreenProps } from "../../nav";
 import { Logo } from "../../brand/Logo";
 import { fxRipple } from "../../ascii/bus";
 import { recentDrops, splitPaths, timeAgo } from "./model";
-import { translate, useT, type TFn } from "../../i18n";
+import { translate, useT, type Key, type TFn } from "../../i18n";
 import "./drop.css";
 
 type Tab = "files" | "paths" | "text";
-const TABS: { id: Tab; label: string; icon: IconName }[] = [
-  { id: "files", label: "Fichiers", icon: "drop" },
-  { id: "paths", label: "Chemins", icon: "link" },
-  { id: "text", label: "Texte", icon: "pencil" },
+const TABS: { id: Tab; label: Key; icon: IconName }[] = [
+  { id: "files", label: "drop.tabFiles", icon: "drop" },
+  { id: "paths", label: "drop.tabPaths", icon: "link" },
+  { id: "text", label: "drop.tabText", icon: "pencil" },
 ];
 
 /** Résumé concis d'un `DropReport` (SY-05) pour le toast. */
@@ -362,23 +362,23 @@ export function Drop({ go }: ScreenProps) {
         <section className="panel dp-composer" aria-label={t("drop.newDrop")} aria-busy={busy} data-tour="dropzone">
           <header className="dp-head">
             <div className="segmented dp-tabs" role="tablist" aria-label={t("drop.dropType")}>
-              {TABS.map((t) => (
+              {TABS.map((tb) => (
                 <button
-                  key={t.id}
+                  key={tb.id}
                   ref={(el) => {
-                    tabRefs.current[t.id] = el;
+                    tabRefs.current[tb.id] = el;
                   }}
                   type="button"
                   role="tab"
-                  id={`dp-tab-${t.id}`}
-                  aria-selected={tab === t.id}
+                  id={`dp-tab-${tb.id}`}
+                  aria-selected={tab === tb.id}
                   aria-controls="dp-panel"
-                  tabIndex={tab === t.id ? 0 : -1}
-                  onClick={() => setTab(t.id)}
+                  tabIndex={tab === tb.id ? 0 : -1}
+                  onClick={() => setTab(tb.id)}
                   onKeyDown={onTabKey}
                 >
-                  <Icon name={t.icon} size={14} />
-                  {t.label}
+                  <Icon name={tb.icon} size={14} />
+                  {t(tb.label)}
                 </button>
               ))}
             </div>

@@ -16,7 +16,7 @@ const PAGE = 50;
 const WINDOWS = [
   { h: 1, label: "1 h" },
   { h: 24, label: "24 h" },
-  { h: 24 * 7, label: "7 j" },
+  { h: 24 * 7, label: "7 d" },
 ];
 
 /** Annuler par période (ex-Réglages) : deux clics, le second confirme. Les fichiers modifiés depuis sont signalés. */
@@ -48,7 +48,7 @@ function UndoWindow({ onDone }: { onDone: () => void }) {
               .catch((e) => toast(String(e), "error"));
           }}
         >
-          {armed === w.h ? `Confirmer ${w.label} ?` : w.label}
+          {armed === w.h ? t("history.confirmWindow", { w: w.h === 168 ? t("history.week") : w.label }) : w.h === 168 ? t("history.week") : w.label}
         </button>
       ))}
     </div>
@@ -187,7 +187,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
               <div className="chips" role="tablist" aria-label={t("history.filterState")}>
                 {(
                   [
-                    ["all", "Tous"],
+                    ["all", t("common.all")],
                     ["applied", t("history.applied")],
                     ["failed", t("history.failed")],
                     ["skipped", t("history.skipped")],

@@ -1,3 +1,4 @@
+import { useT } from "../i18n";
 /** Barre de pagination légère permettant de garder < 100 nœuds DOM rendus simultanément. */
 export function Pager({
   page,
@@ -16,6 +17,7 @@ export function Pager({
   onPage: (next: number) => void;
   label?: string;
 }) {
+  const { t } = useT();
   const start = page * pageSize + 1;
   const end = page * pageSize + count;
   const nextAvailable = hasNext ?? (total !== undefined ? end < total : count >= pageSize);
@@ -25,14 +27,14 @@ export function Pager({
     <nav className="row" aria-label={label} style={{ marginTop: 12, justifyContent: "space-between" }}>
       <span className="muted">
         {count > 0 ? `${start}–${end}` : "0"}
-        {total !== undefined && total > 0 ? ` sur ${total}` : ""} · page {page + 1}
+        {total !== undefined && total > 0 ? t("common.ofTotal", { total }) : ""} · {t("common.page", { n: page + 1 })}
       </span>
       <div className="row" style={{ gap: 6 }}>
         <button type="button" className="btn btn-sm" disabled={page === 0} onClick={() => onPage(Math.max(0, page - 1))}>
-          Précédent
+          {t("common.previous")}
         </button>
         <button type="button" className="btn btn-sm" disabled={!nextAvailable} onClick={() => onPage(page + 1)}>
-          Suivant
+          {t("common.next")}
         </button>
       </div>
     </nav>

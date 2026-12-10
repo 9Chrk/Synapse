@@ -60,6 +60,9 @@ export const home = screen(
     "home.idleDrop": "Déposer un fichier",
     "home.idleOr": "ou",
     "home.idleWatch": "suivre un dossier",
+    "home.cortexDown": "Cortex indisponible",
+    "home.cortexNoWebgl": "Le cerveau 3D a besoin de WebGL, indisponible ici.",
+    "home.cortexEmpty": "Aucun coffre pour l'instant.",
     // @fr-end
   },
   {
@@ -120,6 +123,9 @@ export const home = screen(
     "home.idleDrop": "Drop a file",
     "home.idleOr": "or",
     "home.idleWatch": "watch a folder",
+    "home.cortexDown": "Cortex unavailable",
+    "home.cortexNoWebgl": "The 3D brain needs WebGL, unavailable here.",
+    "home.cortexEmpty": "No vault yet.",
     // @en-end
   },
 );

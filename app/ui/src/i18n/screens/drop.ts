@@ -64,6 +64,9 @@ export const drop = screen(
     "drop.textQueuedTo": "Texte « {title} » ajouté à la file vers « {vault} »",
     "drop.chars": "{n} caractères",
     "drop.secretsMasked": "Les secrets sont masqués, puis le texte est traité comme un fichier.",
+    "drop.tabFiles": "Fichiers",
+    "drop.tabPaths": "Chemins",
+    "drop.tabText": "Texte",
     // @fr-end
   },
   {
@@ -128,6 +131,9 @@ export const drop = screen(
     "drop.textQueuedTo": "Text “{title}” added to the queue for “{vault}”",
     "drop.chars": "{n} characters",
     "drop.secretsMasked": "Secrets are masked, then the text is handled like a file.",
+    "drop.tabFiles": "Files",
+    "drop.tabPaths": "Paths",
+    "drop.tabText": "Text",
     // @en-end
   },
 );
