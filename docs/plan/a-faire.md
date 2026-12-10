@@ -114,7 +114,7 @@ flowchart LR
 ---
 
 ### T-025 · Migrer les écrans restants vers l'i18n FR / EN
-- statut : à faire
+- statut : fait (2026-12-10, voir `fait.md`)
 - propriétaire : —
 - dépend de : T-021
 - phase : 6

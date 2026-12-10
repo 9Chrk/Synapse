@@ -1,5 +1,11 @@
 # Progression — Synapse
 
+## 2026-12-10 · `T-025` (i18n de tous les écrans)
+
+- **Fait** : chaque écran lit ses textes via `useT()` ; dictionnaires par écran dans `app/ui/src/i18n/screens/` ; tables de libellés stockées en clés (`Key`) et traduites à l'affichage ; aides pures avec paramètre `t: TFn = frT` ; contenus longs en double fichier (`glossary.en.ts`, `empty.en.ts`, `tour/steps.en.ts`, `howto/steps.en.ts`) avec tests de parité ; heures et nombres dans la locale de l'interface ; toasts du store suivant la langue. Contenu fourni par le moteur marqué `data-i18n-data`.
+- **Vérifié** : `english.test.tsx` (menu, onglets, guide, notifications, palette, visite, questionnaire), 403 tests UI, `just lint`, `just test`.
+- **Suite** : `T-023`, puis préparation de `T-024`. `T-018` attend la DA.
+
 ## 2026-12-10 · `T-022` (aide intégrée, visite guidée et captures automatisées)
 
 - **Fait** : glossaire, états vides (`plugins`) et « Comment ça marche » couvrent les fonctions de la V2 ; test `features/tour/steps.test.ts` (chaque cible `data-tour` posée dans un écran) ; le test du glossaire lit aussi `help` sur `Block` ; `scripts/capture-screenshots.sh` + `just captures` régénèrent `docs/captures/*.jpg` depuis `dev:mock` en headless (`agent-browser`, 1280×800).
