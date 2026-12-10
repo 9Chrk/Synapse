@@ -7,6 +7,8 @@ import { fr } from "./fr";
 export type Key = keyof typeof fr;
 /** Dictionnaire complet d'une langue. */
 export type Dict = Record<Key, string>;
+/** Fonction de traduction passée aux helpers hors composant (`useT().t`). */
+export type TFn = (key: Key, vars?: Record<string, string | number>) => string;
 /** Langues de l'interface (`profile.app.language`). */
 export type Lang = "fr" | "en";
 

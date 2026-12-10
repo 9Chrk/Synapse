@@ -3,6 +3,7 @@ import type { Dict } from "./index";
 import { common } from "./screens/common";
 import { shell } from "./screens/shell";
 import { vaults } from "./screens/vaults";
+import { review } from "./screens/review";
 
 // Traduction anglaise : `Dict` impose exactement les clés de `fr.ts` (ni manque, ni surplus).
 /** Traduction du socle (`frCore`). */
@@ -124,5 +125,6 @@ export const en: Dict = {
   ...common.en,
   ...shell.en,
   ...vaults.en,
+  ...review.en,
   // @screens-en
 };
