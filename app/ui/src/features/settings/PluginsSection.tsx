@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { PluginTestResult, PluginsOverview } from "../../ipc/api";
 import { useSy } from "../../store";
 import { Empty, LoadingBlock, Panel } from "../../components/ui";
+import { useT } from "../../i18n";
 
 const DEFAULT_SAMPLES: Record<string, string> = {
   "normaliser-frontmatter":
@@ -22,6 +23,7 @@ function isPresetSample(text: string): boolean {
 
 /** Gestionnaire de plugins WASM : découverte, activation par pipeline et test en bac à sable `wasmi`. */
 export function PluginsSection() {
+  const { t } = useT();
   const { b, toast } = useSy();
   const hasPluginsApi = typeof b?.listPlugins === "function";
 
@@ -74,7 +76,7 @@ export function PluginsSection() {
     try {
       const next = await b.togglePlugin(name, pipeline, enabled);
       setOverview(next);
-      toast(`Plugin ${name} ${enabled ? "activé" : "désactivé"} sur ${pipeline}`, "ok");
+      toast(t(enabled ? "settings.pluginOnFor" : "settings.pluginOffFor", { name, pipeline }), "ok");
     } catch (e) {
       toast(e instanceof Error ? e.message : String(e), "error");
     } finally {
@@ -100,21 +102,21 @@ export function PluginsSection() {
 
   return (
     <Panel
-      title="Plugins WASM"
+      title={t("settings.plugins")}
       actions={
         <button type="button" className="btn btn-sm" onClick={() => void load()} disabled={loading}>
-          Actualiser
+          {t("settings.refresh")}
         </button>
       }
     >
       <p className="hint" style={{ marginBottom: 12 }}>
-        Transformations texte → texte exécutées après <code>redact</code> dans le bac à sable <code>wasmi</code> (aucun import réseau, système ou fichier ; carburant et mémoire bornés).
+        {t("settings.pluginsIntro1")} <code>redact</code> {t("settings.pluginsIntro2")} <code>wasmi</code> {t("settings.pluginsIntro3")}
       </p>
 
-      {loading && !overview && <LoadingBlock label="Chargement des plugins…" rows={2} />}
+      {loading && !overview && <LoadingBlock label={t("settings.pluginsLoading")} rows={2} />}
       {loadErr && (
         <div className="callout warn" role="alert">
-          Impossible de lister les plugins : {loadErr}
+          {t("settings.pluginsError")} {loadErr}
         </div>
       )}
 
@@ -131,11 +133,11 @@ export function PluginsSection() {
                   <b>{p.name}</b>
                   {p.version && <span className="muted">v{p.version}</span>}
                   <span className={p.enabled ? "tag ok" : "tag"}>{p.enabled ? "Actif" : "Inactif"}</span>
-                  <span className="badge">{p.user_installed ? "Utilisateur" : "Intégré"}</span>
+                  <span className="badge">{p.user_installed ? "Utilisateur" : t("settings.builtIn")}</span>
                   <span className="badge">{p.stage}</span>
                 </div>
                 <button type="button" className="btn btn-sm" onClick={() => selectPlugin(p.name)} disabled={Boolean(p.error)}>
-                  Tester
+                  {t("common.test")}
                 </button>
               </div>
               {p.description && <p className="hint">{p.description}</p>}
@@ -177,10 +179,10 @@ export function PluginsSection() {
       {overview && overview.plugins.length > 0 && (
         <div className="plugin-tester">
           <div className="plugin-tester-head">
-            <b>Essai en bac à sable (Entrée → Sortie)</b>
+            <b>{t("settings.sandboxTitle")}</b>
             <div className="row" style={{ gap: 8 }}>
               <select
-                aria-label="Plugin à tester"
+                aria-label={t("settings.pluginToTest")}
                 value={testName}
                 onChange={(e) => selectPlugin(e.target.value)}
               >
@@ -196,16 +198,16 @@ export function PluginsSection() {
                 disabled={!testName || testing}
                 onClick={() => void runTest()}
               >
-                {testing ? "Exécution…" : "Exécuter en bac à sable"}
+                {testing ? t("settings.running") : t("settings.runSandbox")}
               </button>
             </div>
           </div>
 
           <div className="plugin-io">
             <label>
-              <span className="muted">Entrée</span>
+              <span className="muted">{t("settings.input")}</span>
               <textarea
-                aria-label="Texte d'entrée du plugin"
+                aria-label={t("settings.inputLabel")}
                 className="code"
                 rows={7}
                 spellCheck={false}
@@ -215,10 +217,10 @@ export function PluginsSection() {
             </label>
             <div className="plugin-out">
               <div className="plugin-out-head">
-                <span className="muted">Sortie</span>
+                <span className="muted">{t("settings.output")}</span>
                 {result && (
                   <span className="badge">
-                    {result.duration_ms} ms · {result.changed ? "modifié" : "inchangé"}
+                    {result.duration_ms} ms · {result.changed ? t("settings.changed") : t("settings.unchanged")}
                   </span>
                 )}
               </div>
@@ -227,7 +229,7 @@ export function PluginsSection() {
                   {testErr}
                 </div>
               )}
-              <pre className="pre">{result ? result.output : "Cliquez sur « Exécuter en bac à sable » pour voir le résultat."}</pre>
+              <pre className="pre">{result ? result.output : t("settings.runHint")}</pre>
             </div>
           </div>
         </div>

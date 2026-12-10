@@ -10,9 +10,11 @@ import { PluginsSection } from "./PluginsSection";
 import { CliInstallCard } from "./CliInstallCard";
 import { LanguageSetting } from "./LanguageSetting";
 import { UpdatesPanel } from "../updates/UpdatesPanel";
+import { useT } from "../../i18n";
 
 /** Réglages : 1) Apparence & Interface, 2) Configuration & Prise en main, 3) Avancé (profil TOML replié par défaut). */
 export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass, go }: ScreenProps) {
+  const { t } = useT();
   const { b, toast, refresh, startTour } = useSy();
   const [toml, setToml] = useState("");
   const [loaded, setLoaded] = useState(false);
@@ -64,7 +66,7 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
         if (typeof b.getProfile === "function") {
           b.getProfile().then((text) => setToml(text)).catch(() => {});
         }
-        toast(saved ? "Capture Web HTTPS activée (SSRF gardée, auditée)" : "Capture Web HTTPS désactivée", "ok");
+        toast(saved ? t("settings.webOn") : t("settings.webOff"), "ok");
         refresh();
       })
       .catch((e) => toast(String(e), "error"));
@@ -76,7 +78,7 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
     try {
       const saved = await b?.setLaunchAtLogin?.(next);
       setLaunchAtLoginState(saved ?? next);
-      toast(next ? "Lancement au démarrage activé" : "Lancement au démarrage désactivé", "ok");
+      toast(next ? t("settings.autostartOn") : t("settings.autostartOff"), "ok");
       refresh();
     } catch (e) {
       toast(String(e), "error");
@@ -90,7 +92,7 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
       const prof = await b.profileJson();
       await b.saveProfileJson({ ...prof, app: { ...prof.app, auto_sync_remote: next } });
       setAutoSyncRemote(next);
-      toast(next ? "Synchro Git distante automatique activée" : "Synchro Git distante automatique coupée", "ok");
+      toast(next ? t("settings.gitSyncOn") : t("settings.gitSyncOff"), "ok");
       refresh();
     } catch (e) {
       toast(String(e), "error");
@@ -100,7 +102,7 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
   const handleExportProfile = async () => {
     try {
       const saved = await b?.exportProfile?.();
-      if (saved) toast(`Profil exporté : ${saved}`, "ok");
+      if (saved) toast(t("settings.profileExported", { saved }), "ok");
     } catch (e) {
       toast(String(e), "error");
     }
@@ -112,7 +114,7 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
       if (!loadedPath) return;
       const nextToml = await b?.getProfile();
       if (typeof nextToml === "string") setToml(nextToml);
-      toast(`Profil importé : ${loadedPath}`, "ok");
+      toast(t("settings.profileImported", { loadedPath }), "ok");
       refresh();
     } catch (e) {
       toast(String(e), "error");
@@ -121,37 +123,37 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
 
   return (
     <div className="stack">
-      <Panel title="Apparence et interface">
+      <Panel title={t("settings.appearance")}>
         <div className="settings-rows">
           <LanguageSetting />
           <div className="setting">
             <div>
-              <b>Liquid Glass (Apple)</b>
+              <b>{t("settings.liquid")}</b>
               <p className="hint">
-                Surfaces en verre translucide façon macOS, reflets spéculaires et barres flottantes. Désactivé par défaut ; respecte « Réduire la transparence ».
+                {t("settings.liquidHint")}
               </p>
             </div>
             <button
               className="switch"
               role="switch"
               aria-checked={liquidGlass}
-              aria-label="Liquid Glass (Apple)"
+              aria-label={t("settings.liquid")}
               onClick={() => setLiquidGlass?.(!liquidGlass)}
             />
           </div>
           <div className="setting">
             <div>
-              <b>Fond ASCII animé</b>
-              <p className="hint">Réagit à la souris et à l'activité. S'arrête fenêtre masquée et respecte « réduire les animations ».</p>
+              <b>{t("settings.ascii")}</b>
+              <p className="hint">{t("settings.asciiHint")}</p>
             </div>
-            <button className="switch" role="switch" aria-checked={ascii} aria-label="Fond ASCII animé" onClick={() => setAscii(!ascii)} />
+            <button className="switch" role="switch" aria-checked={ascii} aria-label={t("settings.ascii")} onClick={() => setAscii(!ascii)} />
           </div>
           <div className="setting">
             <div>
-              <b>Gravure de la Recherche</b>
-              <p className="hint">Teinte du fond gravé en ASCII derrière la barre de recherche.</p>
+              <b>{t("settings.engraving")}</b>
+              <p className="hint">{t("settings.engravingHint")}</p>
             </div>
-            <div className="segmented" role="group" aria-label="Teinte de la gravure">
+            <div className="segmented" role="group" aria-label={t("settings.engravingTint")}>
               {TINTS.map(([id, label]) => (
                 <button key={id} aria-pressed={tint === id} onClick={() => pickTint(id)}>
                   {label}
@@ -162,91 +164,91 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
         </div>
       </Panel>
 
-      <Panel title="Configuration et prise en main" tour="tour-restart">
+      <Panel title={t("settings.setup")} tour="tour-restart">
         <div className="settings-rows">
           <div className="setting">
             <div>
-              <b>Capture Web (URL HTTPS)</b>
+              <b>{t("settings.webCapture")}</b>
               <p className="hint">
-                Autorise la capture d'articles Web depuis Déposer ou la CLI (opt-in, HTTPS seul, garde-fou SSRF strict et journalisé dans Audit).
+                {t("settings.webCaptureHint")}
               </p>
             </div>
             <button
               className="switch"
               role="switch"
               aria-checked={allowUrlFetch}
-              aria-label="Capture Web (URL HTTPS)"
+              aria-label={t("settings.webCapture")}
               onClick={toggleAllowUrlFetch}
             />
           </div>
           <div className="setting">
             <div>
-              <b>Synchronisation Git distante automatique</b>
+              <b>{t("settings.gitSync")}</b>
               <p className="hint">
-                Au démarrage puis toutes les 20 minutes, tire et pousse les coffres autorisés (« Synchroniser avec origin », hors contenu secret).
+                {t("settings.gitSyncHint")}
               </p>
             </div>
             <button
               className="switch"
               role="switch"
               aria-checked={autoSyncRemote}
-              aria-label="Synchronisation Git distante automatique"
+              aria-label={t("settings.gitSync")}
               onClick={toggleAutoSyncRemote}
             />
           </div>
           <div className="setting">
             <div>
-              <b>Lancer au démarrage (minimisé dans la barre de menus)</b>
+              <b>{t("settings.autostart")}</b>
               <p className="hint">
-                Démarre Synapse en arrière-plan à l'ouverture de session pour absorber les captures et dossiers suivis sans ouvrir la fenêtre.
+                {t("settings.autostartHint")}
               </p>
             </div>
             <button
               className="switch"
               role="switch"
               aria-checked={launchAtLogin}
-              aria-label="Lancer au démarrage (minimisé dans la barre de menus)"
+              aria-label={t("settings.autostart")}
               onClick={toggleLaunchAtLogin}
             />
           </div>
           <div className="setting">
             <div>
-              <b>Partager ou restaurer la configuration</b>
-              <p className="hint">Exporte ou importe un profil complet au format TOML, sans aucune clé API (les secrets restent dans le trousseau OS).</p>
+              <b>{t("settings.share")}</b>
+              <p className="hint">{t("settings.shareHint")}</p>
             </div>
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <button className="btn" onClick={handleExportProfile}>
-                Exporter mon profil (sans secrets)
+                {t("settings.exportProfile")}
               </button>
               <button className="btn" onClick={handleImportProfile}>
-                Importer un profil
+                {t("settings.importProfile")}
               </button>
             </div>
           </div>
           <div className="setting">
             <div>
-              <b>Assistant de configuration</b>
+              <b>{t("settings.wizard")}</b>
               <p className="hint">
-                Refais le questionnaire pour régénérer tes coffres, règles et modèles selon ton usage. Ton profil actuel reste intact jusqu'à validation.
+                {t("settings.wizardHint")}
               </p>
             </div>
             <button className="btn btn-primary" onClick={() => go("onboarding")}>
-              Lancer ✦
+              {t("settings.launch")}
             </button>
           </div>
           <div className="setting">
             <div>
-              <b>Guide d'utilisation</b>
-              <p className="hint">Comprendre en un coup d'œil comment Synapse ingère, aiguille et écrit dans tes coffres.</p>
+              <b>{t("settings.guide")}</b>
+              <p className="hint">{t("settings.guideHint")}</p>
             </div>
             <button className="btn" onClick={() => go("howto")}>
-              Comment ça marche
+              {t("settings.howto")}
             </button>
           </div>
           <div className="setting">
             <div>
-              <b>Visite interactive de l'interface</b>
-              <p className="hint">Tour guidé étape par étape pour retrouver où se trouve chaque écran (quittable avec Échap).</p>
+              <b>{t("settings.tour")}</b>
+              <p className="hint">{t("settings.tourHint")}</p>
             </div>
             <button className="btn" onClick={startTour}>
               {TOUR_UI.restart}
@@ -261,18 +263,18 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
 
       <PluginsSection />
 
-      <Panel title="Avancé — Profil TOML">
+      <Panel title={t("settings.advanced")}>
         <p className="hint" style={{ marginBottom: 10 }}>
-          Édition directe de <code>profile.toml</code> (aucun secret stocké ici : les clés API restent dans le trousseau de l'OS).
+          {t("settings.tomlIntro1")} <code>profile.toml</code> {t("settings.tomlIntro2")}
         </p>
         {loadError && (
           <div className="callout warn" role="alert" style={{ marginBottom: 10 }}>
-            Impossible de charger le profil : {loadError}
+            {t("settings.profileLoadError")} {loadError}
           </div>
         )}
         <details className="toml-details" open={Boolean(loadError)}>
           <summary>
-            Afficher l'éditeur TOML brut
+            {t("settings.showToml")}
           </summary>
           <div className="row" style={{ justifyContent: "flex-end", marginBottom: 8 }}>
             <button
@@ -281,14 +283,14 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
               onClick={() =>
                 b!
                   .saveProfile(toml)
-                  .then(() => (toast("Profil enregistré et validé", "ok"), refresh()))
+                  .then(() => (toast(t("settings.profileSaved"), "ok"), refresh()))
                   .catch((e) => toast(String(e), "error"))
               }
             >
-              Valider et enregistrer
+              {t("settings.validateSave")}
             </button>
           </div>
-          <textarea className="code" rows={20} spellCheck={false} value={toml} onChange={(e) => setToml(e.target.value)} aria-label="Profil TOML" />
+          <textarea className="code" rows={20} spellCheck={false} value={toml} onChange={(e) => setToml(e.target.value)} aria-label={t("settings.tomlLabel")} />
         </details>
       </Panel>
     </div>
