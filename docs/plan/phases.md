@@ -42,7 +42,7 @@ timeline
 ## Vague 3 — Pixel-perfect, accessibilité, performance & distribution (V3)
 
 - [ ] Audit & polish pixel-perfect des 16 écrans (clair/sombre, responsive, zéro warning build) — `T-018`
-- [ ] Accessibilité WCAG AA complète & navigation 100 % clavier — `T-019`
+- [x] Accessibilité WCAG AA complète & navigation 100 % clavier — `T-019` (#27)
 - [x] Performance gros coffres (10 000+ notes), virtualisation & sobriété Cortex 3D — `T-020` (PR #19)
 - [ ] Support i18n propre (FR / EN) & polissage natif macOS / Windows / Linux — `T-021`
 - [ ] Visite guidée (`Tour`), centre d’aide (`Howto`) & script de captures README — `T-022`

@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSy } from "../store";
 import { Icon } from "./Icon";
 import { MarkdownView } from "./MarkdownView";
+import { useFocusTrap } from "./useFocusTrap";
 
 export interface NoteTarget {
   vault: string;
@@ -32,17 +33,9 @@ export function NoteDrawer({ note, onClose, onNavigate }: { note: NoteTarget | n
     };
   }, [b, note]);
 
-  useEffect(() => {
-    if (!note) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [note, onClose]);
+  // Piège de focus : Tab reste dans le tiroir, Échap ferme, le focus revient au déclencheur (T-019).
+  const panelRef = useRef<HTMLElement>(null);
+  useFocusTrap(panelRef, { active: !!note, onEscape: onClose });
 
   if (!note) return null;
 
@@ -67,7 +60,7 @@ export function NoteDrawer({ note, onClose, onNavigate }: { note: NoteTarget | n
 
   return (
     <div className="note-drawer-backdrop" onClick={onClose}>
-      <aside className="note-drawer" role="dialog" aria-modal="true" aria-label={`Aperçu : ${displayTitle}`} onClick={(e) => e.stopPropagation()}>
+      <aside ref={panelRef} tabIndex={-1} className="note-drawer" role="dialog" aria-modal="true" aria-label={`Aperçu : ${displayTitle}`} onClick={(e) => e.stopPropagation()}>
         <header className="note-drawer-head">
           <div className="note-drawer-title">
             <h2>{displayTitle}</h2>

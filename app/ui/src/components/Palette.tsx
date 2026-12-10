@@ -21,16 +21,19 @@ const MOD = IS_MAC ? "⌘" : "Ctrl+";
 export function Palette({
   onClose,
   go,
+  initialQuery = "",
   liquidGlass = false,
   setLiquidGlass,
 }: {
   onClose: () => void;
   go: (s: ScreenId) => void;
+  /** Filtre initial (ex. « Raccourcis » ouvert par la touche `?`). */
+  initialQuery?: string;
   liquidGlass?: boolean;
   setLiquidGlass?: (v: boolean) => void;
 }) {
   const { b, globalPaused, refresh, toast, status, startTour } = useSy();
-  const [q, setQ] = useState("");
+  const [q, setQ] = useState(initialQuery);
   const [sel, setSel] = useState(0);
   const [noteHits, setNoteHits] = useState<SearchHit[]>([]);
   const prevFocus = useRef<HTMLElement | null>(null);
@@ -113,6 +116,12 @@ export function Palette({
       },
       { id: "act-tour", label: TOUR_UI.restart, icon: "onboarding", group: "Actions", run: startTour },
       { id: "act-refresh", label: "Rafraîchir", icon: "refresh", group: "Actions", run: refresh },
+      { id: "kb-palette", label: "Ouvrir la palette de commandes", where: `${MOD}K`, icon: "search", group: "Raccourcis globaux", run: () => {} },
+      { id: "kb-help", label: "Afficher cet aide-mémoire des raccourcis", where: "Touche ?", icon: "search", group: "Raccourcis globaux", run: () => {} },
+      { id: "kb-side", label: "Replier / déplier la barre latérale", where: `${MOD}B`, icon: "home", group: "Raccourcis globaux", run: () => {} },
+      { id: "kb-notif", label: "Centre de notifications", where: `${MOD}⇧N`, icon: "history", group: "Raccourcis globaux", run: () => {} },
+      { id: "kb-pause", label: "Tout mettre en pause / reprendre", where: `${MOD}⇧P`, icon: "pause", group: "Raccourcis globaux", run: () => b?.setPause({ scope: "global" }, !globalPaused) },
+      { id: "kb-close", label: "Fermer une fenêtre ou un tiroir", where: "Échap", icon: "search", group: "Raccourcis globaux", run: () => {} },
       { id: "rev-nav", label: "Revue — Suivant / précédent", where: "Touche J / K", icon: "review", group: "Raccourcis Revue", run: () => go("review") },
       { id: "rev-approve", label: "Revue — Approuver le plan sélectionné", where: "Touche A", icon: "review", group: "Raccourcis Revue", run: () => go("review") },
       { id: "rev-edit", label: "Revue — Éditer le plan sélectionné", where: "Touche E", icon: "review", group: "Raccourcis Revue", run: () => go("review") },
@@ -128,7 +137,7 @@ export function Palette({
       })),
     ];
     const n = q.trim().toLowerCase();
-    const filtered = n ? base.filter((i) => `${i.label} ${i.where ?? ""}`.toLowerCase().includes(n)) : base;
+    const filtered = n ? base.filter((i) => `${i.label} ${i.where ?? ""} ${i.group}`.toLowerCase().includes(n)) : base;
     const notes: Item[] = noteHits.map((h) => ({
       id: `note-${h.vault}-${h.path}`,
       label: h.title || h.path.split("/").pop() || h.path,

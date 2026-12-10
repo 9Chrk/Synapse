@@ -72,6 +72,7 @@ function Shell() {
   const [howtoStep, setHowtoStep] = useState<number | null>(null);
   const [globalDrag, setGlobalDrag] = useState(false);
   const [palette, setPalette] = useState(false);
+  const [paletteQuery, setPaletteQuery] = useState("");
   const [ascii, setAscii] = useState<boolean>(() => readPref("sy.ascii", true));
   const [liquidGlass, setLiquidGlassState] = useState<boolean>(() => readLiquidGlass());
   const setLiquidGlass = useCallback((v: boolean) => {
@@ -211,7 +212,13 @@ function Shell() {
         toggleSide();
       } else if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        setPaletteQuery("");
         setPalette((p) => !p);
+      } else if (e.key === "?" && !mod && !inField && !(e.target instanceof HTMLElement && e.target.isContentEditable)) {
+        // Aide-mémoire des raccourcis (T-019).
+        e.preventDefault();
+        setPaletteQuery("Raccourcis");
+        setPalette(true);
       } else if (mod && e.shiftKey && e.key.toLowerCase() === "n") {
         e.preventDefault();
         if (centerOpen) closeCenter();
@@ -367,7 +374,10 @@ function Shell() {
             </div>
             <span className="dock-sep" aria-hidden="true" />
             <Bell />
-            <button type="button" className="btn btn-ghost search-btn" data-tour="palette" onClick={() => setPalette(true)} title="Palette de commandes (⌘K)">
+            <button type="button" className="btn btn-ghost search-btn" data-tour="palette" onClick={() => {
+              setPaletteQuery("");
+              setPalette(true);
+            }} title="Palette de commandes (⌘K)">
               <Icon name="search" size={14} />
               Commandes <span className="kbd">⌘K</span>
             </button>
@@ -552,7 +562,7 @@ function Shell() {
       )}
       <Toasts />
       <NotificationCenter go={go} />
-      {palette && <Palette onClose={() => setPalette(false)} go={go} liquidGlass={liquidGlass} setLiquidGlass={setLiquidGlass} />}
+      {palette && <Palette onClose={() => setPalette(false)} go={go} initialQuery={paletteQuery} liquidGlass={liquidGlass} setLiquidGlass={setLiquidGlass} />}
       {tour.status === "active" && <Tour index={tour.index} onNext={tourNext} onPrev={tourPrev} onSkip={tourSkip} go={go} />}
       <Splash />
     </>

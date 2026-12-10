@@ -893,6 +893,7 @@ function Advanced({ p, v, set }: { p: ProfileJson; v: VaultCfg; set: SetV }) {
     <div className="sy-form">
       <Field label="Politique IA" help={v.sensitivity === "secret" ? "Sensibilité secrète : seul un modèle local sera utilisé, quoi qu'il arrive." : undefined}>
         <select
+          aria-label="Politique IA du coffre"
           value={v.llm_policy ?? ""}
           onChange={(e) =>
             set({
