@@ -8,6 +8,7 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Ajouté
 
+- **Filet de sécurité avant la V1 (T-023)** : scénario de bout en bout via `sy` (agent-brain, ingestion, capture, revue, recherche, MCP, consolidation, undo, sauvegarde partagée entre deux machines) avec un modèle local simulé ; corpus adversarial sur la conversion, le profil et le serveur MCP (aucun panic).
 - **Interface FR / EN (T-021)** : dictionnaires typés (`app/ui/src/i18n/`, parité des clés vérifiée par TypeScript et par test), sélecteur **Réglages › Langue de l'interface** appliqué sans redémarrage (`profile.app.language`). Coquille, navigation, Palette et mises à jour traduits ; les autres écrans suivront (T-025). Raccourcis `⌘` / `Ctrl+` et exemples de chemins adaptés à l'OS.
 - **Accessibilité (T-019)** : hook `useFocusTrap` (tiroir de note : Tab bouclé, Échap, focus rendu), aide-mémoire des raccourcis par la touche `?` (groupe « Raccourcis globaux » de la Palette), audit automatisé de chaque écran (contrôles nommés, champs étiquetés, images avec `alt`) et test de contraste WCAG AA des jetons ; étiquette ajoutée au sélecteur « Politique IA » des coffres.
 - **Mises à jour signées (opt-in)** : `sy-llm::update` (manifeste figé, liste blanche GitHub revérifiée à chaque redirection, audit `updater`), signature minisign obligatoire (`crates/sy-llm/update.pub`), installeur déposé et ouvert par `sy-agents::installer`. Commandes IPC `check_for_update`, `install_update`, `set_auto_updates` ; vérification au démarrage au plus toutes les 12 h ; bandeau « Mettre à jour et relancer » et panneau **Réglages › Mises à jour**. `synapse-release.yml` signe les installeurs et publie `latest.json` (ADR 0009, `docs/RELEASE.md`).
@@ -15,6 +16,9 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 - **Mode de recherche affiché** : `Engine::search_report` indique si la recherche a été hybride (FTS5 + embeddings locaux fusionnés par RRF) ou en plein texte seul ; affiché par `sy search` (« Mode : … »), `search_memory` (champ `mode`) et l’écran Recherche (pastille « Hybride » / « Plein texte »). Le modèle d’embeddings se règle dans **Modèles › Recherche sémantique** (commande IPC `set_embed_model`, nom validé).
 
 ### Modifié
+
+- HTML imbriqué à l'excès (au-delà de 256 niveaux) : converti par retrait linéaire des balises au lieu de `html2text`, quadratique en profondeur (un fichier hostile bloquait le worker).
+- Un TOML imbriqué à l'excès (profil, preset, pipeline, plugin, tarifs) est refusé avec une erreur claire au lieu de faire déborder la pile du processus.
 
 - Windows / Linux : fenêtre opaque avec bordure et ombre natives (`tauri.windows.conf.json`, `tauri.linux.conf.json`) au lieu de la fenêtre transparente prévue pour l'effet macOS ; icône du tray en couleur (l'icône « template » noire était invisible sur une barre des tâches sombre).
 - `app.updates` n'est plus « réservé » : il active la vérification automatique des mises à jour de l'app desktop (`sy doctor` et l'écran Audit le décrivent).

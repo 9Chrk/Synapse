@@ -227,6 +227,7 @@ impl Questionnaire {
                         }
                         let (text, _) = sy_config::presets::read_preset(user_presets, Some(presets_dir), preset)
                             .ok_or_else(|| SyError::Config(format!("{preset} : introuvable")))?;
+                        sy_types::toml_depth::check(&text)?;
                         let mut frag: toml::Value = toml::from_str(&text).map_err(|e| SyError::Config(format!("{preset} : {e}")))?;
                         // La table `[preset]` (nom, résumé) décrit le preset pour l'UI : pas du profil.
                         if let Some(t) = frag.as_table_mut() {

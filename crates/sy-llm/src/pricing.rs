@@ -24,6 +24,7 @@ pub struct Pricing {
 
 impl Pricing {
     pub fn parse(text: &str) -> SyResult<Self> {
+        sy_types::toml_depth::check(text)?;
         toml::from_str(text).map_err(|e| SyError::Config(format!("pricing.toml : {e}")))
     }
 

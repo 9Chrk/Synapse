@@ -18,6 +18,7 @@ pub mod preset;
 pub mod provider;
 pub use detect::{DetectedAgent, LlmDetection, OllamaProbe};
 pub mod system;
+pub mod toml_depth;
 pub mod update;
 pub mod vault_scan;
 pub use brain::{BrainImportPreview, BrainVaultPreview, BrainVaultRole};

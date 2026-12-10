@@ -1,5 +1,12 @@
 # Progression — Synapse
 
+## 2026-12-10 · `T-023` (E2E et corpus adversarial)
+
+- **Fait** : scénario `crates/sy-cli/tests/e2e_full_lifecycle.rs` avec un modèle local simulé (serveur Ollama minimal sur 127.0.0.1) : aucun modèle réel du poste n'est sollicité, et le test vérifie que le jeton masqué ne part jamais vers le modèle. Corpus adversarial : `sy-ingest/tests/adversarial.rs` (bruit, troncatures, bombe zip, entrées hostiles, imbrication), `sy-config/tests/adversarial.rs` (profils tronqués, mutés, hostiles, import `kb`), `sy mcp` (flux tronqué, géant, binaire, traversée).
+- **Défauts trouvés et corrigés** : `html2text` quadratique en profondeur (220 Ko de `<div>` imbriqués → 10 s) → repli linéaire au-delà de 256 niveaux ; le parseur `toml` déborde la pile vers 200 niveaux de `[` (abandon du processus) → `sy_types::toml_depth::check` avant chaque analyse de TOML externe.
+- **Vérifié** : `just lint`, `just test`.
+- **Suite** : préparation de `T-024`. `T-018` attend la DA.
+
 ## 2026-12-10 · CI locale (`just ci-local`) et correctifs de dépendances
 
 - **Fait** : `scripts/ci-local.sh` et `ci/` rejouent `synapse-ci.yml` sur un clone propre du commit, sur le poste (`test_core`, `ui`, `tauri_check`) et dans un conteneur Linux Docker/Colima (`lint`, `test_core`, `ui`, `tauri_check`, `bindings`, `supply_chain`, `windows_check` par compilation croisée mingw). `--report` publie les statuts `local-ci/host` et `local-ci/linux` sur le commit GitHub. `synapse-ci.yml` passe en déclenchement manuel ; les releases restent sur GitHub Actions. Mise à jour de `serde_json` / `serde` (#22) pour trois avis RUSTSEC.
