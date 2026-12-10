@@ -564,7 +564,62 @@ impl Converter for SpreadsheetConverter {
     }
 }
 
+/// Profondeur d'imbrication au-delà de laquelle `html2text` (quadratique en profondeur) est évité.
+const MAX_HTML_DEPTH: usize = 256;
+
+/// Balises sans fermeture (elles n'augmentent pas la profondeur).
+const VOID_TAGS: &[&[u8]] =
+    &[b"area", b"base", b"br", b"col", b"embed", b"hr", b"img", b"input", b"link", b"meta", b"param", b"source", b"track", b"wbr"];
+
+/// Profondeur maximale d'imbrication des balises, par un parcours linéaire sans parseur ;
+/// s'arrête dès que `limit` est dépassée.
+fn html_depth_exceeds(bytes: &[u8], limit: usize) -> bool {
+    let (mut depth, mut i) = (0usize, 0usize);
+    while let Some(rel) = bytes[i..].iter().position(|&b| b == b'<') {
+        let start = i + rel + 1;
+        let Some(end_rel) = bytes[start..].iter().position(|&b| b == b'>') else { return false };
+        let end = start + end_rel;
+        let tag = &bytes[start..end];
+        if tag.first() == Some(&b'/') {
+            depth = depth.saturating_sub(1);
+        } else if tag.first().is_some_and(u8::is_ascii_alphabetic) && tag.last() != Some(&b'/') {
+            let name_len = tag.iter().position(|b| !b.is_ascii_alphanumeric()).unwrap_or(tag.len());
+            if !VOID_TAGS.iter().any(|v| v.eq_ignore_ascii_case(&tag[..name_len])) {
+                depth += 1;
+                if depth > limit {
+                    return true;
+                }
+            }
+        }
+        i = end + 1;
+    }
+    false
+}
+
+/// Texte brut par retrait linéaire des balises : repli pour le HTML pathologiquement imbriqué.
+fn strip_tags_linear(html: &str) -> String {
+    let mut out = String::with_capacity(html.len() / 2);
+    let mut in_tag = false;
+    for c in html.chars() {
+        match c {
+            '<' => in_tag = true,
+            '>' if in_tag => {
+                in_tag = false;
+                out.push(' ');
+            }
+            _ if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    let text = decode_html_entities(&out);
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// HTML → texte brut (`html2text`), avec repli linéaire pour l'imbrication pathologique.
 fn html_to_text(bytes: &[u8]) -> SyResult<String> {
+    if html_depth_exceeds(bytes, MAX_HTML_DEPTH) {
+        return Ok(strip_tags_linear(&String::from_utf8_lossy(bytes)));
+    }
     match html2text::config::plain().string_from_read(bytes, 100) {
         Ok(s) => Ok(s),
         Err(html2text::Error::TooNarrow) => html2text::config::plain()

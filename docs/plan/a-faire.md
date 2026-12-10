@@ -112,7 +112,7 @@ flowchart LR
 ---
 
 ### T-023 · Suite E2E complète, tests adversariaux / fuzzing parsers & CI bétonnée
-- statut : à faire
+- statut : fait (2026-12-10, voir `fait.md`) ; Windows vérifié par compilation croisée seulement
 - propriétaire : —
 - dépend de : T-006, T-009, T-019 (T-008, T-011, T-012, T-020 faits)
 - phase : 7
