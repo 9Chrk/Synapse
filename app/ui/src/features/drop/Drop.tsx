@@ -63,7 +63,7 @@ function Shortcut() {
  * où sur l'écran bascule sur l'onglet Fichiers et allume la zone.
  */
 export function Drop({ go }: ScreenProps) {
-  const { t, locale } = useT();
+  const { t, lang, locale } = useT();
   const { b, jobs, setHover, toast, globalPaused, status } = useSy();
   const [tab, setTab] = useState<Tab>("files");
   const [over, setOver] = useState(false);
@@ -563,7 +563,7 @@ export function Drop({ go }: ScreenProps) {
                       <div className="dp-item-meta">
                         <span className="dp-vault">{j.vault ?? "auto"}</span>
                         <span aria-hidden="true">·</span>
-                        <time dateTime={j.created_at}>{timeAgo(j.created_at, now)}</time>
+                        <time dateTime={j.created_at}>{timeAgo(j.created_at, now, lang)}</time>
                       </div>
                       <StageBar job={j} />
                     </button>

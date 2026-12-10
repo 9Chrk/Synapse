@@ -1,3 +1,4 @@
+import { translate, type Lang } from "../../i18n";
 import type { Job } from "../../ipc/api";
 
 /** Chemins saisis un par ligne : espaces et guillemets de copier-coller retirés, doublons ignorés. */
@@ -19,13 +20,13 @@ export function recentDrops(jobs: Job[], limit = 12): Job[] {
     .slice(0, limit);
 }
 
-/** Âge relatif court en français (« à l'instant », « il y a 5 min », « il y a 3 h », « il y a 2 j »). */
-export function timeAgo(iso: string, now = Date.now()): string {
+/** Âge relatif court (« à l'instant », « il y a 5 min », « 3 h ago »…) dans la langue de l'interface. */
+export function timeAgo(iso: string, now = Date.now(), lang: Lang = "fr"): string {
   const t = new Date(iso).getTime();
   if (!Number.isFinite(t)) return "";
   const m = Math.max(0, Math.floor((now - t) / 60_000));
-  if (m < 1) return "à l'instant";
-  if (m < 60) return `il y a ${m} min`;
-  if (m < 60 * 48) return `il y a ${Math.floor(m / 60)} h`;
-  return `il y a ${Math.floor(m / 1440)} j`;
+  if (m < 1) return translate(lang, "time.now");
+  if (m < 60) return translate(lang, "time.min", { n: m });
+  if (m < 60 * 48) return translate(lang, "time.hours", { n: Math.floor(m / 60) });
+  return translate(lang, "time.days", { n: Math.floor(m / 1440) });
 }

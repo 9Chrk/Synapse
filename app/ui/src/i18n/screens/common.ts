@@ -43,6 +43,10 @@ export const common = screen(
     "common.test": "Tester",
     "common.apply": "Appliquer",
     "common.undo": "Annuler l'écriture",
+    "time.now": "à l'instant",
+    "time.min": "il y a {n} min",
+    "time.hours": "il y a {n} h",
+    "time.days": "il y a {n} j",
     // @fr-end
   },
   {
@@ -86,6 +90,10 @@ export const common = screen(
     "common.test": "Test",
     "common.apply": "Apply",
     "common.undo": "Undo the write",
+    "time.now": "just now",
+    "time.min": "{n} min ago",
+    "time.hours": "{n} h ago",
+    "time.days": "{n} d ago",
     // @en-end
   },
 );
