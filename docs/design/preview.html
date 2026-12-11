@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="fr" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<title>Synapse — rendu de la DA</title>
+<!-- Aperçu statique de la DA uniquement. Dans l'app, Geist est auto-hébergée (paquet npm `geist`). -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --n0:#FFFFFF;--n50:#F5F5F7;--n100:#EBEBEF;--n200:#D9D9DF;--n300:#B4B4BD;--n400:#8E8E99;--n500:#6B6B76;--n600:#52525B;--n700:#3A3A41;--n800:#26262B;--n850:#1A1A1E;--n900:#121215;--n950:#0A0A0C;
+  --a200:#D6D0FF;--a300:#BDB3FF;--a400:#A598FF;--a500:#8B7CFF;--a600:#6A58EB;--a700:#5443CC;--a800:#40329E;
+  --font-sans:"Geist",-apple-system,"SF Pro Text",system-ui,sans-serif;--font-mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  --fs-xs:11px;--fs-sm:12px;--fs-base:13px;--fs-md:14px;--fs-lg:16px;--fs-xl:20px;--fs-2xl:28px;--fs-3xl:40px;
+  --r-xs:4px;--r-sm:6px;--r-md:8px;--r-lg:12px;--r-pill:999px;--u:4px;
+  --shadow-overlay:0 0 0 1px rgba(255,255,255,.06),0 16px 48px rgba(0,0,0,.5);
+  --d-instant:80ms;--d-fast:140ms;--d-base:220ms;--d-slow:420ms;--e-standard:cubic-bezier(.2,0,0,1);
+}
+[data-theme=dark]{--bg:var(--n950);--surface:var(--n900);--surface-raised:var(--n850);--border:var(--n800);--border-strong:var(--n500);--text:var(--n50);--text-muted:var(--n400);--primary:var(--n50);--primary-fg:var(--n950);--accent:var(--a400);--accent-fg:var(--n950);--focus:var(--a300);--success:#4ADE80;--warning:#FBBF24;--danger:#F87171}
+[data-theme=light]{--bg:var(--n0);--surface:var(--n50);--surface-raised:var(--n0);--border:var(--n200);--border-strong:var(--n500);--text:var(--n900);--text-muted:var(--n600);--primary:var(--n900);--primary-fg:var(--n0);--accent:var(--a600);--accent-fg:var(--n0);--focus:var(--a600);--success:#15803D;--warning:#A15C07;--danger:#B91C1C}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font:400 var(--fs-base)/1.5 var(--font-sans);-webkit-font-smoothing:antialiased}
+.mono{font-family:var(--font-mono)} .muted{color:var(--text-muted)} .num{font-variant-numeric:tabular-nums}
+.app{display:grid;grid-template-columns:240px 1fr;min-height:100vh}
+aside{background:var(--surface);border-right:1px solid var(--border);padding:calc(var(--u)*5) calc(var(--u)*3);display:flex;flex-direction:column;gap:var(--u)}
+.brand{display:flex;align-items:center;gap:calc(var(--u)*2);font-weight:600;font-size:var(--fs-md);padding:0 calc(var(--u)*2) calc(var(--u)*5)}
+.brand i{width:10px;height:10px;border-radius:var(--r-xs);background:var(--accent);transform:rotate(45deg)}
+.nav{display:flex;align-items:center;justify-content:space-between;padding:calc(var(--u)*1.5) calc(var(--u)*2);border-radius:var(--r-sm);color:var(--text-muted);font-weight:500}
+.nav.on{background:var(--surface-raised);color:var(--text)} .nav.on b{background:var(--accent)}
+.nav b{width:6px;height:6px;border-radius:var(--r-pill);background:transparent}
+.kbd{font:500 var(--fs-xs) var(--font-mono);color:var(--text-muted);border:1px solid var(--border);border-radius:var(--r-xs);padding:0 5px}
+main{padding:calc(var(--u)*10) calc(var(--u)*12);max-width:1280px;display:flex;flex-direction:column;gap:calc(var(--u)*12)}
+header.page{display:flex;align-items:flex-end;justify-content:space-between;gap:calc(var(--u)*6)}
+h1{font-size:var(--fs-2xl);font-weight:600;letter-spacing:-.02em;line-height:1.25}
+h2{font-size:var(--fs-sm);font-weight:500;color:var(--text-muted);text-transform:uppercase;letter-spacing:.06em;margin-bottom:calc(var(--u)*4)}
+.btn{font:500 var(--fs-base) var(--font-sans);height:32px;padding:0 calc(var(--u)*3.5);border-radius:var(--r-sm);border:1px solid transparent;cursor:pointer;display:inline-flex;align-items:center;gap:calc(var(--u)*2);transition:background var(--d-instant) var(--e-standard)}
+.btn.p{background:var(--primary);color:var(--primary-fg)} .btn.p.hover{opacity:.9}
+.btn.s{background:transparent;color:var(--text);border-color:var(--border-strong)} .btn.s.hover{background:var(--surface)}
+.btn.d{background:transparent;color:var(--danger);border-color:var(--border-strong)} .btn.d.hover{background:color-mix(in srgb,var(--danger) 10%,transparent)}
+.btn.focus{outline:2px solid var(--focus);outline-offset:2px} .btn[disabled]{opacity:.4;cursor:not-allowed}
+.dots{display:inline-flex;gap:3px} .dots i{width:4px;height:4px;border-radius:var(--r-pill);background:currentColor;animation:p var(--d-slow) var(--e-standard) infinite alternate} .dots i:nth-child(2){animation-delay:.14s}.dots i:nth-child(3){animation-delay:.28s}
+@keyframes p{to{opacity:.25}} @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+.grid{display:grid;grid-template-columns:repeat(4,auto);gap:calc(var(--u)*3);justify-content:start;align-items:center}
+.lbl{font:var(--fs-xs) var(--font-mono);color:var(--text-muted)}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:var(--r-md)}
+.pipe{display:grid;grid-template-columns:repeat(6,1fr)}
+.step{padding:calc(var(--u)*4);border-right:1px solid var(--border);display:flex;flex-direction:column;gap:var(--u)} .step:last-child{border:0}
+.step .n{font:500 var(--fs-xs) var(--font-mono);color:var(--text-muted)} .step.done .n{color:var(--text)} .step.on .n{color:var(--accent)}
+.step .bar{height:2px;background:var(--border);border-radius:var(--r-pill);margin-top:calc(var(--u)*2);overflow:hidden} .step.done .bar{background:var(--text-muted)} .step.on .bar i{display:block;height:100%;width:62%;background:var(--accent)}
+.row{display:grid;grid-template-columns:1fr 150px 120px 100px;gap:calc(var(--u)*4);align-items:center;padding:calc(var(--u)*3) calc(var(--u)*4);border-top:1px solid var(--border)}
+.row.sel{box-shadow:inset 2px 0 var(--accent);background:var(--surface-raised)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-sm);color:var(--text-muted)} .pill i{width:6px;height:6px;border-radius:var(--r-pill)}
+.diff{font:var(--fs-sm)/1.6 var(--font-mono);padding:calc(var(--u)*4)} .diff .add{color:var(--success)} .diff .ctx{color:var(--text-muted)}
+.review{display:grid;grid-template-columns:1fr 280px} .review aside{background:none;border-left:1px solid var(--border);border-right:0;padding:calc(var(--u)*5);gap:calc(var(--u)*3)}
+.field{height:32px;width:100%;background:var(--bg);border:1px solid var(--border-strong);border-radius:var(--r-sm);color:var(--text);font:var(--fs-base) var(--font-sans);padding:0 calc(var(--u)*3)} .field.err{border-color:var(--danger)} .field.focus{outline:2px solid var(--focus);outline-offset:1px}
+.sw{display:grid;grid-template-columns:repeat(13,1fr);gap:2px} .sw div{height:44px;border-radius:var(--r-xs);display:flex;align-items:flex-end;padding:4px;font:10px var(--font-mono)}
+.big{font-size:var(--fs-3xl);font-weight:600;letter-spacing:-.03em;line-height:1}
+.toggle{position:fixed;top:16px;right:16px}
+</style>
+</head>
+<body>
+<button class="btn s toggle" onclick="document.documentElement.dataset.theme=document.documentElement.dataset.theme==='dark'?'light':'dark'">Basculer clair / sombre</button>
+<div class="app">
+<aside>
+  <div class="brand"><i></i>Synapse</div>
+  <div class="nav on">Accueil <b></b></div><div class="nav">Déposer <span class="kbd">D</span></div><div class="nav">File d’attente <span class="kbd">F</span></div><div class="nav">Revue <span class="kbd">R</span></div><div class="nav">Recherche <span class="kbd">⌘K</span></div><div class="nav">Coffres</div><div class="nav">Réglages</div>
+</aside>
+<main>
+  <header class="page">
+    <div><p class="muted">Jeudi 11 décembre</p><h1>Ta mémoire travaille.</h1></div>
+    <button class="btn p">Déposer des fichiers <span class="kbd" style="color:inherit;border-color:currentColor;opacity:.5">D</span></button>
+  </header>
+
+  <section>
+    <h2>Ingestion en cours</h2>
+    <div class="panel">
+      <div style="padding:calc(var(--u)*4);display:flex;justify-content:space-between;align-items:center">
+        <span><span class="mono">notes-reunion-sprint.pdf</span> <span class="muted">· 2,4 Mo · vers Travail</span></span>
+        <span class="mono muted num">1 284 tokens · 0,003 €</span>
+      </div>
+      <div class="pipe" style="border-top:1px solid var(--border)">
+        <div class="step done"><span class="n">01</span>Détecter<div class="bar"></div></div>
+        <div class="step done"><span class="n">02</span>Convertir<div class="bar"></div></div>
+        <div class="step done"><span class="n">03</span>Masquer les secrets<div class="bar"></div></div>
+        <div class="step on"><span class="n">04</span>Distiller<div class="bar"><i></i></div></div>
+        <div class="step"><span class="n">05</span>Planifier<div class="bar"></div></div>
+        <div class="step"><span class="n">06</span>Revue<div class="bar"></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>À relire</h2>
+    <div class="panel review">
+      <div>
+        <div class="row sel" style="border-top:0"><span>Décisions du sprint 14</span><span class="mono muted">Travail/Réunions</span><span class="pill"><i style="background:var(--accent)"></i>nouvelle note</span><span class="muted num">il y a 2 min</span></div>
+        <div class="row"><span>Préférences d’écriture</span><span class="mono muted">Moi/Profil</span><span class="pill"><i style="background:var(--warning)"></i>modification</span><span class="muted num">il y a 9 min</span></div>
+        <div class="diff" style="border-top:1px solid var(--border)">
+          <div class="ctx">  ## Décisions</div>
+          <div class="add">+ - Passer la revue de code à deux relecteurs.</div>
+          <div class="add">+ - Geler les dépendances jusqu’à la v1.</div>
+          <div class="ctx">  ## Liens</div>
+          <div class="add">+ - [[Sprint 13]] · [[00-Index/MEMORY]]</div>
+        </div>
+      </div>
+      <aside>
+        <span class="lbl">ÉCRITURE PRÉVUE</span>
+        <span class="mono" style="font-size:var(--fs-sm)">Travail/Réunions/decisions-sprint-14.md</span>
+        <span class="muted">3 lignes ajoutées. Rien n’est supprimé. Tu pourras annuler.</span>
+        <div style="display:flex;gap:8px;margin-top:auto"><button class="btn p">Appliquer</button><button class="btn s">Refuser</button></div>
+      </aside>
+    </div>
+  </section>
+
+  <section>
+    <h2>Composants et états</h2>
+    <div class="grid">
+      <span class="lbl">principal</span><button class="btn p">Appliquer</button><button class="btn p hover">Survol</button><button class="btn p focus">Focus</button>
+      <span></span><button class="btn p" disabled>Désactivé</button><button class="btn p">Application <span class="dots"><i></i><i></i><i></i></span></button><span></span>
+      <span class="lbl">secondaire</span><button class="btn s">Refuser</button><button class="btn s hover">Survol</button><button class="btn s focus">Focus</button>
+      <span class="lbl">danger</span><button class="btn d">Annuler l’écriture</button><button class="btn d hover">Survol</button><button class="btn d" disabled>Désactivé</button>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(3,260px);gap:16px;margin-top:24px">
+      <label class="lbl">Champ<input class="field" value="~/Obsidian/AgentVault"></label>
+      <label class="lbl">Focus<input class="field focus" value="Travail"></label>
+      <label class="lbl">Erreur<input class="field err" value="/inexistant"><span style="color:var(--danger);font:var(--fs-sm) var(--font-sans)">Ce dossier n’existe pas.</span></label>
+    </div>
+    <div style="display:flex;gap:24px;margin-top:24px"><span class="pill"><i style="background:var(--success)"></i>Terminé</span><span class="pill"><i style="background:var(--warning)"></i>En pause</span><span class="pill"><i style="background:var(--danger)"></i>Échec</span><span class="pill"><i style="background:var(--accent)"></i>En cours</span></div>
+  </section>
+
+  <section>
+    <h2>Typographie</h2>
+    <p class="big num">12 847</p><p class="muted" style="margin:8px 0 24px">notes dans tes coffres</p>
+    <p style="font-size:var(--fs-2xl);font-weight:600;letter-spacing:-.02em">Titre d’écran — Geist 28 / 600</p>
+    <p style="font-size:var(--fs-md)">Texte d’aide — Geist 14. Une machine de précision qui travaille en silence, sous tes yeux.</p>
+    <p>Corps — Geist 13. Ça fonctionne sans que tu aies à savoir comment : dépose, relis, c’est écrit.</p>
+    <p class="mono muted" style="margin-top:8px">Geist Mono — ~/Obsidian/AgentVault/01-Projets/synapse.md · 14:32:07 · 1 284 tok</p>
+  </section>
+
+  <section>
+    <h2>Palette</h2>
+    <div class="sw" id="sw"></div>
+  </section>
+</main>
+</div>
+<script>
+const n=["0","50","100","200","300","400","500","600","700","800","850","900","950"],a=["200","300","400","500","600","700","800"];
+const sw=document.getElementById("sw");
+for(const k of n){const d=document.createElement("div");d.style.background=`var(--n${k})`;d.style.color=+k>=500||k==="0"&&false?"#fff":(+k>=500?"#fff":"#000");d.textContent=k;sw.append(d)}
+for(const k of a){const d=document.createElement("div");d.style.background=`var(--a${k})`;d.style.color=+k>=600?"#fff":"#000";d.textContent="a"+k;sw.append(d)}
+</script>
+</body>
+</html>
