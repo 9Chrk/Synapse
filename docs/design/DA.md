@@ -33,14 +33,25 @@ Conséquences pour l’interface :
 | 1 | [Linear](https://linear.app) | densité maîtrisée, hiérarchie typographique nette, accent unique et rare, listes rapides | dégradés du site marketing | `refs/linear.png` |
 | 2 | [Raycast](https://www.raycast.com) | palette ⌘K, raccourcis visibles, sombre très propre, pilotage clavier | halos animés qui tournent (bannières « Introducing… ») | `refs/raycast.png` |
 | 3 | [Vercel · Geist](https://vercel.com/geist/introduction) | quasi-monochrome noir / blanc, Geist Sans + Geist Mono, filets fins, journaux et états lisibles | froideur totale (on garde le fond ASCII et le violet du cerveau) | `refs/vercel-geist.png` |
+| 4 | [Ask](https://www.thisisask.com/) | **identité ASCII / dither maîtrisée** : l’interface flotte dans des champs tramés de points fins qui s’estompent ; carte « Needs your OK » (question, tableau clé / valeur, Refuser + action) ; réglage pour doser ou couper la trame ; aucun raccourci affiché dans la barre latérale | rien de notable ; on ne copie pas son noir chaud (palette validée) | `refs/ask-1.png`, `ask-2.png`, `ask-3.png` |
 
 Écartées : Obsidian (propre mais trop générique et léger), Teenage Engineering (formes géométriques décoratives), Nothing (pas assez abouti pour ici).
 
 Statut des références : ☑ proposées par l’agent · ☑ validées par le développeur (2026-12-11)
 
-## 3. Signature
+## 3. Signature : l’identité ASCII
+
+Synapse **ose** une identité forte, mais contrôlée : la trame ASCII. C’est elle qui rend l’app reconnaissable ; tout le reste (surfaces, typo, boutons) reste sobre pour la laisser respirer.
 
 - **Fond ASCII animé** (`app/ui/src/ascii/`) : conservé, monochrome, discret ; il reflète l’activité (repos, ingestion, erreur) sans jamais gêner la lecture. Coupé par `prefers-reduced-motion`.
+- **Champs tramés** (inspiration Ask) : aux moments clés, l’élément important **flotte** (surface + filet 1 px + `shadow.overlay`) dans un cadre (`radius.container`, filet `border`) rempli d’une trame de points fins.
+  - Glyphes : rampe `  ..··:∙•` en Geist Mono 9 px, couleur `text-muted`, opacité 50 %.
+  - Densité = bruit lent × distance au centre : la trame est **vide sous le contenu** et se densifie vers les bords (masque radial).
+  - Mouvement : dérive très lente (≈ 10 images / s) ; s’accélère et vire à l’`accent` **seulement** quand il se passe quelque chose (fichier survolé, ingestion qui avance).
+  - Emplacements autorisés, et seulement eux : panneau « Ingestion en cours » de l’accueil, zone de dépôt, états vides, en-tête de l’onboarding, écran de démarrage. **Un seul champ tramé visible par écran.**
+  - Jamais derrière du texte courant ; jamais colorée au repos ; figée par `prefers-reduced-motion`.
+  - Réglages › Apparence : curseurs **Trame** (densité) et **Grain** (fond ASCII), interrupteur pour tout couper.
+- **Chiffre tramé** (facultatif) : le chiffre clé de l’accueil peut être rendu en points tramés, une fois par écran au plus.
 - **Cerveau / cortex violet** : seul endroit où l’accent est présent en permanence. Ailleurs, le violet signale (focus, étape active, nouveauté), il ne décore pas.
 
 ## 4. Couleurs
@@ -238,7 +249,7 @@ Toute hauteur est un multiple de 4.
 ### 6.7 Relief
 
 - La profondeur vient de **3 niveaux de surface** (`bg` → `surface` → `surface-raised`) et des filets 1 px ; une seule ombre (`shadow.overlay`) pour ce qui flotte.
-- **Quadrillage** (cellule 24 px, trait 1 px `grid-line`, fondu radial vers `bg`) : uniquement dans la zone de dépôt, les états vides et l’en-tête de l’onboarding. Jamais derrière du texte courant, jamais en même temps que le fond ASCII visible au même endroit.
+- Le relief décoratif, c’est la **trame ASCII** (§3), pas un quadrillage. Le token `grid-line` sert uniquement aux séparations internes des tableaux denses (aucun quadrillage décoratif).
 
 ## 7. Mise en page
 
@@ -249,11 +260,12 @@ Toute hauteur est un multiple de 4.
 ### Barre latérale
 
 De haut en bas, séparée par des filets 1 px `border` :
-1. **Marque** : losange Synapse 18 px + « Synapse » (`md` 600) ; à droite, bouton icône **replier / déplier** (`⌘\\`), qui réduit la barre à un rail de 64 px (icônes seules, info-bulle avec libellé, compteur et raccourci au survol, point 6 px si un compteur est non nul). L’état est mémorisé.
-2. **Sélecteur de coffre**, `space.3` sous la marque et `space.6` au-dessus de la navigation : avatar 32 px (`radius.micro`, initiale du coffre en mono `accent`), nom du coffre (`base` 500) et nombre de notes (mono `xs` `text-muted`) sur deux lignes, icône ⇅ ; hauteur 52 px, contour 1 px `border`, `border-hover` au survol.
-3. **Navigation** : icône 18 px + libellé `base` 500 + à droite un compteur (pastille mono `xs`, seulement s’il est non nul : file, revue) puis la touche de raccourci (`kbd`). Hauteur 36 px, actif = fond `surface-raised` + texte `text`.
-4. **Section « Coffres »** : titre en petites capitales `xs` 600 `text-muted` + bouton icône `+` (ajout rapide d’un coffre) ; chaque coffre = icône dossier + nom + nombre de notes en mono `text-muted`.
-5. **Pied** (collé en bas) : « Réglages » comme entrée de navigation normale (icône engrenage + `⌘,`), pas comme un titre de section.
+1. **Marque** : losange Synapse 18 px + « Synapse » (`md` 600) ; à droite, bouton icône **replier / déplier** (`⌘\\`), qui réduit la barre à un rail de 64 px (icônes seules, info-bulle avec libellé et compteur au survol, point 6 px si un compteur est non nul). L’état est mémorisé.
+2. **Sélecteur de coffre**, `space.3` sous la marque : avatar 32 px (`radius.micro`, initiale du coffre en mono `accent`), nom du coffre (`base` 500) et nombre de notes (mono `xs` `text-muted`) sur deux lignes, icône ⇅ ; hauteur 52 px, contour 1 px `border`, `border-hover` au survol.
+3. **Recherche** : champ minimal « Rechercher » + `⌘K` (fond `bg`, filet `border`), `space.3` sous le sélecteur et `space.6` au-dessus de la navigation. C’est **le seul raccourci affiché** dans la barre latérale.
+4. **Navigation** : icône 18 px + libellé `base` 500 + à droite un compteur (pastille mono `xs`, seulement s’il est non nul : file, revue). **Aucune touche de raccourci affichée.** Hauteur 36 px, actif = fond `surface-raised` + texte `text`.
+5. **Section « Coffres »** : titre en petites capitales `xs` 600 `text-muted` + bouton icône `+` (ajout rapide d’un coffre) ; chaque coffre = icône dossier + nom + nombre de notes en mono `text-muted`.
+6. **Pied** (collé en bas) : « Réglages » comme entrée de navigation normale (icône engrenage), pas comme un titre de section.
 
 ## 8. Formes et profondeur
 
@@ -318,6 +330,17 @@ Chorégraphie : on anime **l’état du travail** (étape qui avance, fichier qu
 
 Réussite d’une action principale : le bouton se transforme brièvement en « Appliqué » avec une coche `success` qui se trace, puis revient (1,2 s).
 
+### Raccourcis clavier
+
+Ils existent pour tout, mais **ne sont jamais écrits dans l’interface** (ni barre latérale, ni boutons, ni info-bulles). Deux seuls endroits les montrent :
+1. la **palette ⌘K** : chaque commande y affiche son raccourci à droite (`kbd`, mono `xs`, filet `border-hover`, `radius.micro`) ;
+2. l’aide-mémoire `?` (existant).
+Seule exception visible : `⌘K` dans le champ de recherche de la barre latérale.
+
+### Carte d’accord (revue)
+
+Inspirée de « Needs your OK » : pastille « Attend ton accord » (point `accent`), question en `md` 500 (« Écrire « … » ? »), tableau clé / valeur (`sm`, clés `text-muted` 96 px : Où, Ajouts, Suppressions, Annulation), puis **Appliquer →** (principal) et **Refuser** (secondaire), alignés à gauche en bas de la carte.
+
 États d’écran : chaque écran a un **vide expliqué** (`help/empty.ts`), un **chargement** (squelette, jamais de spinner plein écran), une **erreur** (cause + action).
 
 ## 12. Voix et microcopy
@@ -339,6 +362,8 @@ Chaque écran répond sans texte d’explication à : **où suis-je** (titre `2x
 - Violet en fond de bouton, en dégradé ou sur de grandes surfaces.
 - Spinner plein écran, toasts empilés au-delà de 3, badges partout, pastilles à fond teinté.
 - Point ou puce décoratif sans information (ex. point violet sur l’entrée active : le fond `surface-raised` suffit).
+- Touches de raccourci affichées dans la navigation, les boutons ou les info-bulles (seulement dans la palette ⌘K et l’aide `?`).
+- Plus d’un champ tramé visible par écran ; trame colorée au repos ; trame derrière du texte.
 - Bascule de thème au même poids qu’une action : c’est une icône discrète ou un réglage.
 - Textes d’explication en tête d’écran (l’aide est derrière `?`).
 - Valeurs en dur (hex, px, ms) hors `tokens.css` généré depuis `tokens.json`.
@@ -356,6 +381,7 @@ Chaque écran répond sans texte d’explication à : **où suis-je** (titre `2x
 
 | Date | Version | Changement |
 | --- | --- | --- |
+| 2026-12-11 | 1.4 | Référence Ask : identité ASCII affirmée (champs tramés, règles d’emplacement et de mouvement, réglages Trame / Grain), carte d’accord pour la revue, raccourcis jamais affichés hors palette ⌘K et aide `?`, champ de recherche dans la barre latérale, quadrillage remplacé par la trame. |
 | 2026-12-11 | 1.3 | §6 Géométrie stricte (espacements, traits, rayons concentriques, tailles, texte, alignements, relief) ; en-tête de barre latérale (marque + repli, sélecteur de coffre à deux lignes, respiration) ; rail replié ; zone de dépôt quadrillée ; tokens `space`, `border-width`, `size`, `line-height`, `letter-spacing`, `grid-line`, rayons renommés. |
 | 2026-12-11 | 1.2 | Barre latérale détaillée (sélecteur de coffre, compteurs, section Coffres avec ajout rapide, Réglages en pied), catalogue de micro-interactions, texte agrandi (corps 14 px, plancher 12 px), bouton principal plus affirmé (double filet, icône animée, état « Appliqué »). |
 | 2026-12-11 | 1.1 | Revue critique externe : tokens `primary-hover` et `border-hover`, matrice d’états titrée, pipeline (coche / progression / rien), diff à gouttière, point décoratif retiré, bascule de thème discrète. |
