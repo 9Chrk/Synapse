@@ -64,9 +64,11 @@ Statut des références : ☑ proposées par l’agent · ☑ validées par le d
 | `surface-raised` | `neutral.0` | `neutral.850` | menus, modales, palette ⌘K |
 | `border` | `neutral.200` | `neutral.800` | filets, séparateurs (décoratifs) |
 | `border-strong` | `neutral.500` | `neutral.500` | contour des champs et contrôles (≥ 3:1) |
+| `border-hover` | `neutral.300` | `neutral.700` | filet au survol, contour des touches clavier |
 | `text` | `neutral.900` | `neutral.50` | texte principal |
 | `text-muted` | `neutral.600` | `neutral.400` | texte secondaire, métadonnées |
 | `primary` | `neutral.900` | `neutral.50` | bouton d’action principale (monochrome) |
+| `primary-hover` | `neutral.700` | `neutral.200` | survol du bouton principal |
 | `primary-fg` | `neutral.0` | `neutral.950` | texte sur `primary` |
 | `accent` | `accent.600` | `accent.400` | signal : étape active, nouveauté, lien actif, cerveau |
 | `accent-fg` | `neutral.0` | `neutral.950` | texte sur `accent` |
@@ -85,7 +87,7 @@ Répartition : **≈ 85 % neutres · ≈ 10 % texte et filets · ≤ 5 % accent 
 
 ### 4.4 Contrastes (WCAG 2.2, mesurés par `contrast.py`)
 
-Seuils : texte ≥ 4,5:1 · composants ≥ 3:1. 34 paires sur 34 passent.
+Seuils : texte ≥ 4,5:1 · composants ≥ 3:1. 36 paires sur 36 passent.
 
 **theme.dark**
 
@@ -106,6 +108,7 @@ Seuils : texte ≥ 4,5:1 · composants ≥ 3:1. 34 paires sur 34 passent.
 | `border-strong` | `bg` | 3.76:1 | 3.0:1 | ✅ |
 | `border-strong` | `surface` | 3.55:1 | 3.0:1 | ✅ |
 | `primary-fg` | `primary` | 18.17:1 | 4.5:1 | ✅ |
+| `primary-fg` | `primary-hover` | 14.07:1 | 4.5:1 | ✅ |
 | `accent` | `surface` | 7.60:1 | 3.0:1 | ✅ |
 | `danger` | `surface` | 6.76:1 | 3.0:1 | ✅ |
 
@@ -128,6 +131,7 @@ Seuils : texte ≥ 4,5:1 · composants ≥ 3:1. 34 paires sur 34 passent.
 | `border-strong` | `bg` | 5.26:1 | 3.0:1 | ✅ |
 | `border-strong` | `surface` | 4.83:1 | 3.0:1 | ✅ |
 | `primary-fg` | `primary` | 18.70:1 | 4.5:1 | ✅ |
+| `primary-fg` | `primary-hover` | 11.28:1 | 4.5:1 | ✅ |
 | `accent` | `surface` | 4.58:1 | 3.0:1 | ✅ |
 | `danger` | `surface` | 5.94:1 | 3.0:1 | ✅ |
 
@@ -181,13 +185,14 @@ Chorégraphie : on anime **l’état du travail** (étape qui avance, fichier qu
 
 | Composant | Défaut | Survol | Focus clavier | Actif / pressé | Désactivé | Chargement | Erreur |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Bouton principal | fond `primary`, texte `primary-fg` | fond `primary` à 90 % | anneau 2 px `focus`, décalage 2 px | translation 0,5 px | opacité 40 %, curseur interdit | libellé conservé + indicateur 3 points | — |
-| Bouton secondaire | fond transparent, filet `border-strong`, texte `text` | fond `surface` | idem | idem | idem | idem | — |
+| Bouton principal | fond `primary`, texte `primary-fg` | fond `primary-hover` | anneau 2 px `focus`, décalage 2 px | translation 0,5 px | opacité 40 % (reste plein), curseur interdit | libellé conservé + indicateur 3 points | — |
+| Bouton secondaire | fond transparent, filet `border-strong`, texte `text` | fond `surface-raised`, filet `text-muted` | idem | idem | idem | idem | — |
 | Bouton danger | texte `danger`, filet `border-strong` | fond `danger` à 10 % | idem | idem | idem | idem | — |
 | Champ | fond `bg`, filet `border-strong` | filet `text-muted` | anneau `focus` | — | opacité 40 % | — | filet `danger` + message sous le champ |
 | Ligne de liste / tableau | fond transparent | fond `surface` | anneau `focus` interne | barre 2 px `accent` à gauche | — | squelette `surface` | icône `danger` + raison |
-| Pastille d’état | texte + point 6 px de couleur d’état | — | — | — | — | point qui pulse (`slow`) | point `danger` |
-| Étape du pipeline | numéro mono `text-muted` | — | — | **active : `accent`** ; faite : `text` + coche | — | barre de progression 2 px `accent` | `danger` + action « réessayer » |
+| Pastille d’état | texte `text-muted` + point 6 px de couleur d’état, sans fond ni contour | — | — | — | — | point qui pulse (`slow`) | point `danger` |
+| Étape du pipeline | à venir : numéro et libellé `text-muted`, **aucune barre** | — | — | **active : numéro + % en `accent`, barre de progression 2 px `accent` sur piste `border`** ; faite : coche `success` + barre pleine `text-muted` | — | — | `danger` + action « réessayer » |
+| Diff de revue | Geist Mono `sm`, gouttière numéros de ligne `text-muted`, colonne de signe | — | — | ajout : barre 2 px `success` à gauche + signe `+` `success`, texte `text` ; contexte : `text-muted` ; **jamais de fond teinté** | — | — | — |
 
 États d’écran : chaque écran a un **vide expliqué** (`help/empty.ts`), un **chargement** (squelette, jamais de spinner plein écran), une **erreur** (cause + action).
 
@@ -208,7 +213,9 @@ Chaque écran répond sans texte d’explication à : **où suis-je** (titre `2x
 - Mode **Liquid Glass** : retiré (décision du 2026-12-11), avec son grain.
 - **Lueur qui suit le pointeur** (`components/spotlight.ts`) : retirée, contraire à « pas de halos ni de lueurs ».
 - Violet en fond de bouton, en dégradé ou sur de grandes surfaces.
-- Spinner plein écran, toasts empilés au-delà de 3, badges partout.
+- Spinner plein écran, toasts empilés au-delà de 3, badges partout, pastilles à fond teinté.
+- Point ou puce décoratif sans information (ex. point violet sur l’entrée active : le fond `surface-raised` suffit).
+- Bascule de thème au même poids qu’une action : c’est une icône discrète ou un réglage.
 - Textes d’explication en tête d’écran (l’aide est derrière `?`).
 - Valeurs en dur (hex, px, ms) hors `tokens.css` généré depuis `tokens.json`.
 - Héritage des goûts globaux : halos animés, formes géométriques décoratives, gloss, pages surchargées, Inter par défaut, emojis en icônes.
@@ -225,4 +232,5 @@ Chaque écran répond sans texte d’explication à : **où suis-je** (titre `2x
 
 | Date | Version | Changement |
 | --- | --- | --- |
+| 2026-12-11 | 1.1 | Revue critique externe : tokens `primary-hover` et `border-hover`, matrice d’états titrée, pipeline (coche / progression / rien), diff à gouttière, point décoratif retiré, bascule de thème discrète. |
 | 2026-12-11 | 1 | Création : intention, références (Linear, Raycast, Vercel Geist), palette, Geist + Geist Mono, retrait Liquid Glass et lueur du pointeur. |
