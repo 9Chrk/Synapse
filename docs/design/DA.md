@@ -144,17 +144,25 @@ Toutes les paires passent.
 | Texte d’interface | **Geist** (Sans) | nette, technique sans être froide, chiffres réguliers, accents français complets ; référence Vercel retenue | paquet npm `geist`, SIL OFL 1.1, **auto-hébergée** (CSP stricte, aucun CDN) |
 | Données, chemins, journaux, fond ASCII | **Geist Mono** | même dessin que Geist : le mono s’intègre au lieu de jurer ; signature « machine » | même paquet, OFL |
 
-Échelle (px) : `xs` 11 · `sm` 12 · `base` 13 · `md` 14 · `lg` 16 · `xl` 20 · `2xl` 28 · `3xl` 40.
+Échelle (px) : `xs` 12 · `sm` 13 · `base` 14 · `md` 15 · `lg` 17 · `xl` 20 · `2xl` 28 · `3xl` 40. **Plancher : 12 px**, réservé aux libellés mono et métadonnées ; tout texte à lire fait au moins 14 px.
 Graisses : 400 texte, 500 libellés et boutons, 600 titres. Jamais de 700+ sauf le chiffre clé d’un écran.
 Interlignage : 1.5 texte courant, 1.25 titres, 1.4 mono. Chiffres : `font-variant-numeric: tabular-nums` pour compteurs, tokens, tailles, heures.
-Titres : `2xl` / 600, approche -0,02em. Corps : `base` (13 px), dense comme Linear ; `md` pour les textes d’aide.
+Titres : `2xl` / 600, approche -0,02em. Corps : `base` (14 px) ; `md` (15 px) pour les textes d’aide.
 
 ## 6. Espacements, grille et mise en page
 
 - Base **4 px** (`space.unit`) ; paliers utilisés : 4, 8, 12, 16, 24, 32, 48, 64.
-- Structure : barre latérale fixe (240 px) + contenu ; contenu lisible limité à 960 px, tableaux et revue jusqu’à 1280 px.
+- Structure : barre latérale fixe (264 px) + contenu ; contenu lisible limité à 960 px, tableaux et revue jusqu’à 1280 px.
 - Fenêtre minimale 960 × 600 ; en dessous de 1100 px de large, la barre latérale se replie en icônes (56 px).
 - Alignement à gauche ; rien de centré hors états vides et onboarding.
+
+### Barre latérale
+
+De haut en bas, séparée par des filets 1 px `border` :
+1. **Sélecteur de coffre** : `Synapse / <coffre>` + chevron, hauteur 40 px, contour `border` (`border-hover` au survol) ; ouvre la liste des coffres.
+2. **Navigation** : icône 18 px + libellé `base` 500 + à droite un compteur (pastille mono `xs`, seulement s’il est non nul : file, revue) puis la touche de raccourci (`kbd`). Hauteur 36 px, actif = fond `surface-raised` + texte `text`.
+3. **Section « Coffres »** : titre en petites capitales `xs` 600 `text-muted` + bouton icône `+` (ajout rapide d’un coffre) ; chaque coffre = icône dossier + nom + nombre de notes en mono `text-muted`.
+4. **Pied** (collé en bas) : « Réglages » comme entrée de navigation normale (icône engrenage + `⌘,`), pas comme un titre de section.
 
 ## 7. Formes et profondeur
 
@@ -178,6 +186,28 @@ Titres : `2xl` / 600, approche -0,02em. Corps : `base` (13 px), dense comme Line
 | 420 ms | `slow` | entrée du tableau de bord, transitions du pipeline |
 
 Courbes : `standard` (mouvements), `enter` (apparitions), `exit` (disparitions, plus courtes).
+### Micro-interactions : y penser à chaque fois
+
+Chaque élément interactif a **une** micro-interaction définie (ou « aucune », écrit explicitement). Petite, rapide, porteuse de sens ; jamais deux à la fois sur le même élément.
+
+| Élément | Déclencheur | Animation | Durée / courbe |
+| --- | --- | --- | --- |
+| Engrenage (Réglages) | survol | rotation de 60° | `base` / `standard` |
+| `+` (ajouter un coffre, une règle…) | survol | rotation de 90° | `base` / `standard` |
+| Flèche de téléchargement (Déposer) | survol | petit rebond de 2 px vers le bas | `slow` |
+| Flèche de téléchargement | envoi en cours | boucle : la flèche tombe et disparaît | 1,1 s, boucle tant que ça dure |
+| Flèche `→` du bouton principal | survol | glisse de 3 px | `base` |
+| Coche (succès) | apparition | se trace (`stroke-dashoffset`) | `slow` / `enter` |
+| Chevron (menus) | ouverture | rotation de 180° | `fast` |
+| Loupe (Recherche) | survol | agrandissement 108 % | `fast` |
+| Compteurs (tokens, notes, file) | changement de valeur | défilement des chiffres (`components/Count.tsx`) | `base` |
+| Étape du pipeline | passage à « faite » | la barre se remplit, puis la coche se trace | `slow` |
+| Ligne de revue appliquée | succès | se replie vers le haut et disparaît | `base` / `exit` |
+| Zone de dépôt | fichier glissé au-dessus | filet `accent` en tirets qui défile lentement | 1,5 s, boucle tant que survolé |
+| Bouton | pression | échelle 98 % | `instant` |
+
+Règle : l’icône bouge, pas le bloc entier ; amplitude ≤ 3 px ou ≤ 90° ; tout est coupé par `prefers-reduced-motion`.
+
 Chorégraphie : on anime **l’état du travail** (étape qui avance, fichier qui passe d’une colonne à l’autre, compteur qui défile), jamais la décoration. Pas d’animation en boucle hors fond ASCII et indicateur d’activité.
 `prefers-reduced-motion` : durées ramenées à 0, fond ASCII figé, compteurs affichés directement.
 
@@ -185,7 +215,7 @@ Chorégraphie : on anime **l’état du travail** (étape qui avance, fichier qu
 
 | Composant | Défaut | Survol | Focus clavier | Actif / pressé | Désactivé | Chargement | Erreur |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Bouton principal | fond `primary`, texte `primary-fg` | fond `primary-hover` | anneau 2 px `focus`, décalage 2 px | translation 0,5 px | opacité 40 % (reste plein), curseur interdit | libellé conservé + indicateur 3 points | — |
+| Bouton principal | fond `primary`, texte `primary-fg`, hauteur 36 px, icône d’action à droite (→) ou à gauche (dépôt) | fond `primary-hover` + **double filet** (anneau 1 px `border-hover` décalé de 3 px) + l’icône glisse de 3 px | anneau 2 px `focus`, décalage 2 px | translation 0,5 px | opacité 40 % (reste plein), curseur interdit | libellé conservé + indicateur 3 points | — |
 | Bouton secondaire | fond transparent, filet `border-strong`, texte `text` | fond `surface-raised`, filet `text-muted` | idem | idem | idem | idem | — |
 | Bouton danger | texte `danger`, filet `border-strong` | fond `danger` à 10 % | idem | idem | idem | idem | — |
 | Champ | fond `bg`, filet `border-strong` | filet `text-muted` | anneau `focus` | — | opacité 40 % | — | filet `danger` + message sous le champ |
@@ -193,6 +223,8 @@ Chorégraphie : on anime **l’état du travail** (étape qui avance, fichier qu
 | Pastille d’état | texte `text-muted` + point 6 px de couleur d’état, sans fond ni contour | — | — | — | — | point qui pulse (`slow`) | point `danger` |
 | Étape du pipeline | à venir : numéro et libellé `text-muted`, **aucune barre** | — | — | **active : numéro + % en `accent`, barre de progression 2 px `accent` sur piste `border`** ; faite : coche `success` + barre pleine `text-muted` | — | — | `danger` + action « réessayer » |
 | Diff de revue | Geist Mono `sm`, gouttière numéros de ligne `text-muted`, colonne de signe | — | — | ajout : barre 2 px `success` à gauche + signe `+` `success`, texte `text` ; contexte : `text-muted` ; **jamais de fond teinté** | — | — | — |
+
+Réussite d’une action principale : le bouton se transforme brièvement en « Appliqué » avec une coche `success` qui se trace, puis revient (1,2 s).
 
 États d’écran : chaque écran a un **vide expliqué** (`help/empty.ts`), un **chargement** (squelette, jamais de spinner plein écran), une **erreur** (cause + action).
 
@@ -232,5 +264,6 @@ Chaque écran répond sans texte d’explication à : **où suis-je** (titre `2x
 
 | Date | Version | Changement |
 | --- | --- | --- |
+| 2026-12-11 | 1.2 | Barre latérale détaillée (sélecteur de coffre, compteurs, section Coffres avec ajout rapide, Réglages en pied), catalogue de micro-interactions, texte agrandi (corps 14 px, plancher 12 px), bouton principal plus affirmé (double filet, icône animée, état « Appliqué »). |
 | 2026-12-11 | 1.1 | Revue critique externe : tokens `primary-hover` et `border-hover`, matrice d’états titrée, pipeline (coche / progression / rien), diff à gouttière, point décoratif retiré, bascule de thème discrète. |
 | 2026-12-11 | 1 | Création : intention, références (Linear, Raycast, Vercel Geist), palette, Geist + Geist Mono, retrait Liquid Glass et lueur du pointeur. |
