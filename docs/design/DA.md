@@ -149,9 +149,99 @@ Graisses : 400 texte, 500 libellés et boutons, 600 titres. Jamais de 700+ sauf 
 Interlignage : 1.5 texte courant, 1.25 titres, 1.4 mono. Chiffres : `font-variant-numeric: tabular-nums` pour compteurs, tokens, tailles, heures.
 Titres : `2xl` / 600, approche -0,02em. Corps : `base` (14 px) ; `md` (15 px) pour les textes d’aide.
 
-## 6. Espacements, grille et mise en page
+## 6. Géométrie : règles strictes (non négociables)
 
-- Base **4 px** (`space.unit`) ; paliers utilisés : 4, 8, 12, 16, 24, 32, 48, 64.
+Ces valeurs sont **fermées** : aucune autre n’existe. Un besoin qui n’y entre pas se discute et modifie ce document **avant** le code ; on ne « tente » jamais une valeur à côté. Chacune a son token dans `tokens.json`.
+
+### 6.1 Espacements
+
+| Token | `space.1` | `space.2` | `space.3` | `space.4` | `space.6` | `space.8` | `space.12` | `space.16` |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Valeur | 4 px | 8 px | 12 px | 16 px | 24 px | 32 px | 48 px | 64 px |
+
+| Relation | Valeur |
+| --- | --- |
+| icône ↔ texte dans un bouton | `space.2` (8) |
+| icône ↔ texte dans la navigation | `space.3` (12) |
+| entre deux boutons côte à côte | `space.2` (8) |
+| entre deux entrées de navigation | 2 px (seule exception, liste dense) |
+| padding horizontal d’un contrôle | `space.3` (12) ; bouton principal `space.4` (16) |
+| padding d’un panneau | `space.4` (16) ; zone de lecture `space.6` (24) |
+| libellé ↔ champ | `space.2` (8) |
+| titre de section ↔ contenu | `space.4` (16) |
+| entre deux sections d’un écran | `space.12` (48) |
+| marges du contenu | `space.12` (48) horizontal, `space.12` (48) en haut |
+| bloc de marque ↔ sélecteur de coffre ↔ navigation (barre latérale) | `space.3` (12) puis `space.6` (24) |
+
+### 6.2 Bordures et traits
+
+| Token | Valeur | Usage exclusif |
+| --- | --- | --- |
+| `border-width.hairline` | **1 px** | tous les filets, contours de contrôles, panneaux, séparateurs |
+| `border-width.indicator` | **2 px** | barres de progression, marque d’ajout du diff, barre de ligne sélectionnée |
+| `border-width.focus` | **2 px**, décalé de 2 px | anneau de focus clavier |
+| trait d’icône | **1,5 px**, bouts et angles ronds | toutes les icônes |
+
+Aucune autre épaisseur. Pointillés : uniquement la zone de dépôt (tirets 1 px).
+
+### 6.3 Rayons : un seul angle, partout
+
+Comme chez Apple, la même courbure revient partout, et les rayons imbriqués sont **concentriques** : `rayon intérieur = rayon extérieur − espacement entre les deux`.
+
+| Token | Valeur | Usage exclusif |
+| --- | --- | --- |
+| `radius.micro` | 4 px | touches clavier, compteurs, avatar de coffre, pastilles de palette |
+| `radius.control` | 8 px | boutons, champs, entrées de navigation, sélecteur de coffre, info-bulles |
+| `radius.container` | 12 px | panneaux, cartes, modales, palette ⌘K, zone de dépôt, menus |
+| `radius.dot` | cercle | uniquement les points d’état de 6 px |
+
+Exemple : un menu (`container`, 12) avec 4 px de marge interne contient des entrées en `control` (8) : 12 − 4 = 8. Aucun rayon « à l’œil ».
+
+### 6.4 Tailles fixes
+
+| Élément | Hauteur / taille |
+| --- | --- |
+| contrôle compact (icône seule, filtres) | 28 px |
+| bouton, champ, entrée de navigation | 36 px |
+| contrôle large (onboarding, sélecteur de coffre : 52 px car deux lignes) | 40 px |
+| icône de navigation / de bouton | 18 px / 16 px |
+| point d’état | 6 px |
+| barre latérale dépliée / repliée | 264 px / 64 px |
+
+Toute hauteur est un multiple de 4.
+
+### 6.5 Texte
+
+| Taille | Interligne | Approche | Usage |
+| --- | --- | --- | --- |
+| `xs` 12 | 16 | 0 (capitales : 0,06em) | métadonnées mono, titres de section en capitales |
+| `sm` 13 | 20 | 0 | libellés secondaires, messages sous les champs |
+| `base` 14 | 22 | 0 | corps, navigation, boutons |
+| `md` 15 | 24 | 0 | texte d’aide, paragraphes |
+| `lg` 17 | 26 | 0 | sous-titres |
+| `xl` 20 | 28 | −0,01em | titres de panneau |
+| `2xl` 28 | 36 | −0,02em | titre d’écran |
+| `3xl` 40 | 44 | −0,03em | chiffre clé |
+
+- Plancher **12 px**, et seulement pour des métadonnées ; tout ce qui se lit fait ≥ 14 px.
+- Une ligne de texte courant ne dépasse pas 720 px (≈ 75 caractères).
+- Trois graisses seulement : 400, 500, 600.
+
+### 6.6 Alignements
+
+- Tout s’aligne sur une **grille de 4 px** ; positions et tailles en sont des multiples.
+- **Bord gauche commun** : dans un écran, titres, sections, panneaux et tableaux partent de la même verticale.
+- Colonnes de tableau : texte aligné à gauche, **nombres à droite** en chiffres tabulaires, dates et durées en mono.
+- Dans une ligne, icône, texte, compteur et raccourci sont centrés verticalement ; compteur et raccourci sont collés à droite.
+- Rien n’est centré horizontalement hors états vides, zone de dépôt et onboarding.
+
+### 6.7 Relief
+
+- La profondeur vient de **3 niveaux de surface** (`bg` → `surface` → `surface-raised`) et des filets 1 px ; une seule ombre (`shadow.overlay`) pour ce qui flotte.
+- **Quadrillage** (cellule 24 px, trait 1 px `grid-line`, fondu radial vers `bg`) : uniquement dans la zone de dépôt, les états vides et l’en-tête de l’onboarding. Jamais derrière du texte courant, jamais en même temps que le fond ASCII visible au même endroit.
+
+## 7. Mise en page
+
 - Structure : barre latérale fixe (264 px) + contenu ; contenu lisible limité à 960 px, tableaux et revue jusqu’à 1280 px.
 - Fenêtre minimale 960 × 600 ; en dessous de 1100 px de large, la barre latérale se replie en icônes (56 px).
 - Alignement à gauche ; rien de centré hors états vides et onboarding.
@@ -159,24 +249,25 @@ Titres : `2xl` / 600, approche -0,02em. Corps : `base` (14 px) ; `md` (15 px) po
 ### Barre latérale
 
 De haut en bas, séparée par des filets 1 px `border` :
-1. **Sélecteur de coffre** : `Synapse / <coffre>` + chevron, hauteur 40 px, contour `border` (`border-hover` au survol) ; ouvre la liste des coffres.
-2. **Navigation** : icône 18 px + libellé `base` 500 + à droite un compteur (pastille mono `xs`, seulement s’il est non nul : file, revue) puis la touche de raccourci (`kbd`). Hauteur 36 px, actif = fond `surface-raised` + texte `text`.
-3. **Section « Coffres »** : titre en petites capitales `xs` 600 `text-muted` + bouton icône `+` (ajout rapide d’un coffre) ; chaque coffre = icône dossier + nom + nombre de notes en mono `text-muted`.
-4. **Pied** (collé en bas) : « Réglages » comme entrée de navigation normale (icône engrenage + `⌘,`), pas comme un titre de section.
+1. **Marque** : losange Synapse 18 px + « Synapse » (`md` 600) ; à droite, bouton icône **replier / déplier** (`⌘\\`), qui réduit la barre à un rail de 64 px (icônes seules, info-bulle avec libellé, compteur et raccourci au survol, point 6 px si un compteur est non nul). L’état est mémorisé.
+2. **Sélecteur de coffre**, `space.3` sous la marque et `space.6` au-dessus de la navigation : avatar 32 px (`radius.micro`, initiale du coffre en mono `accent`), nom du coffre (`base` 500) et nombre de notes (mono `xs` `text-muted`) sur deux lignes, icône ⇅ ; hauteur 52 px, contour 1 px `border`, `border-hover` au survol.
+3. **Navigation** : icône 18 px + libellé `base` 500 + à droite un compteur (pastille mono `xs`, seulement s’il est non nul : file, revue) puis la touche de raccourci (`kbd`). Hauteur 36 px, actif = fond `surface-raised` + texte `text`.
+4. **Section « Coffres »** : titre en petites capitales `xs` 600 `text-muted` + bouton icône `+` (ajout rapide d’un coffre) ; chaque coffre = icône dossier + nom + nombre de notes en mono `text-muted`.
+5. **Pied** (collé en bas) : « Réglages » comme entrée de navigation normale (icône engrenage + `⌘,`), pas comme un titre de section.
 
-## 7. Formes et profondeur
+## 8. Formes et profondeur
 
-- Rayons : `xs` 4 (badges) · `sm` 6 (champs, boutons) · `md` 8 (panneaux, cartes) · `lg` 12 (modales, palette) · `pill` (pastilles d’état).
+- Rayons et épaisseurs : voir §6.2 et §6.3 (seule source).
 - Profondeur par **surfaces et filets 1 px** (`border`), pas par ombres. Une seule ombre : `shadow.overlay`, pour ce qui flotte (menu, modale, palette).
 - Aucun flou d’arrière-plan, aucun verre, aucun reflet, aucune lueur.
 
-## 8. Iconographie et illustration
+## 9. Iconographie et illustration
 
 - Jeu **maison** existant (`components/Icon.tsx`) : grille 20 × 20, trait 1,5 px, bouts ronds, rendu 16 px (18 px dans la barre latérale). Duoton rempli à l’état actif seulement.
 - Couleur : `text-muted` au repos, `text` au survol, `accent` seulement pour l’entrée active de la navigation.
 - Pas d’illustration : les états vides montrent une icône, une phrase, une action. Pas d’emoji dans l’interface.
 
-## 9. Motion
+## 10. Motion
 
 | Durée | Token | Usage |
 | --- | --- | --- |
@@ -205,13 +296,14 @@ Chaque élément interactif a **une** micro-interaction définie (ou « aucune �
 | Ligne de revue appliquée | succès | se replie vers le haut et disparaît | `base` / `exit` |
 | Zone de dépôt | fichier glissé au-dessus | filet `accent` en tirets qui défile lentement | 1,5 s, boucle tant que survolé |
 | Bouton | pression | échelle 98 % | `instant` |
+| Replier la barre latérale | clic / `⌘\\` | largeur 264 → 64 px, libellés en fondu avant le repli | `base` / `standard` |
 
 Règle : l’icône bouge, pas le bloc entier ; amplitude ≤ 3 px ou ≤ 90° ; tout est coupé par `prefers-reduced-motion`.
 
 Chorégraphie : on anime **l’état du travail** (étape qui avance, fichier qui passe d’une colonne à l’autre, compteur qui défile), jamais la décoration. Pas d’animation en boucle hors fond ASCII et indicateur d’activité.
 `prefers-reduced-motion` : durées ramenées à 0, fond ASCII figé, compteurs affichés directement.
 
-## 10. Composants et états
+## 11. Composants et états
 
 | Composant | Défaut | Survol | Focus clavier | Actif / pressé | Désactivé | Chargement | Erreur |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -228,7 +320,7 @@ Réussite d’une action principale : le bouton se transforme brièvement en « 
 
 États d’écran : chaque écran a un **vide expliqué** (`help/empty.ts`), un **chargement** (squelette, jamais de spinner plein écran), une **erreur** (cause + action).
 
-## 11. Voix et microcopy
+## 12. Voix et microcopy
 
 - **Tutoiement**, phrases courtes, verbes d’action (« Déposer », « Appliquer », « Annuler l’écriture »).
 - On dit ce qui se passe et ce que l’utilisateur peut faire, rien de plus. Pas d’exclamation, pas d’humour, pas d’emoji.
@@ -236,11 +328,11 @@ Réussite d’une action principale : le bouton se transforme brièvement en « 
 - Succès type : « 3 notes écrites dans Travail. » (+ lien « Annuler »).
 - Le jargon technique va dans l’aide `?`, jamais dans un titre.
 
-## 12. Compréhension implicite de chaque page
+## 13. Compréhension implicite de chaque page
 
 Chaque écran répond sans texte d’explication à : **où suis-je** (titre `2xl`), **que se passe-t-il** (état ou chiffre clé), **que puis-je faire** (une seule action `primary`). Le reste est secondaire et le paraît.
 
-## 13. Anti-patterns interdits (projet)
+## 14. Anti-patterns interdits (projet)
 
 - Mode **Liquid Glass** : retiré (décision du 2026-12-11), avec son grain.
 - **Lueur qui suit le pointeur** (`components/spotlight.ts`) : retirée, contraire à « pas de halos ni de lueurs ».
@@ -252,7 +344,7 @@ Chaque écran répond sans texte d’explication à : **où suis-je** (titre `2x
 - Valeurs en dur (hex, px, ms) hors `tokens.css` généré depuis `tokens.json`.
 - Héritage des goûts globaux : halos animés, formes géométriques décoratives, gloss, pages surchargées, Inter par défaut, emojis en icônes.
 
-## 14. Définition de terminé visuelle
+## 15. Définition de terminé visuelle
 
 - [ ] Toutes les couleurs, tailles, rayons, ombres et durées viennent des tokens.
 - [ ] Sombre et clair vérifiés ; `contrast.py --tokens` vert.
@@ -260,10 +352,11 @@ Chaque écran répond sans texte d’explication à : **où suis-je** (titre `2x
 - [ ] États vide / chargement / erreur présents sur chaque écran.
 - [ ] Captures `docs/screenshots/<page>-<etat>.png` régénérées (`just captures`).
 
-## 15. Historique
+## 16. Historique
 
 | Date | Version | Changement |
 | --- | --- | --- |
+| 2026-12-11 | 1.3 | §6 Géométrie stricte (espacements, traits, rayons concentriques, tailles, texte, alignements, relief) ; en-tête de barre latérale (marque + repli, sélecteur de coffre à deux lignes, respiration) ; rail replié ; zone de dépôt quadrillée ; tokens `space`, `border-width`, `size`, `line-height`, `letter-spacing`, `grid-line`, rayons renommés. |
 | 2026-12-11 | 1.2 | Barre latérale détaillée (sélecteur de coffre, compteurs, section Coffres avec ajout rapide, Réglages en pied), catalogue de micro-interactions, texte agrandi (corps 14 px, plancher 12 px), bouton principal plus affirmé (double filet, icône animée, état « Appliqué »). |
 | 2026-12-11 | 1.1 | Revue critique externe : tokens `primary-hover` et `border-hover`, matrice d’états titrée, pipeline (coche / progression / rien), diff à gouttière, point décoratif retiré, bascule de thème discrète. |
 | 2026-12-11 | 1 | Création : intention, références (Linear, Raycast, Vercel Geist), palette, Geist + Geist Mono, retrait Liquid Glass et lueur du pointeur. |
