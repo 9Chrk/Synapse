@@ -170,7 +170,7 @@ export function AddWizard({ profile, onClose }: { profile: ProfileJson; onClose:
       </ol>
 
       {step === 1 && (
-        <div className="wiz-types stagger">
+        <div className="wiz-types">
           {TYPES.map((ty) => (
             <button key={ty.kind} type="button" className="wiz-type" onClick={() => choose(ty.kind)}>
               <span className="glyph" aria-hidden="true">
@@ -203,7 +203,7 @@ export function AddWizard({ profile, onClose }: { profile: ProfileJson; onClose:
             </button>
             <span className="grow" />
             <button className="btn btn-primary" disabled={!!validation || saving}>
-              {saving ? "Enregistrement…" : t("llm.saveContinue")}
+              {saving ? t("llm.saving") : t("llm.saveContinue")}
             </button>
           </div>
         </form>
@@ -229,7 +229,7 @@ export function AddWizard({ profile, onClose }: { profile: ProfileJson; onClose:
             <span className="wiz-label">{t("common.test")}</span>
             <div className="row">
               <button className="btn" onClick={runTest} disabled={test.state === "running"}>
-                {test.state === "running" ? "Test…" : "Tester"}
+                {test.state === "running" ? t("llm.testing") : t("common.test")}
               </button>
               <span aria-live="polite">
                 {test.state === "running" && <span className="wiz-result wiz-busy">{t("llm.calling")}</span>}

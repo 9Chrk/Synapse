@@ -42,7 +42,7 @@ export function EmbedModel({ b, current, det, toast, onSaved }: Props) {
         {t("llm.embedIntro1")} <code>nomic-embed-text</code>{t("llm.embedIntro2")}
       </p>
       <form
-        className="row"
+        className="row llm-embed-form"
         onSubmit={(ev) => {
           ev.preventDefault();
           save(draft.trim() || null);
