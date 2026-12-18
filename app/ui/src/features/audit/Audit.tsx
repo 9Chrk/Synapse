@@ -4,6 +4,7 @@ import { useSy } from "../../store";
 import { Empty, Panel } from "../../components/ui";
 import { Pager } from "../../components/Pager";
 import type { ScreenProps } from "../../nav";
+import "./audit.css";
 import { useT } from "../../i18n";
 
 const PAGE = 50;
@@ -13,16 +14,23 @@ export function Audit({ go }: ScreenProps) {
   const { t } = useT();
   const { b, status, toast } = useSy();
   const [rows, setRows] = useState<EgressRecord[]>([]);
-  const [updates, setUpdates] = useState(false);
+  const [updates, setUpdates] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [reload, setReload] = useState(0);
   const [filter, setFilter] = useState<"all" | "ok" | "denied">("all");
   const [page, setPage] = useState(0);
   const [exporting, setExporting] = useState<string | null>(null);
   const hasFilter = filter !== "all";
   useEffect(() => {
-    const req = hasFilter ? b?.audit(500, 0) : b?.audit(PAGE, page * PAGE);
-    req?.then(setRows);
-    b?.profileJson().then((p) => setUpdates(p.app.updates));
-  }, [b, status, hasFilter, page]);
+    if (!b) return;
+    let alive = true;
+    const req = hasFilter ? b.audit(500, 0) : b.audit(PAGE, page * PAGE);
+    req.then((records) => { if (alive) { setRows(records); setError(null); } })
+      .catch((err: unknown) => { if (alive) setError(String(err)); });
+    b.profileJson().then((p) => { if (alive) setUpdates(p.app.updates); })
+      .catch((err: unknown) => { if (alive) setError(String(err)); });
+    return () => { alive = false; };
+  }, [b, status, hasFilter, page, reload]);
   const filtered = rows.filter((r) => (filter === "all" ? true : filter === "ok" ? r.allowed : !r.allowed));
   const serverPaged = !hasFilter && rows.length <= PAGE;
   const shown = serverPaged ? filtered : filtered.slice(page * PAGE, (page + 1) * PAGE);
@@ -40,7 +48,10 @@ export function Audit({ go }: ScreenProps) {
     }
   };
   return (
-    <div className="stack stagger">
+    <div className="stack audit-screen">
+      <p className="audit-intro">{t("audit.intro")}</p>
+      {error && <div className="callout warn" role="alert"><p>{t("audit.loadFailed")} {error}</p><button className="btn btn-sm" onClick={() => setReload((value) => value + 1)}>{t("common.refresh")}</button></div>}
+      <div className="audit-overview">
       <Panel title={t("audit.guarantees")}>
         <ul className="checks">
           <li>{t("audit.gNoTelemetry")}</li>
@@ -48,7 +59,7 @@ export function Audit({ go }: ScreenProps) {
           <li>{t("audit.gKeys")}</li>
           <li>{t("audit.gSecrets")}</li>
           <li>
-            {updates
+            {updates === null ? t("audit.updatesLoading") : updates
               ? t("audit.gUpdatesOn")
               : t("audit.gUpdatesOff")}
           </li>
@@ -69,11 +80,12 @@ export function Audit({ go }: ScreenProps) {
           <Empty kind="hosts" go={go} />
         )}
       </Panel>
+      </div>
       <Panel
         title={t("audit.log", { v0: filtered.length })}
         actions={
-          <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-            <div className="chips" role="tablist" aria-label={t("audit.filterLabel")}>
+          <div className="row audit-tools">
+            <div className="chips" role="group" aria-label={t("audit.filterLabel")}>
               {(
                 [
                   ["all", t("audit.all")],
@@ -83,8 +95,8 @@ export function Audit({ go }: ScreenProps) {
               ).map(([id, label]) => (
                 <button
                   key={id}
-                  role="tab"
-                  aria-selected={filter === id}
+                  type="button"
+                  aria-pressed={filter === id}
                   className={`chip ${filter === id ? "on" : ""}`}
                   onClick={() => {
                     setFilter(id);
@@ -108,12 +120,12 @@ export function Audit({ go }: ScreenProps) {
           rows.length === 0 ? <Empty kind="audit" go={go} /> : <Empty>{t("audit.noEntry")}</Empty>
         ) : (
           <>
-            <div style={{ overflowX: "auto" }}>
+            <div className="audit-table-wrap" tabIndex={0} role="region" aria-label={t("audit.logRegion")}>
               <table className="table">
                 <thead>
                   <tr>
                     <th>{t("audit.time")}</th>
-                    <th />
+                    <th>{t("audit.result")}</th>
                     <th>{t("routing.provider")}</th>
                     <th>{t("audit.host")}</th>
                     <th>{t("audit.up")}</th>
@@ -127,7 +139,7 @@ export function Audit({ go }: ScreenProps) {
                     <tr key={`${r.at}-${r.payload_sha256}-${i}`} className={r.allowed ? "" : "row-danger"}>
                       <td>{r.at}</td>
                       <td>
-                        <span className={`tag ${r.allowed ? "tag-ok" : "tag-danger"}`}>{r.allowed ? "OK" : "REFUS"}</span>
+                        <span className={`tag ${r.allowed ? "tag-ok" : "tag-danger"}`}>{t(r.allowed ? "audit.resultAllowed" : "audit.resultDenied")}</span>
                       </td>
                       <td>{r.provider}</td>
                       <td>{r.host}</td>
