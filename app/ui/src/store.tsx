@@ -73,8 +73,11 @@ export function SyProvider({ children }: { children: ReactNode }) {
   const [recovery, setRecovery] = useState<StartupRecovery | null>(null);
   const [startupAttempt, setStartupAttempt] = useState(0);
   const retryStartup = useCallback(() => setStartupAttempt((n) => n + 1), []);
-  const setCachedProfile = useCallback((p: ProfileJson) => setProfile(p), []);
-  const setCachedPresets = useCallback((list: PresetInfo[]) => setPresets(list), []);
+  // Une lecture de démarrage peut se terminer après une première modification depuis l'interface.
+  const profileWrites = useRef(0);
+  const presetWrites = useRef(0);
+  const setCachedProfile = useCallback((p: ProfileJson) => { profileWrites.current++; setProfile(p); }, []);
+  const setCachedPresets = useCallback((list: PresetInfo[]) => { presetWrites.current++; setPresets(list); }, []);
   const mountGeneration = useRef(0);
   const inFlight = useRef(false);
   const pendingRefresh = useRef(false);
@@ -296,13 +299,15 @@ export function SyProvider({ children }: { children: ReactNode }) {
     if (!b || !ready) return;
     let cancelled = false;
     if (typeof b.profileJson === "function") {
+      const revision = profileWrites.current;
       b.profileJson()
-        .then((p) => { if (!cancelled) setProfile(p); })
+        .then((p) => { if (!cancelled && profileWrites.current === revision) setProfile(p); })
         .catch(() => {});
     }
     if (typeof b.listPresets === "function") {
+      const revision = presetWrites.current;
       b.listPresets()
-        .then((ps) => { if (!cancelled) setPresets(ps); })
+        .then((ps) => { if (!cancelled && presetWrites.current === revision) setPresets(ps); })
         .catch(() => {});
     }
     return () => { cancelled = true; };

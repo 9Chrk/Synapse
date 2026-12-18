@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { setBackend, type Backend, type Job, type StartupRecovery, type Status } from "./ipc/api";
+import { setBackend, type Backend, type ProfileJson, type Job, type StartupRecovery, type Status } from "./ipc/api";
 import { SyProvider, useSy } from "./store";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -61,6 +61,33 @@ describe("SyProvider (SY-25 & SY-40)", () => {
   afterEach(() => {
     vi.useRealTimers();
     setBackend(null);
+  });
+
+  it("préserve une langue modifiée avant la fin de la lecture du profil initial", async () => {
+    const initial = deferred<ProfileJson>();
+    const profileJson = vi.fn(() => initial.promise);
+    setBackend({
+      status: async () => makeStatus(),
+      listJobs: async () => [],
+      thermalStatus: async () => null,
+      recoveryStatus: async () => null,
+      onEvent: async () => () => {},
+      profileJson,
+    } as unknown as Backend);
+    let snap!: ReturnType<typeof useSy>;
+    /** Observe le cache partagé des écrans. */
+    function Probe() {
+      snap = useSy();
+      return null;
+    }
+    const root = createRoot(document.createElement("div"));
+    try {
+      await act(async () => { root.render(<SyProvider><Probe /></SyProvider>); });
+      expect(profileJson).toHaveBeenCalledOnce();
+      act(() => snap.setCachedProfile?.({ app: { language: "en" } } as ProfileJson));
+      await act(async () => { initial.resolve({ app: { language: "fr" } } as ProfileJson); });
+      expect(snap.profile?.app.language).toBe("en");
+    } finally { act(() => root.unmount()); }
   });
 
   it("ne rejette pas une réponse IPC lente (> 5 s) lors d'un poll non chevauchant", async () => {

@@ -57,12 +57,8 @@ async function openInEnglish() {
   await settle(() => !!host.querySelector('[data-screen-ready="home"]'), "accueil");
   const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find((x) => x.textContent?.includes(label));
   await act(async () => button("Réglages")!.click());
-  await settle(() => !!button("English"), "bouton English");
-  // Le backend simulé se charge par import dynamique : tant qu'il manque, le clic est ignoré. On réessaie.
-  for (let i = 0; i < 100 && document.documentElement.lang !== "en"; i++) {
-    await act(async () => button("English")!.click());
-    await act(async () => new Promise((r) => setTimeout(r, 50)));
-  }
+  await settle(() => !!button("English") && !button("English")!.disabled, "bouton English disponible");
+  await act(async () => button("English")!.click());
   await settle(() => document.documentElement.lang === "en" && !!host.querySelector('nav [data-page="settings"]')?.textContent?.includes("Settings"), "interface en anglais");
   return { host, root };
 }

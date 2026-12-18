@@ -11,7 +11,7 @@ export function LanguageSetting({ disabled, commit }: {
   disabled?: boolean;
   commit?: (mutate: () => Promise<void>) => Promise<void>;
 } = {}) {
-  const { b, toast, setCachedProfile } = useSy();
+  const { b, toast, setCachedProfile, ready } = useSy();
   const { t, lang } = useT();
 
   /** Enregistre la langue dans le profil puis met à jour le cache (l'interface se retraduit). */
@@ -37,7 +37,7 @@ export function LanguageSetting({ disabled, commit }: {
       </div>
       <div className="segmented" role="group" aria-label={t("settings.language")}>
         {LANGS.map(([id, label]) => (
-          <button key={id} type="button" disabled={disabled} lang={id} translate="no" aria-pressed={lang === id} onClick={() => pick(id)}>
+          <button key={id} type="button" disabled={disabled || ready === false || !b?.profileJson || !b.saveProfileJson} lang={id} translate="no" aria-pressed={lang === id} onClick={() => pick(id)}>
             {label}
           </button>
         ))}

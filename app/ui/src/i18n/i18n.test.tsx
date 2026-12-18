@@ -66,20 +66,28 @@ describe("i18n FR / EN (T-021)", () => {
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);
-    await act(async () => root.render(<SyProvider><App /></SyProvider>));
-    await act(async () => new Promise((r) => setTimeout(r, 50)));
-    /** Bouton dont le texte contient `label`. */
-    const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find((x) => x.textContent?.includes(label));
-    await act(async () => button("Réglages")!.click());
-    await act(async () => button("English")!.click());
-    await act(async () => new Promise((r) => setTimeout(r, 20)));
-    expect(document.documentElement.lang).toBe("en");
-    expect(host.textContent).toContain("Settings");
-    expect(host.textContent).toContain("Interface language");
-    await act(async () => button("Français")!.click());
-    await act(async () => new Promise((r) => setTimeout(r, 20)));
-    expect(document.documentElement.lang).toBe("fr");
-    act(() => root.unmount());
-    host.remove();
+    /** Attend une commande réellement disponible, sans réessayer un clic ignoré. */
+    const waitFor = async (ready: () => boolean) => {
+      for (let attempt = 0; attempt < 150 && !ready(); attempt++) {
+        await act(async () => new Promise((resolve) => setTimeout(resolve, 10)));
+      }
+      expect(ready()).toBe(true);
+    };
+    const selectable = (lang: string) => host.querySelector<HTMLButtonElement>(`button[lang="${lang}"]:enabled`);
+    try {
+      await act(async () => root.render(<SyProvider><App /></SyProvider>));
+      await waitFor(() => !!host.querySelector('nav [data-page="settings"]'));
+      await act(async () => host.querySelector<HTMLButtonElement>('nav [data-page="settings"]')!.click());
+      await waitFor(() => !!selectable("en"));
+      await act(async () => selectable("en")!.click());
+      await waitFor(() => document.documentElement.lang === "en" && !!selectable("fr"));
+      expect(host.textContent).toContain("Settings");
+      expect(host.textContent).toContain("Interface language");
+      await act(async () => selectable("fr")!.click());
+      await waitFor(() => document.documentElement.lang === "fr");
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
   });
 });
