@@ -25,10 +25,9 @@ describe("<Logo> Synapse", () => {
     expect(html).not.toContain("<mask");
   });
 
-  it("couleur : cœur dégradé et reflet masqué", () => {
+  it("losange monochrome sans reflet ni dégradé", () => {
     const html = renderToStaticMarkup(<Logo size={72} />);
-    expect(html).toContain("logo-glint");
-    expect(html).toMatch(/<mask/);
-    expect(html).toContain("logo-core");
+    expect(html).toContain('stroke="currentColor"');
+    expect(html).not.toMatch(/mask|Gradient|glint/);
   });
 });
