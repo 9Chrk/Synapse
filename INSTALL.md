@@ -8,6 +8,18 @@ Les installateurs et leurs sommes SHA-256 sont disponibles après publication d'
 3. Si tu as choisi une API : écran **LLM** → saisir la clé (elle va au trousseau de l'OS), renseigner les identifiants de modèles.
 4. Si tu as choisi le local : installer [Ollama](https://ollama.com) et `ollama pull qwen2.5:7b` (ou le modèle indiqué).
 
+Gestionnaires de paquets (quand les manifestes de la release ont été poussés, voir `docs/RELEASE.md`) :
+
+```bash
+brew install --cask 9chrk/tap/synapse
+```
+
+```powershell
+winget install 9Chrk.Synapse
+```
+
+La CLI seule existe aussi en archive autonome : `sy-macos-universal.tar.gz`, `sy-windows-x86_64.zip`, `sy-linux-x86_64.tar.gz`.
+
 > Tant que les binaires ne sont pas signés, macOS demande un clic droit → Ouvrir (Windows : « Informations complémentaires » → Exécuter quand même).
 
 ## Mises à jour manuelles
