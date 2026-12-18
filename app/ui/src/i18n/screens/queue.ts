@@ -20,10 +20,10 @@ export const queue = screen(
     "queue.retryFailed": "Relancer les échecs ({n})",
     "queue.pendingTokens": "≈ {n} tokens en attente",
     "queue.toReview": "{n} à réviser",
-    "queue.running": "Jobs en cours",
+    "queue.running": "Traitements",
     "queue.filterState": "Filtrer par état",
     "queue.finished": "Terminés",
-    "queue.noJob": "Aucun job dans cet état.",
+    "queue.noJob": "Aucun traitement dans cet état.",
     "queue.file": "Fichier",
     "queue.state": "État",
     "queue.stage": "Étape",
@@ -42,6 +42,8 @@ export const queue = screen(
     "queue.purgeArchive": "Purger l'archive",
     "queue.pagination": "Pagination des jobs",
     "queue.nRetried": "{n} job(s) relancé(s)",
+    "queue.loading": "Chargement des traitements…",
+    "queue.tokens": "Tokens estimés",
     // @fr-end
   },
   {
@@ -62,10 +64,10 @@ export const queue = screen(
     "queue.retryFailed": "Retry failures ({n})",
     "queue.pendingTokens": "≈ {n} tokens pending",
     "queue.toReview": "{n} to review",
-    "queue.running": "Jobs in progress",
+    "queue.running": "Processing",
     "queue.filterState": "Filter by state",
     "queue.finished": "Finished",
-    "queue.noJob": "No job in this state.",
+    "queue.noJob": "No processing task in this state.",
     "queue.file": "File",
     "queue.state": "State",
     "queue.stage": "Stage",
@@ -84,6 +86,8 @@ export const queue = screen(
     "queue.purgeArchive": "Purge the archive",
     "queue.pagination": "Jobs pagination",
     "queue.nRetried": "{n} job(s) retried",
+    "queue.loading": "Loading processing tasks…",
+    "queue.tokens": "Estimated tokens",
     // @en-end
   },
 );

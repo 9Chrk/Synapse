@@ -1,15 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { navigateTabs } from "../../components/tabs";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { STATE_LABEL, type HistoryDiff, type HistoryEntry } from "../../ipc/api";
 import { useSy } from "../../store";
 import type { ScreenProps } from "../../nav";
-import { Empty, Panel } from "../../components/ui";
+import { Empty, LoadingBlock, Panel } from "../../components/ui";
 import { Pager } from "../../components/Pager";
 import { Icon } from "../../components/Icon";
 import { NoteDrawer, type NoteTarget } from "../../components/NoteDrawer";
 import { isPurged, purgeMessage } from "../queue/purge";
-import { diffLines } from "../review/diff";
+import { DiffRows } from "../review/DiffRows";
 import { canOpen, filesSummary, fmtDate, KIND_LABEL, undoFeedback } from "./model";
 import { useT } from "../../i18n";
+import "./history.css";
 
 const PAGE = 50;
 
@@ -68,6 +70,9 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
   const [open, setOpen] = useState<string | null>(focusJobId ?? null);
   const [sel, setSel] = useState<{ job: string; path: string; vault: string } | null>(null);
   const [diff, setDiff] = useState<HistoryDiff | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadVersion = useRef(0);
   const [previewNote, setPreviewNote] = useState<NoteTarget | null>(null);
 
   useEffect(() => {
@@ -82,8 +87,15 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
 
   const load = useCallback(() => {
     if (!b) return;
+    const version = ++loadVersion.current;
+    setLoading(true);
+    setLoadError(null);
     const req = hasClientFilter ? b.history(500, 0) : b.history(PAGE, page * PAGE);
-    req.then(setItems).catch((e) => toast(String(e), "error"));
+    req.then((next) => {
+      if (version === loadVersion.current) { setItems(next); setLoading(false); }
+    }).catch((e: unknown) => {
+      if (version === loadVersion.current) { setLoadError(String(e)); setLoading(false); }
+    });
   }, [b, hasClientFilter, page, toast]);
 
   const terminalSig = useMemo(
@@ -112,6 +124,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
       return;
     }
     let cancelled = false;
+    setDiff(null);
     b.historyDiff(sel.job, sel.path, sel.vault)
       .then((d) => {
         if (!cancelled) setDiff(d);
@@ -164,7 +177,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
   const hasNext = serverPaged ? items.length >= PAGE : (page + 1) * PAGE < filtered.length;
 
   return (
-    <>
+    <div className="history-screen" data-tour="history">
       <Panel
         plain
         title={t("history.writes")}
@@ -182,9 +195,9 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
                   setSearchQ(e.target.value);
                   setPage(0);
                 }}
-                style={{ width: 170 }}
+
               />
-              <div className="chips" role="tablist" aria-label={t("history.filterState")}>
+              <div className="chips" role="tablist" onKeyDown={navigateTabs} aria-label={t("history.filterState")}>
                 {(
                   [
                     ["all", t("common.all")],
@@ -197,7 +210,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
                   <button
                     key={id}
                     role="tab"
-                    aria-selected={stateFilter === id}
+                    tabIndex={stateFilter === id ? 0 : -1} aria-selected={stateFilter === id}
                     className={`chip ${stateFilter === id ? "on" : ""}`}
                     onClick={() => {
                       setStateFilter(id);
@@ -236,7 +249,8 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
           </>
         }
       >
-        {visible.length === 0 ? (
+        {loadError && <div className="callout warn" role="alert"><p>{loadError}</p><button className="btn btn-sm" onClick={load}>{t("common.retry")}</button></div>}
+        {loading && items.length === 0 ? <LoadingBlock label={t("history.loading")} rows={3} /> : visible.length === 0 ? (
           items.length === 0 ? (
             <Empty kind="history" go={go} />
           ) : (
@@ -252,13 +266,13 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
                   <li key={e.job_id} className={open === e.job_id ? "open" : ""}>
                     <button className="hist-row" aria-expanded={open === e.job_id} onClick={() => setOpen(open === e.job_id ? null : e.job_id)}>
                       <Icon name="chevron" size={13} className="chev" />
-                      <span className="hist-name" title={e.source_name}>
+                      <span data-i18n-data className="hist-name" title={e.source_name}>
                         {e.source_name}
                       </span>
                       <span className={`tag tag-${e.state}`}>{t(STATE_LABEL[e.state])}</span>
                       <span className="hist-vault">{e.vault_name ?? e.vault_id ?? "—"}</span>
                       <span className="hist-files">{filesSummary(e, t)}</span>
-                      <time className="hist-date">{fmtDate(e.updated_at, locale)}</time>
+                      <time className="hist-date" dateTime={e.updated_at}>{fmtDate(e.updated_at, locale)}</time>
                     </button>
                     {open === e.job_id && (
                       <div className="hist-body">
@@ -333,13 +347,13 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
         )}
       </Panel>
       <NoteDrawer note={previewNote} onClose={() => setPreviewNote(null)} onNavigate={setPreviewNote} />
-    </>
+    </div>
   );
 }
 
+/** Compare l’écriture à l’état actuel sans confondre suppression et modification. */
 function HistoryDiffView({ path, diff }: { path: string; diff: HistoryDiff }) {
   const { t } = useT();
-  const rows = useMemo(() => diffLines(diff.before ?? "", diff.after ?? ""), [diff.before, diff.after]);
   const isDeleted = diff.after === null;
   return (
     <div className="diff" role="region" aria-label={t("history.diffFor", { path })}>
@@ -352,16 +366,11 @@ function HistoryDiffView({ path, diff }: { path: string; diff: HistoryDiff }) {
           {t("history.modifiedSince")}
         </p>
       ) : (
-        <p className="hint" style={{ marginBottom: 6 }}>
+        <p className="hint" >
           {t("history.compare")}
         </p>
       )}
-      {rows.map((l, k) => (
-        <div key={k} className={`dl dl-${l.kind}`}>
-          <span className="dl-sign">{l.kind === "add" ? "+" : l.kind === "del" ? "−" : " "}</span>
-          {l.text}
-        </div>
-      ))}
+      <DiffRows before={diff.before ?? ""} after={diff.after ?? ""} />
     </div>
   );
 }

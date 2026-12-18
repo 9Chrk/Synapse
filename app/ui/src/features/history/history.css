@@ -1,0 +1,40 @@
+/* Historique : l’écriture, sa destination et ses actions partagent une grille stable. */
+.history-screen { min-width: 0; container-type: inline-size; }
+.history-screen .toolbar-left, .history-screen .toolbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.history-screen .toolbar-left input { width: var(--size-drop-body); max-width: 100%; }
+.history-screen .chips { flex-wrap: wrap; }
+.history-screen .undo-window { gap: var(--space-1); flex-wrap: wrap; }
+.history-screen .danger-text { color: var(--danger); }
+.hist { list-style: none; margin: 0; padding: 0; border-top: var(--border-width-hairline) solid var(--border); }
+.hist > li { border-bottom: var(--border-width-hairline) solid var(--border); }
+.hist-row { display: grid; grid-template-columns: var(--size-icon-sm) minmax(0, 2fr) auto minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: var(--space-3); width: 100%; min-height: var(--size-vault-select); padding: var(--space-3); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: background var(--motion-fast) var(--ease-standard); }
+.hist-row:hover, .hist > li.open .hist-row { background: var(--surface-raised); }
+.hist-row .chev { color: var(--text-muted); transform: rotate(-90deg); transition: transform var(--motion-fast) var(--ease-standard); }
+.hist > li.open .chev { transform: none; }
+.hist-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.hist-vault, .hist-files { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--font-size-sm); color: var(--text-muted); }
+.hist-vault, .hist-date { font-family: var(--font-mono); font-size: var(--font-size-xs); }
+.hist-date { color: var(--text-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hist-body { padding: var(--space-3) var(--space-4) var(--space-4) var(--space-8); display: flex; flex-direction: column; gap: var(--space-3); }
+.hist-actions { flex-wrap: wrap; gap: var(--space-2); }
+.hist-file-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding: var(--space-2); border-radius: var(--radius-control); }
+.hist-file-row:hover { background: var(--surface-raised); }
+.hist-file-btn { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); min-width: 0; flex: 1; min-height: var(--size-control); padding: var(--space-1); border: 0; border-radius: var(--radius-control); background: transparent; color: var(--text); font-family: var(--font-mono); font-size: var(--font-size-sm); text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.hist-file-btn:hover { color: var(--accent); }
+.history-screen .diff { font-family: var(--font-mono); font-size: var(--font-size-sm); line-height: var(--line-height-base); max-height: var(--size-reading); overflow: auto; padding-block: var(--space-2); border: var(--border-width-hairline) solid var(--border); border-radius: var(--radius-container); }
+.history-screen .diff .hint { margin: 0 0 var(--space-2); padding-inline: var(--space-3); }
+.history-screen .dl { display: flex; white-space: pre-wrap; overflow-wrap: anywhere; padding-inline: var(--space-2); border-left: var(--border-width-indicator) solid transparent; color: var(--text-muted); background: transparent; }
+.history-screen .dl-add { border-left-color: var(--success); color: var(--text); }
+.history-screen .dl-del { border-left-color: var(--danger); text-decoration: line-through; }
+.dl-number { flex: 0 0 var(--space-8); text-align: right; padding-right: var(--space-2); color: var(--text-muted); user-select: none; }
+.dl-content { min-width: 0; }
+.history-screen .dl-sign { flex: 0 0 var(--space-4); user-select: none; }
+.history-screen .dl-add .dl-sign { color: var(--success); }
+.history-screen .dl-del .dl-sign { color: var(--danger); }
+@container (max-width: 800px) {
+  .hist-row { grid-template-columns: var(--size-icon-sm) minmax(0, 1fr) auto; gap: var(--space-2); }
+  .hist-vault { grid-column: 2; }
+  .hist-files { grid-column: 3; }
+  .hist-date { grid-column: 2 / -1; }
+  .hist-body { padding-left: var(--space-4); }
+}
