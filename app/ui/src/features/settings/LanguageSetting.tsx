@@ -20,7 +20,7 @@ export function LanguageSetting({ disabled, commit }: {
     const save = async () => {
       const prof = await b.profileJson();
       const saved = { ...prof, app: { ...prof.app, language: next } };
-      await b.saveProfileJson(saved);
+      await b.saveProfileJson(saved, prof);
       setCachedProfile?.(saved);
       toast(translate(next, "settings.languageSaved"), "ok");
     };

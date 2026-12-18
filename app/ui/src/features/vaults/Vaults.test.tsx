@@ -415,7 +415,7 @@ describe("Vaults sélection et brouillon", () => {
       await act(async () => host.querySelector<HTMLButtonElement>('.vx-savebar .btn-primary')!.click());
       expect(host.querySelector('.vx-savebar')).toBeTruthy();
       await act(async () => host.querySelector<HTMLButtonElement>('.vx-savebar .btn-primary')!.click());
-      expect(saveProfileJson).toHaveBeenLastCalledWith(expect.objectContaining({ vaults: [expect.objectContaining({ id: "perso", sensitivity: "secret" }), expect.objectContaining({ id: "work", sensitivity: "private" })] }));
+      expect(saveProfileJson).toHaveBeenLastCalledWith(expect.objectContaining({ vaults: [expect.objectContaining({ id: "perso", sensitivity: "secret" }), expect.objectContaining({ id: "work", sensitivity: "private" })] }), profile);
       expect(host.querySelector('.vx-savebar')).toBeNull();
     } finally { act(() => root.unmount()); }
   });

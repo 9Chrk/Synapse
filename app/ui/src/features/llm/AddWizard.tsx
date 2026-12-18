@@ -120,7 +120,7 @@ export function AddWizard({ profile, onClose }: { profile: ProfileJson; onClose:
     if (err) return toast(err, "error");
     setSaving(true);
     try {
-      await b.saveProfileJson({ ...profile, providers: [...profile.providers, clean] });
+      await b.saveProfileJson({ ...profile, providers: [...profile.providers, clean] }, profile);
       setCfg(clean);
       toast(t("llm.providerAdded", { id: clean.id }), "ok");
       setStep(3);

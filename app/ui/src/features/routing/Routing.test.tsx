@@ -130,6 +130,7 @@ describe("Routing review.model preservation, preset refresh & error fallback (SY
 
       expect(saveProfileJson).toHaveBeenCalledTimes(1);
       const saved = (saveProfileJson.mock.calls as unknown as [ProfileJson][])[0][0];
+      expect((saveProfileJson.mock.calls as unknown as [ProfileJson, ProfileJson][])[0][1]).toEqual(makeProfile());
       expect(saved.llm.routes?.[0].review).toEqual({
         provider: "openai",
         model: "claude-opus-4",

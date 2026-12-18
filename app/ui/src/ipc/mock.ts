@@ -444,9 +444,10 @@ export function mockBackend(): Backend {
     },
     getProfile: async () => 'version = 1\n\n[[vaults]]\nid = "etude"\npath = "~/Obsidian/ULBVault"\ndefault = true\n\n[[vaults]]\nid = "perso"\npath = "~/Obsidian/PersonalVault"\n\n[[vaults]]\nid = "dev"\npath = "~/Obsidian/AgentsVault"\n',
     saveProfile: async () => {},
-    profileJson: async () => profile,
-    saveProfileJson: async (p) => {
-      profile = p;
+    profileJson: async () => structuredClone(profile),
+    saveProfileJson: async (p, expected) => {
+      if (JSON.stringify(expected) !== JSON.stringify(profile)) throw new Error("Profil modifié entre-temps. Recharge la configuration.");
+      profile = structuredClone(p);
     },
     detectVaults: async (path): Promise<VaultDetection> => {
       const known = (path: string, name: string): VaultCandidate => {

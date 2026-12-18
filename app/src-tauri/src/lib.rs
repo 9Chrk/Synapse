@@ -568,11 +568,12 @@ async fn profile_json(s: State<'_, ManagedState>) -> R<Profile> {
     tauri::async_runtime::spawn_blocking(move || eng.profile()).await.map_err(e)
 }
 
+/// Compare le profil lu par le formulaire sous le même verrou que la sauvegarde.
 #[tauri::command]
-fn save_profile_json(app_handle: AppHandle, s: State<'_, ManagedState>, profile: Profile) -> R<()> {
+fn save_profile_json(app_handle: AppHandle, s: State<'_, ManagedState>, profile: Profile, expected: Profile) -> R<()> {
     let app = ready_engine(&s)?;
     let app_cfg = profile.app.clone();
-    app.engine.set_profile(profile).map_err(e)?;
+    app.engine.set_profile_if_current(profile, &expected.to_toml().map_err(e)?).map_err(e)?;
     sync_global_shortcuts(&app_handle, &app_cfg);
     restart_daemon(&app)
 }

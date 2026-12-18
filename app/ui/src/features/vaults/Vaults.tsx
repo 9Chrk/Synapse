@@ -118,7 +118,7 @@ export function Vaults({ go, activeVault, selectVault }: ScreenProps) {
     setSaving(true);
     const snapshot = p;
     try {
-      await b.saveProfileJson(snapshot);
+      await b.saveProfileJson(snapshot, JSON.parse(saved) as ProfileJson);
       setCachedProfile?.(snapshot);
       setSaved(JSON.stringify(snapshot));
       toast(t("common.saved"), "ok");
@@ -255,7 +255,7 @@ export function Vaults({ go, activeVault, selectVault }: ScreenProps) {
               }
               onBackup={(push = false) =>
                 (dirty && push && typeof b.saveProfileJson === "function"
-                  ? b.saveProfileJson(p).then(() => {
+                  ? b.saveProfileJson(p, JSON.parse(saved) as ProfileJson).then(() => {
                       setCachedProfile?.(p);
                       setSaved(JSON.stringify(p));
                     })

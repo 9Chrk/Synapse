@@ -364,7 +364,8 @@ export interface Backend {
   getProfile(): Promise<string>;
   saveProfile(toml: string, expected: string): Promise<void>;
   profileJson(): Promise<ProfileJson>;
-  saveProfileJson(p: ProfileJson): Promise<void>;
+  /** Le moteur compare la base lue par l'écran avant de remplacer le profil complet. */
+  saveProfileJson(p: ProfileJson, expected: ProfileJson): Promise<void>;
   /** Un dossier est-il un coffre, ou en contient-il plusieurs ? (lecture seule) */
   detectVaults(path: string): Promise<VaultDetection>;
   /** État disque (dossier, `.obsidian/`) et sources rattachées de chaque coffre. */
@@ -495,7 +496,7 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     getProfile: () => invoke("get_profile"),
     saveProfile: (toml, expected) => invoke("save_profile", { toml, expected }),
     profileJson: () => invoke("profile_json"),
-    saveProfileJson: (profile) => invoke("save_profile_json", { profile }),
+    saveProfileJson: (profile, expected) => invoke("save_profile_json", { profile, expected }),
     detectVaults: (path) => invoke("detect_vaults", { path }),
     vaultsHealth: () => invoke("vaults_health"),
     addVaults: (vaults) => invoke("add_vaults", { vaults }),

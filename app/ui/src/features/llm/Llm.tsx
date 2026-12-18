@@ -179,7 +179,7 @@ export function Llm() {
     setQuickBusy(key);
     try {
       const clean = cleanCfg(cfg);
-      await b.saveProfileJson({ ...profile, providers: [...profile.providers, clean] });
+      await b.saveProfileJson({ ...profile, providers: [...profile.providers, clean] }, profile);
       toast(t("llm.providerAdded", { id: clean.id }), "ok");
       await refresh();
     } catch (e) {

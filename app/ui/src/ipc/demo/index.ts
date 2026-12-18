@@ -894,7 +894,8 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       if (!/^\s*version\s*=/m.test(toml)) throw "profil invalide : champ `version` manquant";
     },
     profileJson: async () => clone(w.profile),
-    saveProfileJson: async (p) => {
+    saveProfileJson: async (p, expected) => {
+      if (JSON.stringify(expected) !== JSON.stringify(w.profile)) throw new Error("Profil modifié entre-temps. Recharge la configuration.");
       w.profile = clone(p);
       thermalMode = p.app.thermal_mode;
     },

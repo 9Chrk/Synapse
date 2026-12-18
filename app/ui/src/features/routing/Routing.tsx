@@ -28,6 +28,10 @@ export function Routing({ go }: ScreenProps) {
   const [simulating, setSimulating] = useState(false);
   const [simulationError, setSimulationError] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const base = useRef<ProfileJson | null>(cachedProfile ?? null);
+  const revision = useRef(0);
+  const savingRef = useRef(false);
+  const [saving, setSaving] = useState(false);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
   const [profileRev, setProfileRev] = useState(0);
@@ -40,15 +44,17 @@ export function Routing({ go }: ScreenProps) {
   useEffect(() => {
     if (!b) return;
     let cancelled = false;
+    const request = revision.current;
     setLoadError(null);
     b.profileJson()
       .then((prof) => {
-        if (cancelled) return;
+        if (cancelled || request !== revision.current || dirtyRef.current) return;
+        base.current = prof;
         setCachedProfile?.(prof);
-        if (!dirtyRef.current) setP(prof);
+        setP(prof);
       })
       .catch((er) => {
-        if (cancelled) return;
+        if (cancelled || request !== revision.current) return;
         setLoadError(String(er));
         toast(String(er), "error");
       });
@@ -58,6 +64,7 @@ export function Routing({ go }: ScreenProps) {
   }, [b, toast, setCachedProfile, loadAttempt]);
 
   const edit = (np: ProfileJson) => {
+    revision.current++;
     setP(np);
     setDirty(true);
   };
@@ -82,17 +89,25 @@ export function Routing({ go }: ScreenProps) {
     }
   };
 
-  const save = () => {
-    if (!b || !p) return;
-    return b
-      .saveProfileJson(p)
-      .then(() => {
-        setCachedProfile?.(p);
-        setDirty(false);
-        setProfileRev((n) => n + 1);
-        toast(t("routing.saved"), "ok");
-      })
-      .catch((er) => toast(String(er), "error"));
+  /** Une édition faite pendant la sauvegarde doit rester signalée comme un brouillon. */
+  const save = async () => {
+    if (!b || !p || !base.current || savingRef.current) return;
+    const submitted = ++revision.current;
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      await b.saveProfileJson(p, base.current);
+      base.current = p;
+      setCachedProfile?.(p);
+      if (submitted === revision.current) setDirty(false);
+      setProfileRev((n) => n + 1);
+      toast(t("routing.saved"), "ok");
+    } catch (error) {
+      toast(String(error), "error");
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
   const d = sim && describeDecision(sim.dest, t);
@@ -111,7 +126,7 @@ export function Routing({ go }: ScreenProps) {
                 {t("routing.whichModel")}
               </button>
             </div>
-            <button className="btn btn-sm btn-primary" onClick={save} disabled={!p || !dirty}>
+            <button className="btn btn-sm btn-primary" onClick={save} disabled={!p || !dirty || saving}>
               {dirty ? t("common.save") : t("common.saved")}
             </button>
           </>
@@ -136,7 +151,10 @@ export function Routing({ go }: ScreenProps) {
         dirty={dirty}
         profileRev={profileRev}
         onApplied={() => {
+          const request = ++revision.current;
           void b?.profileJson().then((prof) => {
+            if (request !== revision.current || dirtyRef.current) return;
+            base.current = prof;
             setCachedProfile?.(prof);
             setP(prof);
           }).catch((er) => toast(String(er), "error"));

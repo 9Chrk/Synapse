@@ -74,7 +74,7 @@ export function Settings({ ascii, setAscii, go }: ScreenProps) {
     if (!b?.profileJson || !b?.saveProfileJson) return false;
     const next = !autoSyncRemote;
     const prof = await b.profileJson();
-    await b.saveProfileJson({ ...prof, app: { ...prof.app, auto_sync_remote: next } });
+    await b.saveProfileJson({ ...prof, app: { ...prof.app, auto_sync_remote: next } }, prof);
     setAutoSyncRemote(next);
     toast(t(next ? "settings.gitSyncOn" : "settings.gitSyncOff"), "ok");
   });

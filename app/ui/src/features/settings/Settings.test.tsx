@@ -230,7 +230,10 @@ describe("Settings profile TOML loading & save guard (SY-101)", () => {
       await act(async () => {
         syncSwitch.click();
       });
-      expect(saveProfileJson).toHaveBeenCalledWith(expect.objectContaining({ app: expect.objectContaining({ auto_sync_remote: true }) }));
+      expect(saveProfileJson).toHaveBeenCalledWith(
+        expect.objectContaining({ app: expect.objectContaining({ auto_sync_remote: true }) }),
+        expect.objectContaining({ app: expect.objectContaining({ auto_sync_remote: false }) }),
+      );
 
       const expBtn = Array.from(host.querySelectorAll("button")).find((btn) =>
         /Exporter mon profil/i.test(btn.textContent ?? ""),

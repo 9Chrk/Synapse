@@ -51,6 +51,11 @@ export function Watchers({ go }: ScreenProps) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
+  const base = useRef<ProfileJson | null>(cachedProfile ?? null);
+  const draft = useRef(p);
+  draft.current = p;
+  const savingRef = useRef(false);
+  const revision = useRef(0);
   const [drafts, setDrafts] = useState<GlobDrafts>({});
   const rowKeysRef = useRef<string[]>([]);
   const keySeq = useRef(0);
@@ -68,15 +73,17 @@ export function Watchers({ go }: ScreenProps) {
   useEffect(() => {
     if (!b) return;
     let cancelled = false;
+    const request = revision.current;
     setLoadError(null);
     b.profileJson()
       .then((prof) => {
-        if (cancelled) return;
+        if (cancelled || revision.current !== request || draft.current !== base.current) return;
+        base.current = prof;
         setCachedProfile?.(prof);
         setP(prof);
       })
       .catch((e) => {
-        if (cancelled) return;
+        if (cancelled || revision.current !== request) return;
         setLoadError(String(e));
         toast(String(e), "error");
       });
@@ -134,23 +141,30 @@ export function Watchers({ go }: ScreenProps) {
   };
 
   const save = async (next: ProfileJson, msg: string) => {
+    if (savingRef.current || !base.current) return;
     const resolved = materialize(next);
     const err = validateWatchers(resolved.watchers);
     if (err) {
       toast(err, "error");
       return;
     }
+    savingRef.current = true;
+    revision.current++;
     setSaving(true);
     try {
-      await b!.saveProfileJson(resolved);
+      await b!.saveProfileJson(resolved, base.current);
+      base.current = resolved;
       setCachedProfile?.(resolved);
-      setP(resolved);
-      setDrafts({});
+      if (draft.current === next) {
+        setP(resolved);
+        setDrafts({});
+      }
       toast(msg, "ok");
       refresh();
     } catch (e) {
       toast(String(e), "error");
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };

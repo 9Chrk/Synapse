@@ -20,4 +20,4 @@
 
 **Pont `agent-brain`** : `detect_agent_brain()` et le paramètre optionnel `from_brain` de `finish_onboarding` permettent à l'onboarding UI de pré-remplir coffres et `[capture]` en 1 clic depuis `~/.config/agent-brain/profile.conf`.
 
-**Profils** — `save_profile` reçoit le texte édité et son original `expected`. `finish_onboarding` valide les réponses puis confie la préparation des coffres à `Engine::install_onboarding_profile`. Les commandes IPC ne doivent pas créer les dossiers des coffres elles-mêmes.
+**Profils** — `save_profile` et `save_profile_json` reçoivent le brouillon et son original `expected`. Le moteur compare la base en mémoire sous verrou et vérifie aussi l’empreinte sur disque. `finish_onboarding` valide les réponses puis confie la préparation des coffres à `Engine::install_onboarding_profile`. Les commandes IPC ne doivent pas créer les dossiers des coffres elles-mêmes.
