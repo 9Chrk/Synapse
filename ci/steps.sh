@@ -15,6 +15,8 @@ ui_deps() { [ -d "$UI/node_modules" ] || npm --prefix "$UI" ci --no-audit --no-f
 # job_lint : format, clippy strict et frontières des crates.
 job_lint() {
   mkdir -p "$UI/dist"
+  node scripts/design-tokens.mjs --check
+  cargo run --quiet --locked -p sy-onboarding --example questionnaire_ui -- --check
   cargo fmt --all --check
   cargo clippy --locked --workspace --all-targets -- -D warnings
   ./scripts/check-boundaries.sh
@@ -36,13 +38,7 @@ job_tauri_check() { mkdir -p "$UI/dist"; cargo check --locked -p synapse-app; }
 
 # job_bindings : les types TypeScript générés depuis Rust sont à jour.
 job_bindings() {
-  rm -rf "$UI/src/ipc/generated"
-  cargo test -q --locked -p sy-types -p sy-engine --features ts export_bindings
-  perl -pi -e 's/\bbigint\b/number/g' "$UI"/src/ipc/generated/*.ts
-  if [ -n "$(git status --porcelain -- "$UI/src/ipc/generated")" ]; then
-    git status --short -- "$UI/src/ipc/generated"
-    return 1
-  fi
+  sh scripts/bindings.sh --check
 }
 
 # job_supply_chain : licences, sources et avis de sécurité (Rust et npm).

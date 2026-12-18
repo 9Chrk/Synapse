@@ -58,9 +58,7 @@ audit:
 
 # Régénère les types TypeScript depuis Rust (ts-rs). Ne jamais éditer app/ui/src/ipc/generated à la main.
 gen-bindings:
-    rm -rf {{ui}}/src/ipc/generated
-    cargo test -q -p sy-types -p sy-engine --features ts export_bindings
-    perl -pi -e 's/\bbigint\b/number/g' {{ui}}/src/ipc/generated/*.ts
+    sh scripts/bindings.sh
 
 # Archive les symboles (.dSYM / .dwp / .pdb) et écrit l'identité du build (target/release/build-id.txt).
 build-id:
@@ -117,7 +115,7 @@ doctor:
     cargo run -q -p sy-cli -- doctor
 
 # CI locale complète.
-ci: lint test gen-bindings
-    test -z "$(git status --porcelain -- {{ui}}/src/ipc/generated)"
+ci: lint test
+    sh scripts/bindings.sh --check
     cargo deny check bans licenses sources
 

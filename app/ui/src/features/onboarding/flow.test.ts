@@ -37,7 +37,7 @@ describe("questions de première installation", () => {
 
   it("bloque les modèles manquants, les URL et les plafonds incorrects avant la dernière étape", () => {
     const model = q("api_model", { kind: "text" });
-    for (const value of ["", "A-RENSEIGNER", "a b", "https://example.invalid", "-option", "sk-invalid-example"]) {
+    for (const value of ["", "A-RENSEIGNER", "a b", "https://localhost/model", "-option", "sk-invalid-example"]) {
       expect(answerIssue(model, value)).toBe("onb.invalidModel");
     }
     expect(answerIssue(model, "vendor/model:version")).toBeNull();
