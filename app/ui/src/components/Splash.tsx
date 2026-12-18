@@ -1,17 +1,17 @@
 import { useEffect, useRef, useState } from "react";
+import { Dither } from "../ascii/Dither";
 import { Logo } from "../brand/Logo";
 import { useSy } from "../store";
 import { bootSteps, SLOW_MS, SPLASH_GUARD_MS, stamp } from "./splashSequence";
 import "./splash.css";
 import { useT } from "../i18n";
 
-const EXIT_MS = 260;
+const EXIT_MS = 220;
 
 const reducedMotion = () => typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /**
- * Écran de démarrage Synapse : emblème vectoriel lumineux dont l'aura suit l'avancement
- * RÉEL du démarrage, accompagné du journal mono horodaté. Aucune attente artificielle :
+ * Affiche le journal horodaté du démarrage, sans durée minimale de présentation.
  * sortie immédiate dès que le moteur et les coffres sont prêts.
  */
 export function Splash() {
@@ -35,7 +35,6 @@ export function Splash() {
   const doneCount = steps.filter((s) => s.done).length;
   const allDone = doneCount === steps.length;
   const cur = steps.findIndex((s) => !s.done);
-  const ratio = steps.length > 0 ? doneCount / steps.length : 1;
 
   useEffect(() => {
     const guard = setTimeout(() => setOut(true), SPLASH_GUARD_MS); // ne jamais bloquer l'app
@@ -48,9 +47,8 @@ export function Splash() {
 
   useEffect(() => {
     if (!allDone) return;
-    const id = setTimeout(() => setOut(true), reduced ? 0 : 120);
-    return () => clearTimeout(id);
-  }, [allDone, reduced]);
+    setOut(true);
+  }, [allDone]);
 
   useEffect(() => {
     if (!out) return;
@@ -70,10 +68,10 @@ export function Splash() {
       aria-valuenow={doneCount}
       aria-valuetext={allDone ? t("splash.ready") : steps[cur]?.label}
     >
+      <Dither active={false} />
       <div className="splash-stage">
-        <div className="splash-mark" style={{ ["--boot" as string]: ratio }} aria-hidden="true">
-          <div className="splash-aura" />
-          <Logo size={76} />
+        <div className="splash-mark" aria-hidden="true">
+          <Logo size={48} />
         </div>
         <div className="splash-name">Synapse</div>
         <ol className="splash-log" aria-hidden="true">
@@ -83,7 +81,7 @@ export function Splash() {
                 <span className="ts">{s.done ? stamp(marks.current.get(s.key) ?? 0) : "·······"}</span>
                 <span className="st">{s.done ? "◆" : "◇"}</span>
                 <span className="lb">{s.label}</span>
-                <span className="in">{s.done ? s.info : slow ? "lent…" : <span className="caret" />}</span>
+                <span className="in">{s.done ? s.info : slow ? t("splash.wait") : <span className="caret" />}</span>
               </li>
             ) : null,
           )}

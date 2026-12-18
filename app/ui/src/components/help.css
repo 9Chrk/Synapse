@@ -1,77 +1,35 @@
-/* Bulle d'aide « ? » : alignement optique strict sans décaler la ligne parente. Tokens uniquement. */
-.help {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  vertical-align: middle;
-  margin-left: 6px;
-  line-height: 1;
-  text-transform: none;
-  letter-spacing: normal;
-  flex: none;
-}
+/* Le portail évite que les cartes et leurs zones de défilement coupent la définition. */
+.help { display: inline-flex; vertical-align: middle; margin-left: var(--space-1); line-height: 1; flex: none; }
 .help-btn {
-  width: 16px;
-  height: 16px;
-  padding: 0;
   display: inline-grid;
   place-items: center;
-  border-radius: 50%;
-  border: 1px solid var(--border-strong);
-  background: var(--bg-sunken);
-  color: var(--fg-muted);
-  font: 600 10px/1 var(--font-mono);
-  cursor: pointer;
-  transition: border-color var(--motion-fast), color var(--motion-fast), background var(--motion-fast), transform var(--motion-fast) var(--ease-out);
+  width: var(--space-6);
+  height: var(--space-6);
+  padding: 0;
+  border-radius: var(--radius-control);
+  border: var(--border-width-hairline) solid var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  font: 500 var(--font-size-sm)/1 var(--font-mono);
 }
-.help-btn:hover,
-.help-btn[aria-expanded="true"] {
-  border-color: var(--signal-line);
-  color: var(--signal);
-  background: var(--signal-soft);
-}
-.help-btn:active {
-  transform: scale(0.92);
-}
+.help-btn:hover, .help-btn[aria-expanded="true"] { border-color: var(--border-strong); color: var(--text); background: var(--surface-raised); }
 .help-pop {
-  position: absolute;
-  z-index: 60;
-  top: calc(100% + 8px);
-  left: 0;
-  width: 288px;
-  max-width: calc(100vw - 24px);
+  position: fixed;
+  z-index: 80;
+  width: var(--size-menu);
+  max-width: calc(100vw - var(--space-6));
+  max-height: min(48vh, var(--size-drop-body));
+  overflow: auto;
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 12px 14px;
-  background: var(--bg-hi);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow-pop);
-  font: 400 12.5px/1.5 var(--font-ui);
-  letter-spacing: normal;
-  text-transform: none;
-  color: var(--fg-muted);
-  text-align: left;
-  white-space: normal;
-  animation: rise var(--motion) var(--ease-out) both;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  background: var(--surface-raised);
+  border: var(--border-width-hairline) solid var(--border);
+  border-radius: var(--radius-container);
+  box-shadow: var(--shadow-overlay);
+  font: var(--font-size-sm)/var(--line-height-sm) var(--font-sans);
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
 }
-.help-pop::before,
-.help-pop::after {
-  display: none;
-}
-.help-pop b {
-  color: var(--fg);
-  font-size: 13px;
-  font-weight: 600;
-}
-:is(.panel, .page-head, .vx-list, .llm-stats, .llm-stats .stat, .toolbar, .form, .card):has(.help-pop) {
-  z-index: 30;
-  position: relative;
-}
-@media (prefers-reduced-motion: reduce) {
-  .help-pop {
-    animation: none;
-  }
-}
+.help-pop b { color: var(--text); }

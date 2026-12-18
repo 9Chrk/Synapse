@@ -13,6 +13,7 @@ export const splash = screen(
     "splash.nActive": "{n} actif",
     "splash.nActives": "{n} actifs",
     "splash.starting": "Démarrage de Synapse",
+    "splash.wait": "En attente…",
     "splash.ready": "Prêt",
     "splash.readyLower": "prêt",
     // @fr-end
@@ -28,6 +29,7 @@ export const splash = screen(
     "splash.nActive": "{n} active",
     "splash.nActives": "{n} active",
     "splash.starting": "Starting Synapse",
+    "splash.wait": "Waiting…",
     "splash.ready": "Ready",
     "splash.readyLower": "ready",
     // @en-end

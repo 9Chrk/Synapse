@@ -63,8 +63,8 @@ export function RecoveryView({ recovery, b, onRecovered }: Props) {
   const title = KIND_LABELS[recovery.kind] ? t(KIND_LABELS[recovery.kind]) : t("recovery.title");
 
   return (
-    <main className="page recovery-view" role="main" aria-labelledby="recovery-title" style={{ maxWidth: 820, margin: "32px auto", padding: "0 20px" }}>
-      <header className="row" style={{ gap: 12, alignItems: "center", marginBottom: 16 }}>
+    <main className="page recovery-view" role="main" aria-labelledby="recovery-title">
+      <header className="row" style={{ gap: "var(--space-3)", alignItems: "center", marginBottom: "var(--space-4)" }}>
         <Logo size={32} />
         <div>
           <span className="eyebrow">{t("recovery.mode")}</span>
@@ -74,12 +74,12 @@ export function RecoveryView({ recovery, b, onRecovered }: Props) {
         </div>
       </header>
 
-      <div className="callout warn" role="alert" style={{ marginBottom: 16 }}>
+      <div className="callout warn" role="alert" style={{ marginBottom: "var(--space-4)" }}>
         <p>
           <b>{t("recovery.type")}</b> <code>{recovery.kind}</code>
         </p>
-        <p style={{ marginTop: 6 }}>{recovery.message}</p>
-        <p style={{ marginTop: 6 }}>
+        <p style={{ marginTop: "var(--space-2)" }}>{recovery.message}</p>
+        <p style={{ marginTop: "var(--space-2)" }}>
           <b>{t("recovery.profilePath")}</b> <code>{recovery.profile_path}</code>
         </p>
       </div>
@@ -95,7 +95,7 @@ export function RecoveryView({ recovery, b, onRecovered }: Props) {
             <li>{t("recovery.queueCheck2")}</li>
             <li>{t("recovery.queueCheck3a")} <code>-wal</code>/<code>-shm</code> {t("recovery.queueCheck3b")}</li>
           </ul>
-          <div className="row" style={{ marginTop: 14, gap: 8 }}>
+          <div className="row" style={{ marginTop: "var(--space-4)", gap: "var(--space-2)" }}>
             <button type="button" className="btn btn-primary" onClick={onRecovered}>
               {t("recovery.retryStart")}
             </button>
@@ -104,20 +104,20 @@ export function RecoveryView({ recovery, b, onRecovered }: Props) {
       ) : canEdit ? (
         <section className="panel" aria-label={t("recovery.repair")}>
           <h2>{t("recovery.editRaw")}</h2>
-          <p className="hint" style={{ marginBottom: 10 }}>
+          <p className="hint" style={{ marginBottom: "var(--space-2)" }}>
             {t("recovery.repairHint")}
           </p>
           {loadErr && (
-            <div className="callout warn" role="alert" style={{ marginBottom: 10 }}>
+            <div className="callout warn" role="alert" style={{ marginBottom: "var(--space-2)" }}>
               {t("recovery.readError")} {loadErr}
             </div>
           )}
           {saveErr && (
-            <div className="callout warn" role="alert" style={{ marginBottom: 10 }}>
+            <div className="callout warn" role="alert" style={{ marginBottom: "var(--space-2)" }}>
               {t("recovery.repairFailed")} {saveErr}
             </div>
           )}
-          <label htmlFor="recovery-profile-toml" style={{ display: "block", marginBottom: 6 }}>
+          <label htmlFor="recovery-profile-toml" style={{ display: "block", marginBottom: "var(--space-2)" }}>
             {t("recovery.contentOf")} <code>{recovery.profile_path}</code>
           </label>
           <textarea
@@ -127,9 +127,9 @@ export function RecoveryView({ recovery, b, onRecovered }: Props) {
             disabled={loading || saving}
             value={toml}
             onChange={(e) => setToml(e.target.value)}
-            style={{ width: "100%", fontFamily: "var(--font-mono)", fontSize: 12.5, lineHeight: 1.5 }}
+            style={{ width: "100%", fontFamily: "var(--font-mono)", fontSize: "var(--font-size-sm)", lineHeight: "var(--line-height-sm)" }}
           />
-          <div className="row" style={{ marginTop: 12, gap: 8 }}>
+          <div className="row" style={{ marginTop: "var(--space-3)", gap: "var(--space-2)" }}>
             <button type="button" className="btn btn-primary" disabled={loading || saving} onClick={() => void repair()}>
               {saving ? "Enregistrement…" : t("recovery.saveRestart")}
             </button>
@@ -141,7 +141,7 @@ export function RecoveryView({ recovery, b, onRecovered }: Props) {
       ) : (
         <section className="panel" aria-label={t("recovery.actions")}>
           <p>{t("recovery.actionsHint")}</p>
-          <div className="row" style={{ marginTop: 12 }}>
+          <div className="row" style={{ marginTop: "var(--space-3)" }}>
             <button type="button" className="btn btn-primary" onClick={onRecovered}>
               {t("recovery.retryStart")}
             </button>
