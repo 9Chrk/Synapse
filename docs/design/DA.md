@@ -254,7 +254,7 @@ Toute hauteur est un multiple de 4.
 ## 7. Mise en page
 
 - Structure : barre latérale fixe (264 px) + contenu ; contenu lisible limité à 960 px, tableaux et revue jusqu’à 1280 px.
-- Fenêtre minimale 960 × 600 ; en dessous de 1100 px de large, la barre latérale se replie en icônes (56 px).
+- Fenêtre minimale 720 × 520 ; en dessous de 1100 px de large, la barre latérale se replie en icônes (64 px).
 - Alignement à gauche ; rien de centré hors états vides et onboarding.
 
 ### Barre latérale
@@ -377,7 +377,17 @@ Chaque écran répond sans texte d’explication à : **où suis-je** (titre `2x
 - [ ] États vide / chargement / erreur présents sur chaque écran.
 - [ ] Captures `docs/screenshots/<page>-<etat>.png` régénérées (`just captures`).
 
-## 16. Historique
+## 16. Application à la fenêtre native
+
+La barre de titre macOS réserve 32 px au déplacement et aux feux. Sous 1100 px, le rail de 64 px est automatique et peut se déplier. Les marges passent de 48 à 24 puis 16 px. La navigation conserve les écrans de configuration et l’historique. La cloche et la pause restent accessibles en pied. Le sélecteur ouvre la fiche du coffre sans changer la destination des écritures.
+
+Les dimensions de composition sont des repères fluides, plafonnés à la largeur disponible. Les panneaux utilisent les tailles de la maquette (avatar 32, sélecteur 52, libellé de revue 96, dépôt 240, colonne 192 ou 280, menu 320, aperçu 360, lecture 480, tiroir 560, palette 640, configuration guidée 720, contenu courant 960). Les tracés de données utilisent un cadre de 160 et les contrôles courts une largeur de 120. La trame conserve son corps de 9 px. Le mouvement des icônes est limité à 3 px. Les durées d’envoi, de glisser et de confirmation sont celles du §10 et du §11.
+
+La bulle de visite mesure au plus 340 px avec une hauteur estimée de 180 px avant mesure. L’attente d’une cible (3 s) et le temps de lecture du guide (4,5 s) sont indépendants des animations.
+
+Les sources de couleur et de géométrie résident dans `tokens.json`. La commande `node scripts/design-tokens.mjs` produit le fichier CSS. Les variantes d’état sont des mélanges de la palette et les anciens noms de propriétés restent disponibles pour les vues existantes. Geist et Geist Mono sont les deux fichiers variables WOFF2 du paquet `geist@1.10.0`, sous licence OFL livrée avec les fichiers.
+
+## 17. Historique
 
 | Date | Version | Changement |
 | --- | --- | --- |
