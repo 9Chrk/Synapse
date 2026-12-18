@@ -90,7 +90,7 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
   }, [active, empty]);
   useEffect(() => {
     if (!active) return;
-    end.current?.scrollIntoView?.({ block: "end", behavior: "smooth" });
+    end.current?.scrollIntoView?.({ block: "end", behavior: "auto" });
   }, [active, turns]);
 
   useEffect(() => {
@@ -219,6 +219,7 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
   const lastHits = () => Array.from(thread.current?.querySelectorAll<HTMLButtonElement>(".turn:last-of-type .hit-open") ?? []);
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       void run(q);
@@ -248,7 +249,7 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
       if (next < 0) input.current?.focus();
       else {
         list[next].focus();
-        list[next].closest(".hit")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        list[next].closest(".hit")?.scrollIntoView({ block: "nearest", behavior: "auto" });
       }
     } else if (e.key === "Escape") {
       e.preventDefault();
@@ -295,7 +296,7 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
           </select>
           <Icon name="chevron" size={12} />
         </label>
-        <div className="row" style={{ gap: 6, marginLeft: "auto" }}>
+        <div className="composer-actions">
           <button type="button" className="facet-btn" onClick={() => insertFacet("tag:")} title={t("search.filterTag")}>
             tag:
           </button>
@@ -317,7 +318,7 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
               ✕
             </button>
           )}
-          <button type="submit" className="send" disabled={!q.trim() || busy} aria-label={t("search.run")} title={t("search.enter")}>
+          <button type="submit" className="send" disabled={!q.trim() || busy} aria-label={t("search.run")} title={t("search.run")}>
             {busy ? "◌" : <Icon name="send" size={15} />}
           </button>
         </div>
@@ -352,7 +353,7 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
             <div className="recent" aria-label={t("search.recentTitle")}>
               <span className="recent-l">{t("search.recent")}</span>
               {suggestions.map((s) => (
-                <button key={s} type="button" className="recent-q" onClick={() => void run(s)}>
+                <button key={s} type="button" className="recent-q" title={s} onClick={() => void run(s)}>
                   {s}
                 </button>
               ))}
@@ -381,7 +382,7 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
             {suggestions.length > 0 && typed && (
               <div className="recent" aria-label={t("search.recentTitle")}>
                 {suggestions.map((s) => (
-                  <button key={s} type="button" className="recent-q" onClick={() => void run(s)}>
+                  <button key={s} type="button" className="recent-q" title={s} onClick={() => void run(s)}>
                     {s}
                   </button>
                 ))}
@@ -391,7 +392,7 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
         </>
       )}
 
-      <NoteDrawer note={previewNote} onClose={() => setPreviewNote(null)} onNavigate={setPreviewNote} />
+      <NoteDrawer note={active ? previewNote : null} onClose={() => setPreviewNote(null)} onNavigate={setPreviewNote} />
     </div>
   );
 }
@@ -466,17 +467,17 @@ const TurnView = memo(function TurnView({
             ) : (
               <>
                 <ol className="hits">
-                  {pageHits.map((h, i) => {
+                  {pageHits.map((h) => {
                     const { folder, name } = splitPath(h.path);
                     return (
-                      <li key={`${h.vault}/${h.path}`} className="hit" style={{ animationDelay: `${Math.min(i, 10) * 35}ms` }}>
+                      <li key={`${h.vault}/${h.path}`} className="hit">
                         <div className="hit-head">
                           <h3>
                             <button type="button" className="hit-open" onClick={() => onPreview(h)} title={t("search.readPreview")}>
                               <Marked segs={highlight(h.title || name, terms)} />
                             </button>
                           </h3>
-                          <span className="rel" title={`Pertinence ${h.score.toFixed(2)}`} aria-hidden="true">
+                          <span className="rel" title={t("search.relevance", { score: h.score.toFixed(2) })} aria-hidden="true">
                             <i style={{ transform: `scaleX(${relevance(h.score, best)})` }} />
                           </span>
                         </div>

@@ -1,3 +1,4 @@
+import { navigateTabs } from "../../../components/tabs";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { CortexGraphData, Job } from "../../../ipc/api";
 import { buildDust, type DustCloud } from "./anatomy";
@@ -468,13 +469,13 @@ export function Cortex({
       </aside>
 
       <div className="cx-dock cx-panel" data-ascii-mask>
-        <div className="cx-seg" role="tablist" aria-label="Mode de visualisation">
+        <div className="cx-seg" role="tablist" onKeyDown={navigateTabs} aria-label="Mode de visualisation">
           {MODES.map((m) => (
             <button
               key={m.id}
               type="button"
               role="tab"
-              aria-selected={mode === m.id}
+              tabIndex={mode === m.id ? 0 : -1} aria-selected={mode === m.id}
               className={mode === m.id ? "active" : ""}
               onClick={() => {
                 setMode(m.id);

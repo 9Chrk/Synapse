@@ -153,16 +153,16 @@ export function EngravingBackground({ anchor, tint, focus, active = true }: { an
   return createPortal(
     <div className={active ? "engraving" : "engraving is-hidden"} data-tint={tint} data-focus={focus} style={style} aria-hidden="true">
       <div ref={host} className="engraving-canvas" />
-      <div className="engraving-scrim" />
     </div>,
     document.body,
   );
 }
 
+/** Récupère les encres du thème actif, y compris les teintes facultatives. */
 function colors(el: HTMLElement) {
   const c = getComputedStyle(el);
-  const v = (n: string, d: string) => c.getPropertyValue(n).trim() || d;
-  const paper = v("--eng-paper", "#0a0910");
+  const v = (n: string) => c.getPropertyValue(n).trim();
+  const paper = v("--eng-paper");
   const [r, g, b] = parseHex(paper);
-  return { paper, ink: v("--eng-ink", "#c9bcff"), glow: v("--eng-glow", "#f0d8ff"), dark: 0.2126 * r + 0.7152 * g + 0.0722 * b < 128 };
+  return { paper, ink: v("--eng-ink"), glow: v("--eng-glow"), dark: 0.2126 * r + 0.7152 * g + 0.0722 * b < 128 };
 }
