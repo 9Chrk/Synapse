@@ -4,6 +4,7 @@ import type { Page, ScreenProps } from "../../nav";
 import { useSy } from "../../store";
 import { Pre } from "../../components/ui";
 import { Logo } from "../../brand/Logo";
+import { Dither } from "../../ascii/Dither";
 import { Icon } from "../../components/Icon";
 import { diamondFrame } from "../../brand/diamond";
 import { nextQuestion } from "./flow";
@@ -64,7 +65,7 @@ function Diamond({ progress, cols = 30, rows = 15 }: { progress: number; cols?: 
   );
 }
 
-/** En-tête d'une section de l'app (icône, nom, raccourci) : le guide apprend où tout se retrouve. */
+/** En-tête d'une section de l'app (icône, nom) : le guide apprend où tout se retrouve. */
 function Where({ page }: { page: GuidePage }) {
   const ui = PAGE_UI[page];
   const L = useT();
@@ -72,7 +73,6 @@ function Where({ page }: { page: GuidePage }) {
     <span className="onb-where-tag">
       <Icon name={ui.icon} size={13} />
       <b>{L.page({ id: page, label: ui.label } as Page)}</b>
-      <span className="kbd">{ui.key}</span>
     </span>
   );
 }
@@ -131,17 +131,37 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
   const [draft, setDraft] = useState<Answer>("");
   const [done, setDone] = useState<string | null | undefined>(undefined);
   const [dir, setDir] = useState<"fwd" | "back">("fwd");
+  const stage = useRef<HTMLElement>(null);
+  const saving = useRef(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [launchAtLogin, setLaunchAtLogin] = useState(false);
   const [brain, setBrain] = useState<BrainImportPreview | null>(null);
   const [useBrain, setUseBrain] = useState(false);
+  const [validVault, setValidVault] = useState<string | null>(null);
+  const awaitingVault = cur?.id === "vault_path" && !useBrain && (typeof draft !== "string" ||
+    !draft.trim() || (!!b?.scanVaultPath && validVault !== draft.trim()));
+
+  /** Une saisie manuelle remplace explicitement le choix des coffres importés. */
+  function pickVault(path: string) {
+    setUseBrain(false);
+    setValidVault(null);
+    setDraft(path);
+  }
+  const [loadError, setLoadError] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    setLoadError(false);
     b?.questionnaire().then((q) => {
       if (cancelled) return;
+      const first = nextQuestion(q, null, {});
+      if (!first) { setLoadError(true); return; }
       setQs(q);
-      setCur(nextQuestion(q, null, {}));
+      setCur(first);
+    }).catch(() => {
+      if (!cancelled) setLoadError(true);
     });
     b?.detectAgentBrain?.()
       .then((pv) => {
@@ -151,10 +171,14 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
     return () => {
       cancelled = true;
     };
-  }, [b]);
+  }, [b, loadAttempt]);
 
   useEffect(() => {
     if (cur) setDraft(initialDraft(cur, answers[cur.id]));
+    setSaveError(null);
+    const content = stage.current?.closest(".content");
+    if (content) content.scrollTop = 0;
+    if (cur?.kind === "single" || cur?.kind === "multi") stage.current?.querySelector("h1")?.focus({ preventScroll: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cur]);
 
@@ -173,7 +197,7 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
   const isLast = cur ? !nextQuestion(qs, cur.id, live) : false;
 
   const next = useCallback(async () => {
-    if (!cur || busy) return;
+    if (!cur || busy || saving.current || awaitingVault) return;
     const a = live;
     setAnswers(a);
     setHistory((h) => [...h, cur.id]);
@@ -183,6 +207,8 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
       setCur(n);
       return;
     }
+    saving.current = true;
+    setSaveError(null);
     setBusy(true);
     try {
       const custom = await (useBrain ? b!.finishOnboarding(a, true) : b!.finishOnboarding(a));
@@ -198,14 +224,15 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
       refresh();
     } catch (e) {
       setHistory((h) => h.slice(0, -1));
-      toast(String(e), "error");
+      setSaveError(String(e));
     } finally {
+      saving.current = false;
       setBusy(false);
     }
-  }, [cur, busy, live, qs, b, toast, refresh, launchAtLogin, useBrain]);
+  }, [cur, busy, live, qs, b, toast, refresh, launchAtLogin, useBrain, awaitingVault]);
 
   const back = useCallback(() => {
-    if (!history.length) return;
+    if (!history.length || saving.current) return;
     const h = [...history];
     const prev = h.pop();
     if (cur) setAnswers(live); // garde le brouillon courant si on revient plus tard
@@ -218,7 +245,7 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
   useEffect(() => {
     if (!cur || done !== undefined) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey) return;
+      if (e.defaultPrevented || e.isComposing || e.repeat || e.metaKey || e.ctrlKey || saving.current || document.querySelector('[aria-modal="true"]')) return;
       const el = e.target as HTMLElement | null;
       const typing =
         !!el && ((el.tagName === "INPUT" && !["radio", "checkbox"].includes((el as HTMLInputElement).type)) || el.tagName === "TEXTAREA" || el.isContentEditable);
@@ -268,7 +295,6 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
                   <button key={st.go} type="button" className="onb-step" onClick={() => go?.(st.go)}>
                     <span className="onb-step-top">
                       <Icon name={ui.icon} size={16} />
-                      <span className="kbd">{ui.key}</span>
                     </span>
                     <b>{st.title}</b>
                     <span>{st.sub}</span>
@@ -292,7 +318,7 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
                 </ul>
               </div>
               <Pre text={done} />
-              <div className="row" style={{ marginTop: 8 }}>
+              <div className="row" style={{ marginTop: "var(--space-2)" }}>
                 <button
                   type="button"
                   className="btn btn-sm"
@@ -322,7 +348,12 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
       <div className="onb">
         <section className="onb-stage empty-state">
           <Logo size={40} mono />
-          <b>{t("onb.loading")}</b>
+          {loadError ? (
+            <>
+              <p role="alert">{t("onb.loadFailed")}</p>
+              <button type="button" className="btn btn-primary" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>{t("onb.retry")}</button>
+            </>
+          ) : <b role="status">{t("onb.loading")}</b>}
         </section>
       </div>
     );
@@ -335,9 +366,10 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
 
   return (
     <div className="onb">
-      <section className="onb-stage">
+      <section className="onb-stage" ref={stage} aria-busy={busy}>
         <header className="onb-head">
-          <Logo size={22} />
+          <Dither active={busy} />
+          <Logo size={22} mono />
           <div className="eyebrow">
             {t("onb.question")} {step} / ~{total}
           </div>
@@ -359,7 +391,7 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
           }}
         >
           <hgroup className="onb-title" data-i18n-data>
-            <h1 className="onb-q" id={`q-${cur.id}`}>
+            <h1 className="onb-q" tabIndex={-1} id={`q-${cur.id}`}>
               {text.title}
             </h1>
             {text.notes.length > 0 && (
@@ -374,16 +406,16 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
             )}
           </hgroup>
           {cur.id === "vault_path" && brain && (
-            <section className="panel onb-vp ok" aria-label={t("onb.brainDetected")} style={{ marginBottom: 12 }}>
+            <section className="panel onb-vp ok" aria-label={t("onb.brainDetected")} style={{ marginBottom: "var(--space-3)" }}>
               <p className="onb-vp-title">
                 <span aria-hidden="true">✓ </span>
                 {t("onb.brainDetectedOf", { names: brain.vaults.map((v) => v.name).join(", ") })}
               </p>
-              <p className="hint" style={{ marginBottom: 8 }}>
+              <p className="hint" style={{ marginBottom: "var(--space-2)" }}>
                 {t("onb.brainVaults", { n: brain.vaults.length, mode: brain.memory_mode })}
                 {brain.hooks_synapse ? t("onb.brainHooks") : ""}
               </p>
-              <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+              <div className="row" style={{ gap: "var(--space-2)", flexWrap: "wrap" }}>
                 <button
                   type="button"
                   className={useBrain ? "btn btn-sm" : "btn btn-sm btn-primary"}
@@ -414,9 +446,6 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
                       {optionGlyph(o.id, o.label)}
                     </span>
                     <span className="onb-label" data-i18n-data>{o.label}</span>
-                    <span className="onb-key kbd" aria-hidden="true">
-                      {i < 9 ? i + 1 : ""}
-                    </span>
                     <span className="onb-check" aria-hidden="true">
                       {on ? "✓" : multi ? "□" : "○"}
                     </span>
@@ -441,15 +470,28 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
                   inputMode={cur.kind === "number" ? "decimal" : undefined}
                   spellCheck={cur.kind === "text"}
                   value={draft as string}
-                  onChange={(e) => setDraft(e.target.value)}
+                  onChange={(e) => cur.id === "vault_path" ? pickVault(e.target.value) : setDraft(e.target.value)}
                   placeholder={cur.kind === "path" ? "~/Obsidian/MonCoffre" : cur.kind === "number" ? "0" : t("onb.answerPlaceholder")}
                 />
               </div>
             ))}
-          {cur.id === "vault_path" && typeof draft === "string" && <VaultPicker value={draft} onPick={setDraft} />}
+          {cur.kind === "path" && b?.pickFolder && (
+            <button type="button" className="btn" onClick={async () => {
+              try {
+                const path = await b.pickFolder!();
+                if (path) {
+                  if (cur.id === "vault_path") pickVault(path);
+                  else setDraft(path);
+                }
+              } catch {
+                toast(t("onb.pickFailed"), "error");
+              }
+            }}>{t("onb.chooseFolder")}</button>
+          )}
+          {cur.id === "vault_path" && typeof draft === "string" && !useBrain && <VaultPicker value={draft} onPick={pickVault} onValid={setValidVault} />}
           {cur.kind === "path" && <p className="hint">{t("onb.pathHint")}</p>}
           {isLast && (
-            <label className={`onb-opt ${launchAtLogin ? "on" : ""}`} style={{ marginTop: 8 }}>
+            <label className={`onb-opt ${launchAtLogin ? "on" : ""}`} style={{ marginTop: "var(--space-2)" }}>
               <input
                 type="checkbox"
                 checked={launchAtLogin}
@@ -462,30 +504,17 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
               </span>
             </label>
           )}
+          {saveError && <p className="callout danger" role="alert">{saveError}</p>}
           <div className="onb-actions">
             {history.length > 0 && (
-              <button type="button" className="btn btn-ghost btn-lg" onClick={back}>
+              <button type="button" className="btn btn-ghost btn-lg" disabled={busy} onClick={back}>
                 {t("onb.back")}
               </button>
             )}
-            <button className="btn btn-primary btn-lg" disabled={busy}>
+            <button className="btn btn-primary btn-lg" disabled={busy || awaitingVault}>
               {t(busy ? "onb.saving" : isLast ? "onb.finish" : isEmpty(draft) ? "onb.skip" : "onb.continue")}
             </button>
           </div>
-          <p className="onb-keys hint">
-            {choice && (
-              <>
-                <span className="kbd">1</span>–<span className="kbd">9</span> {t("onb.choose")}{" "}
-              </>
-            )}
-            <span className="kbd">{t("onb.enter")}</span> {t("onb.next")}
-            {history.length > 0 && (
-              <>
-                {" "}
-                · <span className="kbd">⌫</span> / <span className="kbd">Alt ←</span> {t("onb.backLower")}
-              </>
-            )}
-          </p>
         </form>
       </section>
       <Profile lines={lines} progress={progress} pending={cur.id} />

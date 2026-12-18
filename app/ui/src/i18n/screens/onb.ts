@@ -50,6 +50,8 @@ export const onb = screen(
     "onb.vaultWord": "coffre",
     "onb.scanFailed": "Analyse impossible pour le moment.",
     "onb.scanTitle": "Analyse du dossier",
+    "onb.scanning": "Vérification du dossier…",
+    "onb.useRoot": "Utiliser la racine du coffre",
     "onb.found": "Coffres trouvés",
     "onb.brainDetectedOf": "Profil agent-brain détecté ({names})",
     "onb.brainVaults": "{n} coffre(s) ({mode})",
@@ -90,6 +92,10 @@ export const onb = screen(
     "onb.enter": "Entrée",
     "onb.next": "suivant",
     "onb.backLower": "retour",
+    "onb.loadFailed": "Le questionnaire n’a pas pu être chargé. Réessaie pour commencer.",
+    "onb.retry": "Réessayer",
+    "onb.chooseFolder": "Choisir un dossier…",
+    "onb.pickFailed": "Le dossier n’a pas pu être sélectionné. Saisis son chemin ou réessaie.",
     // @fr-end
   },
   {
@@ -140,6 +146,8 @@ export const onb = screen(
     "onb.vaultWord": "vault",
     "onb.scanFailed": "Analysis unavailable for now.",
     "onb.scanTitle": "Folder analysis",
+    "onb.scanning": "Checking the folder…",
+    "onb.useRoot": "Use the vault root",
     "onb.found": "Vaults found",
     "onb.brainDetectedOf": "agent-brain profile detected ({names})",
     "onb.brainVaults": "{n} vault(s) ({mode})",
@@ -180,6 +188,10 @@ export const onb = screen(
     "onb.enter": "Enter",
     "onb.next": "next",
     "onb.backLower": "back",
+    "onb.loadFailed": "The questionnaire could not be loaded. Try again to get started.",
+    "onb.retry": "Try again",
+    "onb.chooseFolder": "Choose a folder…",
+    "onb.pickFailed": "The folder could not be selected. Enter its path or try again.",
     // @en-end
   },
 );
