@@ -873,6 +873,9 @@ impl Profile {
         if self.version != PROFILE_VERSION {
             e.push(format!("version {} non supportée", self.version));
         }
+        if self.llm.monthly_budget.is_some_and(|n| !n.is_finite() || n < 0.0) {
+            e.push("plafond mensuel invalide : indique un montant positif ou zéro".into());
+        }
         let mut ids = std::collections::BTreeSet::new();
         for v in &self.vaults {
             if !ids.insert(format!("v:{}", v.id)) {
@@ -954,6 +957,9 @@ impl Profile {
             }
             if !valid_id(&p.id) {
                 e.push(format!("id de fournisseur invalide : {}", p.id));
+            }
+            if p.budget.as_ref().and_then(|b| b.monthly_cost).is_some_and(|n| !n.is_finite() || n < 0.0) {
+                e.push(format!("{}: plafond mensuel invalide", p.id));
             }
             // Une valeur `--model` commençant par « - » serait lue comme une option par l'agent CLI.
             for (champ, m) in [("model_fast", &p.model_fast), ("model_smart", &p.model_smart)] {
