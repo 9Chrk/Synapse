@@ -109,7 +109,7 @@ export function PluginsSection() {
         </button>
       }
     >
-      <p className="hint" style={{ marginBottom: 12 }}>
+      <p className="hint" style={{ marginBottom: "var(--space-3)" }}>
         {t("settings.pluginsIntro1")} <code>redact</code> {t("settings.pluginsIntro2")} <code>wasmi</code> {t("settings.pluginsIntro3")}
       </p>
 
@@ -129,7 +129,7 @@ export function PluginsSection() {
           {overview.plugins.map((p) => (
             <div key={p.name} className="plugin-card">
               <div className="plugin-head">
-                <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+                <div className="row" style={{ gap: "var(--space-2)", flexWrap: "wrap" }}>
                   <b>{p.name}</b>
                   {p.version && <span className="muted">v{p.version}</span>}
                   <span className={p.enabled ? "tag ok" : "tag"}>{t(p.enabled ? "settings.active" : "settings.inactive")}</span>
@@ -180,7 +180,7 @@ export function PluginsSection() {
         <div className="plugin-tester">
           <div className="plugin-tester-head">
             <b>{t("settings.sandboxTitle")}</b>
-            <div className="row" style={{ gap: 8 }}>
+            <div className="row" style={{ gap: "var(--space-2)" }}>
               <select
                 aria-label={t("settings.pluginToTest")}
                 value={testName}

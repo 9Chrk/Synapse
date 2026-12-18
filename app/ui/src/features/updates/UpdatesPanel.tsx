@@ -6,11 +6,12 @@ import { useUpdater } from "./useUpdater";
 
 interface Props {
   b: Backend | null;
+  onSaved?: () => void;
   toast: (msg: string, kind?: "info" | "warn" | "error" | "ok") => void;
 }
 
 /** Interrupteur `app.updates` relu depuis le profil et enregistré côté Rust. */
-function useAutoUpdates(b: Backend | null, toast: Props["toast"]) {
+function useAutoUpdates(b: Backend | null, toast: Props["toast"], onSaved?: () => void) {
   const [on, setOn] = useState(false);
   const { t } = useT();
   useEffect(() => {
@@ -25,6 +26,7 @@ function useAutoUpdates(b: Backend | null, toast: Props["toast"]) {
     b.setAutoUpdates(!on)
       .then((saved) => {
         setOn(saved);
+        onSaved?.();
         toast(t(saved ? "updates.autoOn" : "updates.autoOff"), "ok");
       })
       .catch((e) => toast(String(e), "error"));
@@ -33,10 +35,10 @@ function useAutoUpdates(b: Backend | null, toast: Props["toast"]) {
 }
 
 /** Réglages › Mises à jour : opt-in, vérification manuelle, installation signée. */
-export function UpdatesPanel({ b, toast }: Props) {
+export function UpdatesPanel({ b, toast, onSaved }: Props) {
   const { t } = useT();
   const up = useUpdater(b, (path) => toast(t("updates.installerOpened", { path }), "ok"));
-  const [auto, toggleAuto] = useAutoUpdates(b, toast);
+  const [auto, toggleAuto] = useAutoUpdates(b, toast, onSaved);
   if (!up.supported || !b?.setAutoUpdates) return null;
   const info = up.info;
 
