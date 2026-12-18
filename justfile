@@ -37,9 +37,14 @@ test:
 ci-local *args:
     sh scripts/ci-local.sh {{args}}
 
+# Synchronise le questionnaire du mode démo avec les textes et choix réellement embarqués.
+gen-questionnaire:
+    cargo run --quiet -p sy-onboarding --example questionnaire_ui > {{ui}}/src/ipc/mock-questionnaire.ts.tmp && mv {{ui}}/src/ipc/mock-questionnaire.ts.tmp {{ui}}/src/ipc/mock-questionnaire.ts
+
 # Lints + garde-fous de frontières.
 lint:
     node scripts/design-tokens.mjs --check
+    cargo run --quiet -p sy-onboarding --example questionnaire_ui -- --check
     mkdir -p {{ui}}/dist
     cargo fmt --all --check
     cargo clippy --workspace --all-targets -- -D warnings
