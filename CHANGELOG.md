@@ -6,6 +6,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ## [Non publié]
 
+## [1.0.0] — Candidate en cours de vérification
+
 ### Ajouté
 
 - **Toute l'interface en anglais (T-025)** : chaque écran, le glossaire `?`, les états vides, la visite guidée, « Comment ça marche », le questionnaire de démarrage, les notifications et les toasts suivent **Réglages › Langue de l'interface** ; dates, heures et nombres dans la locale choisie. Un test parcourt l'app en anglais et échoue au moindre texte français. Le contenu produit par le moteur (presets, questions, messages de `sy`) reste en français.
