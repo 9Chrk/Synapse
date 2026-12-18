@@ -308,7 +308,7 @@ function Questionnaire({ go, chooseLanguage }: Pick<Partial<ScreenProps>, "go"> 
         <section className="onb-stage onb-final stagger" ref={stage}>
           <div className="onb-head">
             <Dither active={false} />
-            <Logo size={22} mono />
+            <Logo size={28} />
             <span className="eyebrow">{t("onb.configSaved")}</span>
           </div>
           <h1 className="onb-q" tabIndex={-1}>{t(answers.llm_mode?.[0] === "api" ? "onb.needKey" : "onb.ready")}</h1>
@@ -381,7 +381,7 @@ function Questionnaire({ go, chooseLanguage }: Pick<Partial<ScreenProps>, "go"> 
     return (
       <div className="onb">
         <section className="onb-stage empty-state">
-          <Logo size={40} mono />
+          <Logo size={48} />
           {loadError ? (
             <>
               <p role="alert">{t("onb.loadFailed")}</p>
@@ -406,7 +406,7 @@ function Questionnaire({ go, chooseLanguage }: Pick<Partial<ScreenProps>, "go"> 
       <section className="onb-stage" ref={stage} aria-busy={busy}>
         <header className="onb-head">
           <Dither active={busy} />
-          <Logo size={22} mono />
+          <Logo size={28} />
           <div className="eyebrow">
             {t("onb.question")} {step} / ~{total}
           </div>

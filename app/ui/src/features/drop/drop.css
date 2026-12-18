@@ -17,7 +17,6 @@
 .dp-zone { position: relative; isolation: isolate; overflow: hidden; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-3); padding: var(--space-8) var(--space-4); text-align: center; border: var(--border-width-hairline) solid var(--border); border-radius: var(--radius-container); background: var(--bg); cursor: pointer; transition: border-color var(--motion-fast) var(--ease-standard); }
 .dp-zone:hover { border-color: var(--border-hover); }
 .dp-zone.over { border-color: var(--accent); }
-.dp-zone .logo { color: var(--text-muted); }
 .dp-title { font-size: var(--font-size-lg); font-weight: 500; color: var(--text); }
 .dp-sub { color: var(--text-muted); font-size: var(--font-size-sm); line-height: var(--line-height-sm); }
 .dp-safe { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-muted); font-size: var(--font-size-xs); }

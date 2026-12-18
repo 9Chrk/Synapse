@@ -170,7 +170,7 @@ export function Sidebar(props: SidebarProps) {
     <nav className="sidebar" aria-label={t("shell.screensNav")} data-tour="nav">
       <div className="brand-row" data-tauri-drag-region>
         <button className="brand" onClick={() => go("home")} aria-label={t("shell.brandTitle")}>
-          <Logo size={18} /><span>Synapse</span>
+          <Logo size={26} /><span>Synapse</span>
         </button>
         <button className="icon-btn side-toggle" onClick={toggleSide} aria-expanded={!collapsed} aria-label={toggleLabel} title={toggleLabel}>
           <Icon name="sidebar" size={18} />

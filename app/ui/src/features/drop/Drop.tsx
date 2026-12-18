@@ -392,7 +392,7 @@ export function Drop({ go }: ScreenProps) {
                 }}
               >
                 <Dither active={over || busy} />
-                <Logo size={44} mono />
+                <Logo size={52} />
                 <span className="dp-title">{over ? t("drop.zoneRelease") : t("drop.zoneIdle")}</span>
                 <span className="dp-sub">{over ? t("drop.destination", { target }) : t("drop.formats")}</span>
                 {!over && <span className="dp-sub">{t("drop.zoneHint")}</span>}

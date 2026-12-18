@@ -9,6 +9,8 @@ mis_a_jour: 2026-12-11
 
 Toute valeur de ce document a son token dans [`tokens.json`](tokens.json), et inversement. Aucun hex, aucune taille, aucune durée en dur dans le code.
 
+La maquette illustre l’organisation des écrans. L’identité de Synapse reste celle de l’emblème mauve à facettes de `app/src-tauri/icons/source/` et de `app/ui/src/brand/Logo.tsx`. Les icônes de l’application, le favicon et la barre des menus conservent leurs déclinaisons d’origine.
+
 ## 1. Intention
 
 | | |
@@ -260,7 +262,7 @@ Toute hauteur est un multiple de 4.
 ### Barre latérale
 
 De haut en bas, séparée par des filets 1 px `border` :
-1. **Marque** : losange Synapse 18 px + « Synapse » (`md` 600) ; à droite, bouton icône **replier / déplier** (`⌘\\`), qui réduit la barre à un rail de 64 px (icônes seules, info-bulle avec libellé et compteur au survol, point 6 px si un compteur est non nul). L’état est mémorisé.
+1. **Marque** : emblème Synapse historique à deux prismes et cœur mauve (26 px, dessin de 18 px) + « Synapse » (`md` 600) ; à droite, bouton icône **replier / déplier** (`⌘\\`), qui réduit la barre à un rail de 64 px (icônes seules, info-bulle avec libellé et compteur au survol, point 6 px si un compteur est non nul). L’état est mémorisé.
 2. **Sélecteur de coffre**, `space.3` sous la marque : avatar 32 px (`radius.micro`, initiale du coffre en mono `accent`), nom du coffre (`base` 500) et nombre de notes (mono `xs` `text-muted`) sur deux lignes, icône ⇅ ; hauteur 52 px, contour 1 px `border`, `border-hover` au survol.
 3. **Recherche** : champ minimal « Rechercher » + `⌘K` (fond `bg`, filet `border`), `space.3` sous le sélecteur et `space.6` au-dessus de la navigation. C’est **le seul raccourci affiché** dans la barre latérale.
 4. **Navigation** : icône 18 px + libellé `base` 500 + à droite un compteur (pastille mono `xs`, seulement s’il est non nul : file, revue). **Aucune touche de raccourci affichée.** Hauteur 36 px, actif = fond `surface-raised` + texte `text`.
