@@ -488,7 +488,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
     if (j) {
       const n = 1 + (tickN % 15);
       const name = tickN % 5 === 0 ? "TP8.pdf" : `Cours${n}.pdf`;
-      const path = `/Users/Jawad/Documents/ULB - Sciences Informatiques/BA1/MATH/F114 Mathématiques Q2/${name}`;
+      const path = `/Users/demo/Documents/ULB - Sciences Informatiques/BA1/MATH/F114 Mathématiques Q2/${name}`;
       const f = failureFor(() => (name === "TP8.pdf" || n === 10 ? 0.2 : 0), name, path, "etude");
       j.source = { ...j.source, name, path };
       j.state = "failed";
@@ -851,7 +851,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
     },
     recoveryStatus: async () => null,
     readRawProfile: async () => b.getProfile(),
-    repairProfile: async (toml) => b.saveProfile(toml),
+    repairProfile: async (toml) => b.saveProfile(toml, await b.getProfile()),
     explainRoute: async (fileName, text, vault) => {
       const rule = matchRule(fileName, text);
       const kind = /\.(rs|py|ts|js)$/.test(fileName) ? "code" : /facture|mutuelle|bail|contrat/i.test(fileName) ? "admin" : /\.(vtt|srt)$/.test(fileName) ? "transcript" : /^(Cours|TP|Séance)/i.test(fileName) ? "cours" : /recette/i.test(fileName) ? "recette" : /journal/i.test(fileName) ? "journal" : "notes";
@@ -888,7 +888,8 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       return s;
     },
     getProfile: async () => toToml(w.profile),
-    saveProfile: async (toml) => {
+    saveProfile: async (toml, expected) => {
+      if (expected !== toToml(w.profile)) throw "profil modifié entre-temps";
       if (!/^\s*version\s*=/m.test(toml)) throw "profil invalide : champ `version` manquant";
     },
     profileJson: async () => clone(w.profile),

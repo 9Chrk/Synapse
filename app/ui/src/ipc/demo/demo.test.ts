@@ -19,6 +19,16 @@ describe("backend de démo", () => {
     expect(hits[0].snippet).toContain(">>> ");
   });
 
+  it("scénario de présentation : un traitement et deux décisions reproductibles", async () => {
+    const b = demoBackend("?scenario=showcase");
+    const { counts } = await b.status();
+    expect(counts).toMatchObject({ queued: 2, running: 1, needs_review: 2 });
+    expect(counts.failed ?? 0).toBe(0);
+    expect((await b.listJobs("running"))[0].stage).toBe("distill");
+    const [item] = await b.listJobs("needs_review");
+    expect((await b.reviewSnapshot(item.id))[0].length).toBeGreaterThan(0);
+  });
+
   it("scénario empty : tout est vide", async () => {
     const b = demoBackend("?scenario=empty");
     expect(await b.listJobs()).toEqual([]);
