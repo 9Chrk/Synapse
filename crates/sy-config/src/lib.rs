@@ -772,6 +772,7 @@ pub fn save_user_pricing(paths: &AppPaths, toml: &str) -> SyResult<PathBuf> {
 
 impl Profile {
     pub fn parse(text: &str) -> SyResult<Self> {
+        sy_types::toml_depth::check(text)?;
         let raw: toml::Value = toml::from_str(text).map_err(|e| SyError::Config(format!("TOML invalide : {e}")))?;
         if raw.as_table().is_some_and(|t| t.is_empty()) {
             return Err(SyError::Config("profil vide : aucun champ défini".into()));

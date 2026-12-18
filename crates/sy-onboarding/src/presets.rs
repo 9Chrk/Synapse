@@ -63,6 +63,7 @@ fn load(user_dir: Option<&Path>, presets_dir: &Path, id: &str) -> SyResult<Fragm
     let rel = format!("profiles/{id}.toml");
     let (text, _) = sy_config::presets::read_preset(user_dir, Some(presets_dir), &rel)
         .ok_or_else(|| SyError::Config(format!("preset {id} : introuvable")))?;
+    sy_types::toml_depth::check(&text)?;
     let frag: Fragment = toml::from_str(&text).map_err(|e| SyError::Config(format!("preset {id} : {e}")))?;
     Ok(frag)
 }
@@ -117,6 +118,9 @@ pub fn list_usage_presets_with_user(user_dir: Option<&Path>, presets_dir: &Path,
     let entries = sy_config::presets::list_presets(user_dir, Some(presets_dir), "profiles", "toml");
     let mut out: Vec<(u32, PresetInfo)> = vec![];
     for (stem, text, _) in entries {
+        if sy_types::toml_depth::check(&text).is_err() {
+            continue;
+        }
         let Ok(frag) = toml::from_str::<Fragment>(&text) else { continue };
         let applied = plan(profile, &stem, &frag).map(|(_, d)| d.is_empty()).unwrap_or(false);
         out.push((

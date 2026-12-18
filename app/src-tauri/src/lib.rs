@@ -101,6 +101,7 @@ fn boot_engine(paths: AppPaths, presets: PathBuf, secrets: Arc<dyn sy_secrets::S
         Ok(bytes) => {
             let text = String::from_utf8(bytes)
                 .map_err(|err| mk_err("profile_read", format!("{profile_path_str}: UTF-8 invalide : {err}"), false))?;
+            sy_types::toml_depth::check(&text).map_err(|err| mk_err("profile_parse", err.to_string(), true))?;
             let raw: toml::Value = toml::from_str(&text).map_err(|err| mk_err("profile_parse", format!("TOML invalide : {err}"), true))?;
             let migrated = sy_config::migrate(raw).map_err(|err| mk_err("profile_validate", err.to_string(), true))?;
             let profile: Profile = migrated.try_into().map_err(|err| mk_err("profile_parse", format!("profil invalide : {err}"), true))?;
