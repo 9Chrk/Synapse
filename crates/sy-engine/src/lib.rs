@@ -498,7 +498,7 @@ impl Engine {
                     return Err(SyError::Conflict("profil modifié entre-temps. Recharge la configuration avant de réessayer.".into()));
                 }
             }
-            self.install_profile(&mut slot, p, onboarding)?;
+            self.install_profile(&mut slot, p, onboarding, None)?;
             // Le mode thermique édité via le profil s'applique sans redémarrage.
             self.sync_thermal_mode_locked(mode)
         };
@@ -509,38 +509,33 @@ impl Engine {
         Ok(())
     }
 
-    /// Valide, sauvegarde avec CAS (SY-31) et installe `p` ; l'appelant tient le verrou d'écriture du profil.
-    fn commit_profile(&self, slot: &mut Profile, p: Profile) -> SyResult<()> {
-        self.install_profile(slot, p, false)
-    }
-
     /// Valide avant toute création de dossier. Un volume connu et déconnecté ne doit jamais être recréé.
-    fn install_profile(&self, slot: &mut Profile, p: Profile, onboarding: bool) -> SyResult<()> {
+    fn install_profile(&self, slot: &mut Profile, p: Profile, onboarding: bool, retry_hash: Option<String>) -> SyResult<()> {
         let errs = p.validate();
         if !errs.is_empty() {
             return Err(SyError::Config(errs.join(" ; ")));
         }
         let guard = EgressGuard::from_profile(&p)?;
-        if onboarding {
-            for vault in &p.vaults {
-                if !slot.vaults.iter().any(|old| old.root() == vault.root()) {
-                    self.prepare_vault(vault)?;
+        let expected_hash = retry_hash.unwrap_or_else(|| self.profile_hash.read().unwrap_or_else(|x| x.into_inner()).clone());
+        let new_hash = p.save_checked_with(&self.paths.profile(), Some(&expected_hash), || {
+            // Une liaison historique doit être durable avant tout changement d'origine ou retrait.
+            // Si le trousseau est indisponible, laisser l'ancien profil intact et permettre une nouvelle tentative.
+            for old in slot.providers.iter().filter(|old| old.kind == ProviderKind::Api) {
+                let fingerprint = provider_endpoint_fingerprint(old);
+                let changed = p.provider(&old.id).is_none_or(|next| provider_endpoint_fingerprint(next) != fingerprint);
+                if changed && self.get_secret_binding(&old.id)?.is_none() && self.secrets.check(&old.id)? {
+                    self.queue.set_meta(&secret_binding_key(&old.id), &fingerprint)?;
                 }
             }
-        }
-        let expected_hash = self.profile_hash.read().unwrap_or_else(|x| x.into_inner()).clone();
-        let new_hash = p.save_checked(&self.paths.profile(), Some(&expected_hash))?;
-        // SY-48 : détecte un changement d'origine/protocole sur un fournisseur qui possède déjà une clé API
-        // sans liaison enregistrée (migration transparente des profils existants).
-        for old_p in &slot.providers {
-            if let Some(new_p) = p.provider(&old_p.id) {
-                let old_fp = provider_endpoint_fingerprint(old_p);
-                let new_fp = provider_endpoint_fingerprint(new_p);
-                if old_fp != new_fp && self.get_secret_binding(&old_p.id)?.is_none() && self.secrets.check(&old_p.id).unwrap_or(false) {
-                    self.queue.set_meta(&secret_binding_key(&old_p.id), &old_fp)?;
+            if onboarding {
+                for vault in &p.vaults {
+                    if !slot.vaults.iter().any(|old| old.root() == vault.root()) {
+                        self.prepare_vault(vault)?;
+                    }
                 }
             }
-        }
+            Ok(())
+        })?;
         for old in &slot.vaults {
             if p.vault(&old.id).is_none_or(|next| next.root() != old.root()) {
                 if let Err(error) = self.queue.purge_search_vault(&old.id) {
@@ -568,13 +563,12 @@ impl Engine {
         let mut slot = self.profile.write().unwrap_or_else(|x| x.into_inner());
         let mut p = slot.clone();
         mutate(&mut p)?;
-        match self.commit_profile(&mut slot, p) {
+        match self.install_profile(&mut slot, p, false, None) {
             Ok(()) => Ok(slot.clone()),
             Err(SyError::Conflict(_)) => {
                 let (mut fresh, fresh_hash) = Profile::load_with_hash(&self.paths.profile())?;
-                *self.profile_hash.write().unwrap_or_else(|x| x.into_inner()) = fresh_hash;
                 mutate(&mut fresh)?;
-                self.commit_profile(&mut slot, fresh)?;
+                self.install_profile(&mut slot, fresh, false, Some(fresh_hash))?;
                 Ok(slot.clone())
             }
             Err(e) => Err(e),
@@ -636,14 +630,6 @@ impl Engine {
     /// Supprime un fournisseur du profil ; si `delete_secret` est `true`, efface aussi sa clé API
     /// et sa liaison d'origine, sinon les conserve pour prévenir toute réutilisation involontaire (SY-48).
     pub fn remove_provider(&self, id: &str, delete_secret: bool) -> SyResult<()> {
-        let old_cfg = self.profile().provider(id).cloned();
-        if !delete_secret {
-            if let Some(cfg) = old_cfg.as_ref() {
-                if self.get_secret_binding(id)?.is_none() && self.secrets.check(id).unwrap_or(false) {
-                    self.queue.set_meta(&secret_binding_key(id), &provider_endpoint_fingerprint(cfg))?;
-                }
-            }
-        }
         self.update_profile_retrying(|p| {
             let before = p.providers.len();
             p.providers.retain(|x| x.id != id);
@@ -2638,6 +2624,37 @@ mod wave3b1_tests {
         // `reload_profile` resynchronise aussi l'empreinte CAS.
         let reloaded = e.reload_profile().unwrap();
         assert!(!reloaded.provider("cloud").unwrap().enabled);
+    }
+
+    /// Si le deuxième essai échoue, l'ancien profil ne doit pas obtenir l'empreinte du fichier plus récent.
+    #[test]
+    fn failed_retry_does_not_authorize_a_stale_write() {
+        let (_dir, _vault, _inbox, engine) = make_engine(Arc::new(sy_secrets::MemoryStore::default()));
+        let original = engine.profile();
+        let mut external = original.clone();
+        external.providers.clear();
+        external.app.allow_url_fetch = true;
+        external.save(&engine.paths.profile()).unwrap();
+
+        assert!(engine.toggle_provider("cloud", false).is_err());
+        assert!(matches!(engine.set_profile(original), Err(SyError::Conflict(_))));
+        let saved = Profile::load(&engine.paths.profile()).unwrap();
+        assert!(saved.providers.is_empty() && saved.app.allow_url_fetch);
+    }
+
+    /// Un trousseau indisponible ne doit jamais laisser le profil pointer vers une nouvelle origine.
+    #[test]
+    fn unavailable_keyring_aborts_endpoint_change_before_save() {
+        let store = Arc::new(FailingSecrets { fail: AtomicBool::new(true), inner: sy_secrets::MemoryStore::default() });
+        let (_dir, _vault, _inbox, engine) = make_engine(store.clone());
+        let mut edited = engine.profile();
+        edited.providers.iter_mut().find(|p| p.id == "cloud").unwrap().base_url = Some("https://proxy.example.com/v1".into());
+        assert!(engine.set_profile(edited.clone()).is_err());
+        assert_eq!(engine.profile().provider("cloud").unwrap().base_url, None);
+        assert_eq!(Profile::load(&engine.paths.profile()).unwrap().provider("cloud").unwrap().base_url, None);
+        store.fail.store(false, Ordering::SeqCst);
+        engine.set_profile(edited).unwrap();
+        assert_eq!(engine.profile().provider("cloud").unwrap().base_url.as_deref(), Some("https://proxy.example.com/v1"));
     }
 
     #[test]

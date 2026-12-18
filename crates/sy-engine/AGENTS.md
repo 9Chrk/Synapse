@@ -44,3 +44,5 @@ l’archivage. Les jobs antérieurs peuvent le récupérer depuis l’original s
 empreinte SHA-256 correspond. La récupération et la remise en file sont atomiques.
 
 **Profils** — `install_onboarding_profile` compare le profil de départ sous verrou et prépare les nouveaux coffres avant publication. `set_profile_if_current` refuse les brouillons devenus obsolètes en mémoire. La vérification de l’empreinte sur disque reste nécessaire dans les deux cas.
+
+En cas de modification concurrente, seule une sauvegarde réussie actualise l’empreinte en mémoire. Un changement d’origine ou un retrait de fournisseur API doit protéger les anciennes liaisons avant de remplacer le fichier du profil.

@@ -56,6 +56,23 @@ fn validate_and_compare_before_creating_a_vault() {
     assert_eq!(engine.profile().app.allow_url_fetch, current.app.allow_url_fetch);
 }
 
+/// Une autre instance peut modifier le fichier sans toucher à la copie en mémoire de l'assistant.
+#[test]
+fn a_disk_conflict_cannot_create_an_untracked_vault() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = fresh_engine(dir.path());
+    let current = engine.profile();
+    let root = dir.path().join("not-created");
+    let mut next = current.clone();
+    next.vaults.push(VaultCfg::new_existing("notes", &root.display().to_string(), &[]));
+    let mut external = current.clone();
+    external.app.allow_url_fetch = !current.app.allow_url_fetch;
+    external.save(&engine.paths.profile()).unwrap();
+    assert!(matches!(engine.install_onboarding_profile(next, &current), Err(SyError::Conflict(_))));
+    assert!(!root.exists());
+    assert_eq!(Profile::load(&engine.paths.profile()).unwrap().app.allow_url_fetch, external.app.allow_url_fetch);
+}
+
 /// Repasser par l'assistant avec un volume déconnecté ne crée pas un faux coffre vide.
 #[test]
 fn onboarding_leaves_missing_known_vaults_alone() {

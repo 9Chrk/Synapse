@@ -818,6 +818,12 @@ impl Profile {
     /// avec vérification CAS optionnelle sur le SHA-256 courant du fichier disque.
     /// Retourne la nouvelle empreinte SHA-256 hexadécimale.
     pub fn save_checked(&self, path: &Path, expected_hash: Option<&str>) -> SyResult<String> {
+        self.save_checked_with(path, expected_hash, || Ok(()))
+    }
+
+    /// N'exécute la préparation qu'après avoir vérifié l'empreinte sous verrou.
+    /// La préparation ne doit pas tenter de sauvegarder à nouveau le même profil.
+    pub fn save_checked_with(&self, path: &Path, expected_hash: Option<&str>, prepare: impl FnOnce() -> SyResult<()>) -> SyResult<String> {
         let errs = self.validate();
         if !errs.is_empty() {
             return Err(SyError::Config(errs.join(" ; ")));
@@ -839,6 +845,7 @@ impl Profile {
                 )));
             }
         }
+        prepare()?;
         write_atomic(path, &text)?;
         Ok(new_hash)
     }
