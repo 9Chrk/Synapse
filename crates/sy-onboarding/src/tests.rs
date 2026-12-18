@@ -43,7 +43,8 @@ fn branching_and_only_if() {
     a.insert("llm_mode".into(), choice(&["api"]));
     assert_eq!(q.next_after(Some("llm_mode"), &a).unwrap().id, "api_provider");
     a.insert("api_provider".into(), choice(&["anthropic"]));
-    assert_eq!(q.next_after(Some("api_provider"), &a).unwrap().id, "sensitivity");
+    assert_eq!(q.next_after(Some("api_provider"), &a).unwrap().id, "api_model");
+    assert_eq!(q.next_after(Some("api_model"), &a).unwrap().id, "sensitivity");
     // sans « agent », la question agent_choice est sautée dans l'ordre linéaire
     let mut b = Answers::new();
     b.insert("llm_mode".into(), choice(&["none"]));
@@ -355,6 +356,7 @@ fn active_questions_ignores_abandoned_branches_and_preserves_base_providers() {
     a.insert("vault_path".into(), Answer::Free("/tmp/v".into()));
     a.insert("llm_mode".into(), choice(&["api"]));
     a.insert("api_provider".into(), choice(&["anthropic"]));
+    a.insert("api_model".into(), Answer::Free("vendor/example".into()));
     a.insert("agent_choice".into(), choice(&["claude"]));
     a.insert("local_model".into(), Answer::Free("stale-model".into()));
 
@@ -375,6 +377,7 @@ fn active_questions_ignores_abandoned_branches_and_preserves_base_providers() {
     b.insert("llm_mode".into(), choice(&["agent"]));
     b.insert("agent_choice".into(), choice(&["claude"]));
     b.insert("api_provider".into(), choice(&["anthropic"]));
+    b.insert("api_model".into(), Answer::Free("stale".into()));
 
     let p2 = q.build_profile(&b, &presets(), Some(&base)).unwrap();
     assert!(p2.provider("ollama").is_some(), "fournisseur existant conservé");
@@ -442,4 +445,50 @@ fn multi_select_array_effects_compute_order_independent_union_and_wildcard() {
     a.insert("ft".into(), choice(&["all", "web"]));
     let p = custom.build_profile(&a, &presets(), None).unwrap();
     assert_eq!(p.watchers[0].include, vec!["*"]);
+}
+
+/// Seul le fournisseur choisi reçoit le modèle, sans dépendance à un catalogue en ligne.
+#[test]
+fn api_model_targets_only_the_selected_provider() {
+    let q = q();
+    for provider in ["openai", "anthropic", "mistral", "openrouter"] {
+        let answers = Answers::from([
+            ("vault_path".into(), Answer::Free("/tmp/test-notes".into())),
+            ("llm_mode".into(), choice(&["api"])),
+            ("api_provider".into(), choice(&[provider])),
+            ("api_model".into(), Answer::Free("  vendor/model-v2:free  ".into())),
+        ]);
+        let profile = q.build_profile(&answers, &presets(), None).unwrap();
+        assert_eq!(profile.providers.len(), 1);
+        assert_eq!(profile.provider(provider).unwrap().model_fast.as_deref(), Some("vendor/model-v2:free"));
+    }
+}
+
+/// Aucun chemin ambigu, modèle manquant ou plafond non fini ne doit créer une configuration trompeuse.
+#[test]
+fn reject_bad_model_choice_and_budget_without_echoing_input() {
+    let q = q();
+    let mut answers = Answers::from([
+        ("vault_path".into(), Answer::Free("/tmp/test-notes".into())),
+        ("llm_mode".into(), choice(&["api"])),
+        ("api_provider".into(), choice(&["anthropic"])),
+    ]);
+    assert!(q.build_profile(&answers, &presets(), None).is_err());
+    for model in ["A-RENSEIGNER", "invalid value", "https://example.invalid", "-option", "sk-invalid-example"] {
+        answers.insert("api_model".into(), Answer::Free(model.into()));
+        let err = q.build_profile(&answers, &presets(), None).unwrap_err();
+        assert!(!err.to_string().contains(model));
+    }
+    answers.insert("api_model".into(), Answer::Free("example-v1".into()));
+    answers.insert("api_provider".into(), choice(&["openai", "anthropic"]));
+    assert!(q.build_profile(&answers, &presets(), None).is_err());
+    answers.remove("api_provider");
+    assert!(q.build_profile(&answers, &presets(), None).is_err());
+    answers.insert("llm_mode".into(), choice(&["none"]));
+    for n in ["NaN", "inf", "-10"] {
+        answers.insert("budget".into(), Answer::Free(n.into()));
+        assert!(q.build_profile(&answers, &presets(), None).is_err());
+    }
+    answers.insert("budget".into(), Answer::Free("0".into()));
+    assert_eq!(q.build_profile(&answers, &presets(), None).unwrap().llm.monthly_budget, Some(0.0));
 }

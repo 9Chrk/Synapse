@@ -294,10 +294,13 @@ export interface ProfileJson {
 export interface QuestionOption {
   id: string;
   label: string;
+  label_en?: string | null;
 }
 export interface Question {
   id: string;
   question: string;
+  question_en?: string | null;
+  help_en?: string | null;
   kind: "single" | "multi" | "text" | "path" | "number";
   help?: string | null;
   options: QuestionOption[];

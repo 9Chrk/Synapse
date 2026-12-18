@@ -442,7 +442,9 @@ fn cmd_init(e: &Engine, answers: Option<PathBuf>, from_brain: bool, brain_profil
         println!("Synapse — configuration (≈ 3 min). Entrée = valeur par défaut.");
         let mut cur: Option<String> = None;
         while let Some(question) = q.next_after(cur.as_deref(), &a).cloned() {
-            if let Some(ans) = ask(&question)? {
+            let answer = ask(&question)?;
+            question.check_answer(answer.as_ref())?;
+            if let Some(ans) = answer {
                 a.insert(question.id.clone(), ans);
             }
             cur = Some(question.id);
