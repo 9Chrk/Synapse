@@ -89,6 +89,7 @@
 .send { display: grid; place-items: center; width: var(--size-control); height: var(--size-control); border-radius: var(--radius-control); border: 0; background: var(--primary); color: var(--primary-fg); }
 .send:hover:not(:disabled) { background: var(--primary-hover); }
 .thread { display: grid; gap: var(--space-8); padding: var(--space-4) 0 var(--space-6); }
+.turn { scroll-margin-block-start: var(--gutter); }
 .turn, .answer { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-3); min-width: 0; }
 .ask { font-size: var(--font-size-xl); line-height: var(--line-height-xl); font-weight: 600; white-space: pre-wrap; overflow-wrap: anywhere; }
 .answer-meta, .thinking, .recent, .no-hit { color: var(--text-muted); font-size: var(--font-size-sm); }

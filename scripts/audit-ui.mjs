@@ -70,6 +70,9 @@ async function inspect(url, id, { scenario, size: [width, height], theme, reduce
   if (args.has("--macos")) commands.push(["eval", "document.documentElement.classList.add('platform-macos')"]);
   if (screen === "onboarding") commands.push(["wait", ".onb"]);
   if (screen === "home" && scenario === "showcase") commands.push(["wait", ".review-summary .diff"]);
+  if (screen === "search" && args.has("--capture")) {
+    commands.push(["wait", "#search-q"], ["fill", "#search-q", "groupes"], ["press", "Enter"], ["wait", ".hit-open"]);
+  }
   if (overlay) commands.push(["click", `[data-tour="${id}"]`], ["wait", '[role="dialog"]']);
   commands.push(["wait", reduced ? "100" : "470"], ["eval", "(" + measureScreen.toString() + ")()"], ["errors"]);
   if (images) commands.push(["screenshot", join(dir, file + ".png")]);

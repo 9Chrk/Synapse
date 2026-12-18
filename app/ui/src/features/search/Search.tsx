@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { SearchHit, SearchMode } from "../../ipc/api";
 import type { ScreenProps } from "../../nav";
 import { useSy } from "../../store";
@@ -71,7 +71,6 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
   const [previewNote, setPreviewNote] = useState<NoteTarget | null>(null);
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const end = useRef<HTMLDivElement>(null);
   const thread = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
   const lastSubmitted = useRef<{ text: string; scopeKey: string } | null>(null);
@@ -86,12 +85,16 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
   useEffect(() => {
     if (!active) return;
     setTint(load<Tint>("sy.search.tint", "theme"));
-    input.current?.focus();
+    input.current?.focus({ preventScroll: true });
   }, [active, empty]);
-  useEffect(() => {
-    if (!active) return;
-    end.current?.scrollIntoView?.({ block: "end", behavior: "auto" });
-  }, [active, turns]);
+  // La recherche est classée par pertinence. Garder la première réponse visible, même avec 40 résultats.
+  const latest = turns.at(-1);
+  useLayoutEffect(() => {
+    if (!active || !latest || !thread.current) return;
+    const pane = thread.current.closest(".content");
+    if (pane && turns.length === 1) pane.scrollTop = 0;
+    else thread.current.lastElementChild?.scrollIntoView?.({ block: "start" });
+  }, [active, latest, turns.length]);
 
   useEffect(() => {
     if (!active) return;
@@ -226,7 +229,8 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
     } else if (e.key === "Escape") {
       setQ("");
       lastSubmitted.current = null;
-    } else if (e.key === "ArrowDown" && !q) {
+    } else if (e.key === "ArrowDown" && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey &&
+      e.currentTarget.selectionStart === q.length && e.currentTarget.selectionEnd === q.length) {
       const first = lastHits()[0];
       if (first) {
         e.preventDefault();
@@ -241,7 +245,7 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
   const onThreadKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const t = e.target as HTMLElement;
     if (!t.classList.contains("hit-open")) return;
-    const list = lastHits();
+    const list = Array.from(t.closest(".turn")?.querySelectorAll<HTMLButtonElement>(".hit-open") ?? []);
     const cur = list.indexOf(t as HTMLButtonElement);
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
@@ -249,7 +253,7 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
       if (next < 0) input.current?.focus();
       else {
         list[next].focus();
-        list[next].closest(".hit")?.scrollIntoView({ block: "nearest", behavior: "auto" });
+        list[next].closest(".hit")?.scrollIntoView?.({ block: "nearest", behavior: "auto" });
       }
     } else if (e.key === "Escape") {
       e.preventDefault();
@@ -375,7 +379,6 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
                 onFilter={onFilterVault}
               />
             ))}
-            <div ref={end} />
           </div>
           <div className="dock">
             {composer}
@@ -416,6 +419,7 @@ const TurnView = memo(function TurnView({
   const terms = useMemo(() => queryTerms(turn.query), [turn.query]);
   const shown = turn.hits ? filterHits(turn.hits, sel) : [];
   const [page, setPage] = useState(0);
+  const section = useRef<HTMLElement>(null);
   useEffect(() => {
     setPage(0);
   }, [turn.id, sel]);
@@ -423,7 +427,7 @@ const TurnView = memo(function TurnView({
   const best = turn.hits?.[0]?.score ?? 0;
   const counts = turn.hits ? vaultCounts(turn.hits) : [];
   return (
-    <section className="turn">
+    <section className="turn" ref={section}>
       <div className="ask">
         <span>{turn.query}</span>
       </div>
@@ -513,7 +517,10 @@ const TurnView = memo(function TurnView({
                   pageSize={HITS_PER_PAGE}
                   count={pageHits.length}
                   total={shown.length}
-                  onPage={setPage}
+                  onPage={(next) => {
+                    setPage(next);
+                    section.current?.scrollIntoView?.({ block: "start" });
+                  }}
                   label={t("search.pagination")}
                 />
               </>

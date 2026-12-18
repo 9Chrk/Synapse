@@ -65,7 +65,10 @@ export async function runJourneys({ batch, url, images, dir, report }) {
     }
     await check("tour-done", [["click", ".tour-actions .btn-primary"]], "!document.querySelector('.tour-bubble') && localStorage.getItem('sy.tour.v1')==='done'");
     await visit("search", "showcase", true);
-    await check("results", [["wait", "#search-q"], ["fill", "#search-q", "groupes"], ["press", "Enter"]], exists(".hit-open"));
+    await check("results", [["wait", "#search-q"], ["fill", "#search-q", "groupes"], ["press", "Enter"]],
+      "(() => {const title = document.querySelector('.hit-open')?.getBoundingClientRect();return title && title.top >= 0 && title.bottom < document.querySelector('.dock').getBoundingClientRect().top})()");
+    await check("keyboard-result", [["press", "End"], ["press", "ArrowDown"]], "document.activeElement === document.querySelector('.hit-open')");
+    await check("keyboard-input", [["press", "Escape"]], "document.activeElement === document.querySelector('#search-q') && document.activeElement.value === 'groupes'");
     await check("note", [["click", ".hit-open"]], exists(".note-drawer"));
     await check("back", [["press", "Escape"]], "!document.querySelector('.note-drawer') && " + exists(".hit-open"));
     await visit("home", "showcase", true);
