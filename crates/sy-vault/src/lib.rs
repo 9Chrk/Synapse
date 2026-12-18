@@ -156,6 +156,19 @@ pub fn canonicalize(p: &Path) -> std::io::Result<PathBuf> {
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 impl Vault {
+    /// Prépare un dossier choisi explicitement dans l'assistant, puis applique les contrôles d'ouverture ordinaires.
+    pub fn bootstrap(
+        id: &str,
+        root: &Path,
+        allowed_folders: Vec<String>,
+        inbox_dir: &str,
+        archive_dir: &str,
+        lock_dir: &Path,
+    ) -> SyResult<Self> {
+        fs::create_dir_all(root).map_err(|e| SyError::Config(format!("création du coffre {} : {e}", root.display())))?;
+        Self::open(id, root, allowed_folders, inbox_dir, archive_dir, lock_dir)
+    }
+
     /// `lock_dir` : dossier de données de l'app (le verrou ne pollue pas le coffre).
     pub fn open(
         id: &str,

@@ -475,10 +475,30 @@ impl Engine {
 
     /// Remplace le profil (validé), le sauvegarde (avec vérification CAS) et reconstruit la liste blanche réseau.
     pub fn set_profile(&self, p: Profile) -> SyResult<()> {
+        self.replace_profile(p, None, false)
+    }
+
+    /// Refuse un brouillon obsolète, même si une autre fenêtre a déjà actualisé l'empreinte disque.
+    pub fn set_profile_if_current(&self, p: Profile, expected: &str) -> SyResult<()> {
+        self.replace_profile(p, Some(expected), false)
+    }
+
+    /// Prépare uniquement les nouveaux coffres du questionnaire avant de rendre le profil visible.
+    pub fn install_onboarding_profile(&self, p: Profile, base: &Profile) -> SyResult<()> {
+        self.replace_profile(p, Some(&base.to_toml()?), true)
+    }
+
+    /// Compare la base et installe le profil sous le même verrou, puis réveille les traitements concernés.
+    fn replace_profile(&self, p: Profile, expected: Option<&str>, onboarding: bool) -> SyResult<()> {
         let mode = p.app.thermal_mode;
         let thermal = {
             let mut slot = self.profile.write().unwrap_or_else(|x| x.into_inner());
-            self.commit_profile(&mut slot, p)?;
+            if let Some(base) = expected {
+                if slot.to_toml()? != base {
+                    return Err(SyError::Conflict("profil modifié entre-temps. Recharge la configuration avant de réessayer.".into()));
+                }
+            }
+            self.install_profile(&mut slot, p, onboarding)?;
             // Le mode thermique édité via le profil s'applique sans redémarrage.
             self.sync_thermal_mode_locked(mode)
         };
@@ -491,11 +511,23 @@ impl Engine {
 
     /// Valide, sauvegarde avec CAS (SY-31) et installe `p` ; l'appelant tient le verrou d'écriture du profil.
     fn commit_profile(&self, slot: &mut Profile, p: Profile) -> SyResult<()> {
+        self.install_profile(slot, p, false)
+    }
+
+    /// Valide avant toute création de dossier. Un volume connu et déconnecté ne doit jamais être recréé.
+    fn install_profile(&self, slot: &mut Profile, p: Profile, onboarding: bool) -> SyResult<()> {
         let errs = p.validate();
         if !errs.is_empty() {
             return Err(SyError::Config(errs.join(" ; ")));
         }
         let guard = EgressGuard::from_profile(&p)?;
+        if onboarding {
+            for vault in &p.vaults {
+                if !slot.vaults.iter().any(|old| old.root() == vault.root()) {
+                    self.prepare_vault(vault)?;
+                }
+            }
+        }
         let expected_hash = self.profile_hash.read().unwrap_or_else(|x| x.into_inner()).clone();
         let new_hash = p.save_checked(&self.paths.profile(), Some(&expected_hash))?;
         // SY-48 : détecte un changement d'origine/protocole sur un fournisseur qui possède déjà une clé API
@@ -721,11 +753,12 @@ impl Engine {
     pub fn bootstrap_vault(&self, id: &str) -> SyResult<Vault> {
         let p = self.profile();
         let v = p.vault(id).ok_or_else(|| SyError::Config(format!("coffre inconnu : {id}")))?;
-        let root = v.root();
-        if !root.exists() {
-            sy_vault_bootstrap(&root)?;
-        }
-        Vault::open(&v.id, &root, v.allowed_folders(), &v.inbox_dir, &v.archive_dir, &self.lock_dir)
+        self.prepare_vault(v)
+    }
+
+    /// Délègue la création du dossier et son ouverture à la frontière d'écriture du coffre.
+    fn prepare_vault(&self, v: &sy_config::VaultCfg) -> SyResult<Vault> {
+        Vault::bootstrap(&v.id, &v.root(), v.allowed_folders(), &v.inbox_dir, &v.archive_dir, &self.lock_dir)
     }
 
     /// Coffre par défaut : `default_vault` du profil, sinon le premier coffre.
@@ -2435,11 +2468,6 @@ pub(crate) fn provider_endpoint_fingerprint(cfg: &sy_config::ProviderCfg) -> Str
             .unwrap_or_else(|_| cfg.base_url.as_deref().map(normalize_origin).unwrap_or_default())
     };
     format!("{kind}|{flavor}|{origin}")
-}
-
-/// Crée le dossier d'un coffre neuf (onboarding « nouveau coffre »).
-fn sy_vault_bootstrap(root: &Path) -> SyResult<()> {
-    std::fs::create_dir_all(root).map_err(|e| SyError::Config(format!("création du coffre {} : {e}", root.display())))
 }
 
 fn load_pricing(paths: &AppPaths, presets: &Path) -> Pricing {
