@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import type { LintReport, LlmPolicy, ProfileJson, VaultBackup, VaultCandidate, VaultCfg, VaultDetection, VaultHealth } from "../../ipc/api";
 import type { ScreenProps } from "../../nav";
 import { useSy } from "../../store";
@@ -49,20 +49,40 @@ const SEL_KEY = "sy.vaults.sel";
  * dans l'ordre où l'on se pose les questions : ce qui y arrive, ce qui en sort (confidentialité,
  * revue), comment il se range ; le reste est replié dans « Avancé ».
  */
-export function Vaults({ go }: ScreenProps) {
+export function Vaults({ go, activeVault, selectVault }: ScreenProps) {
   const { t } = useT();
   const { b, toast, refresh, profile: cachedProfile, setCachedProfile } = useSy();
   const [p, setP] = useState<ProfileJson | null>(() => cachedProfile ?? null);
   const [saved, setSaved] = useState(() => (cachedProfile ? JSON.stringify(cachedProfile) : ""));
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
+  const loadVersion = useRef(0);
+  const draftRef = useRef(p);
+  const savedRef = useRef(saved);
+  draftRef.current = p;
+  savedRef.current = saved;
   const [health, setHealth] = useState<Record<string, VaultHealth>>({});
-  const [wanted, setWanted] = useState<string | null>(() => readPref<string | null>(SEL_KEY, null));
+  const [localVault, setLocalVault] = useState<string | null>(() => readPref<string | null>(SEL_KEY, null));
+
+  const wanted = selectVault ? activeVault ?? null : localVault;
+  const setWanted = (id: string | null) => {
+    if (selectVault) selectVault(id ?? "");
+    else setLocalVault(id);
+  };
 
   const load = useCallback(async () => {
     if (!b) return;
+    const version = ++loadVersion.current;
     const profPromise = b.profileJson().then((prof) => {
+      if (version !== loadVersion.current) return;
       setCachedProfile?.(prof);
-      setP(prof);
-      setSaved(JSON.stringify(prof));
+      // Une relecture tardive ne remplace jamais les modifications locales.
+      if (!draftRef.current || JSON.stringify(draftRef.current) === savedRef.current) {
+        setP(prof);
+        setSaved(JSON.stringify(prof));
+      }
+      setLoadError(null);
     });
     const healthPromise = b
       .vaultsHealth()
@@ -72,7 +92,7 @@ export function Vaults({ go }: ScreenProps) {
     void healthPromise;
   }, [b, toast, setCachedProfile]);
   useEffect(() => {
-    load().catch((e) => toast(String(e), "error"));
+    load().catch((e) => { setLoadError(String(e)); toast(String(e), "error"); });
   }, [load, toast]);
 
   const dirty = useMemo(() => p !== null && JSON.stringify(p) !== saved, [p, saved]);
@@ -87,14 +107,29 @@ export function Vaults({ go }: ScreenProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [dirty]);
-  if (!p || !b) return <LoadingBlock label={t("vaults.loading")} rows={3} />;
+  if (!p || !b) return loadError ? <div className="callout warn" role="alert"><p>{t("vaults.loadFailed")} {loadError}</p><button className="btn" onClick={() => void load().catch((error: unknown) => setLoadError(String(error)))}>{t("common.refresh")}</button></div> : <LoadingBlock label={t("vaults.loading")} rows={3} />;
 
   const edit: Edit = (f) => setP((cur) => (cur ? f(cur) : cur));
-  const save = () =>
-    b
-      .saveProfileJson(p)
-      .then(() => (setCachedProfile?.(p), toast(t("common.saved"), "ok"), load(), refresh()))
-      .catch((e) => toast(String(e), "error"));
+  /** Enregistre un instantané du brouillon sans relecture susceptible de perdre une sélection. */
+  const save = async () => {
+    if (saveLock.current) return;
+    saveLock.current = true;
+    loadVersion.current += 1;
+    setSaving(true);
+    const snapshot = p;
+    try {
+      await b.saveProfileJson(snapshot);
+      setCachedProfile?.(snapshot);
+      setSaved(JSON.stringify(snapshot));
+      toast(t("common.saved"), "ok");
+      refresh();
+    } catch (error) {
+      toast(String(error), "error");
+    } finally {
+      saveLock.current = false;
+      setSaving(false);
+    }
+  };
   saveRef.current = save;
   // Ajout / renommage / retrait : opérations côté moteur sur le profil enregistré.
   const structural = (op: Promise<ProfileJson>, ok: string): Promise<boolean> =>
@@ -111,7 +146,7 @@ export function Vaults({ go }: ScreenProps) {
       });
   const select = (id: string) => {
     setWanted(id);
-    writePref(SEL_KEY, id);
+    if (!selectVault && id !== ADD) writePref(SEL_KEY, id);
   };
 
   const selId = wanted === ADD || p.vaults.length === 0 ? ADD : pickSelected(p, wanted);
@@ -129,14 +164,17 @@ export function Vaults({ go }: ScreenProps) {
   };
 
   return (
-    <>
+    <div className="vx-screen">
+      <p className="vx-intro">{t("vaults.intro")}</p>
+      {loadError && <p className="callout warn" role="alert">{t("vaults.loadFailed")} {loadError}</p>}
+      <fieldset className="vx-editor" disabled={saving}>
       <div className="vx">
         <aside className="vx-list" aria-label={t("vaults.yourVaults")} data-ascii-mask>
           <header className="vx-list-head">
             <span className="vx-kicker">
               {p.vaults.length} {t("vaults.vaultWord")}{p.vaults.length > 1 ? "s" : ""} <Help term="coffre" />
             </span>
-            <button className={`vx-add-btn${selId === ADD ? " on" : ""}`} onClick={() => setWanted(ADD)} title={t("vaults.addExistingTitle")}>
+            <button className={`vx-add-btn${selId === ADD ? " on" : ""}`} onClick={() => select(ADD)} title={t("vaults.addExistingTitle")}>
               <Icon name="plus" size={14} /> {t("common.add")}
             </button>
           </header>
@@ -187,7 +225,7 @@ export function Vaults({ go }: ScreenProps) {
                   if (ok && list[0]) select(list[0].id);
                 })
               }
-              onCancel={p.vaults.length ? () => setWanted(readPref<string | null>(SEL_KEY, null)) : undefined}
+              onCancel={p.vaults.length ? () => select(pickSelected(p, null) ?? p.vaults[0].id) : undefined}
             />
           ) : (
             <VaultDetail
@@ -239,20 +277,21 @@ export function Vaults({ go }: ScreenProps) {
         </section>
       </div>
 
+      </fieldset>
       {dirty && (
         <div className="vx-savebar" role="status">
           <span className="vx-savebar-text">
             <i aria-hidden="true" /> {t("vaults.unsaved")}
           </span>
-          <button className="btn btn-sm btn-ghost" onClick={() => setP(JSON.parse(saved))}>
+          <button className="btn btn-sm btn-ghost" disabled={saving} onClick={() => setP(JSON.parse(saved))}>
             {t("common.cancel")}
           </button>
-          <button className="btn btn-sm btn-primary" onClick={save}>
-            {t("common.save")} <span className="kbd vx-kbd">⌘S</span>
+          <button className="btn btn-sm btn-primary" disabled={saving} onClick={() => void save()}>
+            {t(saving ? "vaults.saving" : "common.save")}
           </button>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -455,7 +494,7 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
               <button
                 className="vx-icon-btn"
                 disabled={blocked}
-                title={blocked ? "Enregistre d'abord" : t("vaults.renameTitle")}
+                title={blocked ? t("vaults.saveFirst") : t("vaults.renameTitle")}
                 aria-label={t("common.rename")}
                 onClick={() => setRenaming(v.id)}
               >
@@ -535,7 +574,7 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
           }))}
         />
         <Choice
-          legend="Revue"
+          legend={t("vaults.reviewLabel")}
           value={v.policy}
           onPick={(s) => set({ policy: s })}
           options={(["review", "auto", "never_llm"] as const).map((s) => ({
@@ -554,11 +593,6 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
               max={1}
               step={0.05}
               value={v.auto_threshold}
-              style={
-                {
-                  "--pct": `${Math.round(((v.auto_threshold - 0.5) / 0.5) * 100)}%`,
-                } as CSSProperties
-              }
               onChange={(e) => set({ auto_threshold: Number(e.target.value) })}
             />
             <b>{v.auto_threshold.toFixed(2).replace(".", ",")}</b>
@@ -596,14 +630,14 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
             </span>
           </label>
         </div>
-        <div className="row" style={{ marginTop: 10, gap: 10, flexWrap: "wrap" }}>
+        <div className="row" >
           <button
             type="button"
             className="btn btn-sm btn-primary"
             disabled={syncing || !v.git_backup}
             onClick={() => void runSync(Boolean(v.git_push))}
           >
-            <Icon name="history" size={14} /> {syncing ? "Synchronisation…" : "Synchroniser maintenant"}
+            <Icon name="history" size={14} /> {syncing ? t("vaults.syncing") : t("vaults.syncNow")}
           </button>
           {syncReport && (
             <span className={syncReport.conflict || syncReport.error ? "callout warn" : "hint"} role="status">
@@ -631,7 +665,7 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
         <button
           className="btn btn-sm btn-ghost btn-danger"
           disabled={blocked}
-          title={blocked ? "Enregistre d'abord" : undefined}
+          title={blocked ? t("vaults.saveFirst") : undefined}
           onClick={() => {
             if (window.confirm(t("vaults.removeConfirm", { id: v.id }))) onRemove();
           }}

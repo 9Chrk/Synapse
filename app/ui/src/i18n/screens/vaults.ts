@@ -157,6 +157,12 @@ export const vaults = screen(
     "vaults.bSaved": "{n} fichier(s) sauvegardé(s)",
     "vaults.bUpToDate": "{vault} : déjà à jour (aucun changement)",
     "vaults.global": "global",
+    "vaults.intro": "Choisis un coffre pour régler ce qui y arrive, sa confidentialité et le rangement des notes. Les modifications restent disponibles quand tu passes à un autre coffre.",
+    "vaults.loadFailed": "Impossible de charger les coffres.",
+    "vaults.saving": "Enregistrement…",
+    "vaults.reviewLabel": "Revue",
+    "vaults.syncing": "Synchronisation…",
+    "vaults.syncNow": "Synchroniser maintenant",
     // @fr-end
   },
   {
@@ -164,7 +170,7 @@ export const vaults = screen(
     "vaults.yourVaults": "Your vaults",
     "vaults.vaultWord": "vault",
     "vaults.addExistingTitle": "Add an existing Obsidian vault",
-    "vaults.listLabel": "Vaults (↑ ↓ to move between them)",
+    "vaults.listLabel": "Vaults",
     "vaults.defaultTip": "Receives anything without a destination",
     "vaults.flowHint": "Each source leads to a vault; a rule can redirect elsewhere.",
     "vaults.defaultReceives": "receives anything without a destination.",
@@ -314,6 +320,12 @@ export const vaults = screen(
     "vaults.bSaved": "{n} file(s) backed up",
     "vaults.bUpToDate": "{vault}: already up to date (no change)",
     "vaults.global": "global",
+    "vaults.intro": "Choose a vault to manage its inputs, privacy and note organization. Your changes stay available when you select another vault.",
+    "vaults.loadFailed": "Could not load vaults.",
+    "vaults.saving": "Saving…",
+    "vaults.reviewLabel": "Review",
+    "vaults.syncing": "Syncing…",
+    "vaults.syncNow": "Sync now",
     // @en-end
   },
 );
