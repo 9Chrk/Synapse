@@ -7,7 +7,7 @@ import { Logo } from "../../brand/Logo";
 import { Dither } from "../../ascii/Dither";
 import { Icon } from "../../components/Icon";
 import { diamondFrame } from "../../brand/diamond";
-import { nextQuestion } from "./flow";
+import { answerIssue, localizedQuestions, nextQuestion } from "./flow";
 import { VaultPicker } from "./VaultPicker";
 import { CliInstallCard } from "../settings/CliInstallCard";
 import {
@@ -27,7 +27,7 @@ import {
   type SummaryLine,
 } from "./view";
 import "./onboarding.css";
-import { useT } from "../../i18n";
+import { LangContext, useT, type Lang } from "../../i18n";
 
 const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
 
@@ -122,8 +122,17 @@ function Profile({ lines, progress, pending }: { lines: SummaryLine[]; progress:
 
 /** Onboarding par QCM : le questionnaire est une donnée (presets/questionnaire.yaml). Une question par écran. */
 export function Onboarding({ go }: Partial<ScreenProps> = {}) {
-  const { t } = useT();
-  const { b, toast, refresh } = useSy();
+  const { lang } = useT();
+  const [language, setLanguage] = useState<Lang | null>(null);
+  return <LangContext.Provider value={language ?? lang}>
+    <Questionnaire go={go} chooseLanguage={setLanguage} />
+  </LangContext.Provider>;
+}
+
+/** L'assistant peut changer de langue avant même la création d'un profil. */
+function Questionnaire({ go, chooseLanguage }: Pick<Partial<ScreenProps>, "go"> & { chooseLanguage: (lang: Lang | null) => void }) {
+  const { t, lang } = useT();
+  const { b, toast, refresh, setCachedProfile, setCachedPresets } = useSy();
   const [qs, setQs] = useState<Question[]>([]);
   const [answers, setAnswers] = useState<Record<string, Answer>>({});
   const [history, setHistory] = useState<string[]>([]);
@@ -145,9 +154,11 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
   /** Une saisie manuelle remplace explicitement le choix des coffres importés. */
   function pickVault(path: string) {
     setUseBrain(false);
-    setValidVault(null);
+    if (path !== draft) setValidVault(null);
     setDraft(path);
   }
+  const displayQuestions = useMemo(() => localizedQuestions(qs, lang), [qs, lang]);
+  const issue = answerIssue(cur, draft);
   const [loadError, setLoadError] = useState(false);
   const [loadAttempt, setLoadAttempt] = useState(0);
 
@@ -174,7 +185,7 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
   }, [b, loadAttempt]);
 
   useEffect(() => {
-    if (cur) setDraft(initialDraft(cur, answers[cur.id]));
+    if (cur) setDraft(initialDraft(cur, answers[cur.id] ?? (cur.id === "language" && cur.options.some((o) => o.id === lang) ? [lang] : undefined)));
     setSaveError(null);
     const content = stage.current?.closest(".content");
     if (content) content.scrollTop = 0;
@@ -187,17 +198,19 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
     if (!cur) return answers;
     const a = { ...answers };
     if (isEmpty(draft)) delete a[cur.id];
-    else a[cur.id] = draft;
+    else if (cur.id === "api_model" && issue) delete a[cur.id];
+    else a[cur.id] = typeof draft === "string" && cur.kind !== "text" ? draft.trim() : draft;
+    if (cur.id === "api_provider" && Array.isArray(draft) && draft[0] !== answers.api_provider?.[0]) delete a.api_model;
     return a;
-  }, [answers, cur, draft]);
+  }, [answers, cur, draft, issue]);
 
   const total = useMemo(() => estimateTotal(qs, history.length, cur, live), [qs, history, cur, live]);
   const progress = done !== undefined ? 1 : progressRatio(history.length, total);
-  const lines = useMemo(() => summaryLines(qs, live, cur ? [...history, cur.id] : history, t), [qs, live, history, cur, t]);
+  const lines = useMemo(() => summaryLines(displayQuestions, live, cur ? [...history, cur.id] : history, t), [displayQuestions, live, history, cur, t]);
   const isLast = cur ? !nextQuestion(qs, cur.id, live) : false;
 
   const next = useCallback(async () => {
-    if (!cur || busy || saving.current || awaitingVault) return;
+    if (!cur || busy || saving.current || awaitingVault || issue) return;
     const a = live;
     setAnswers(a);
     setHistory((h) => [...h, cur.id]);
@@ -220,8 +233,17 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
         }
       }
       setDone(custom);
-      toast(t("onb.configSaved"), "ok");
-      refresh();
+      void refresh();
+      if (setCachedProfile && b?.profileJson) {
+        try {
+          setCachedProfile(await b.profileJson());
+          chooseLanguage(null);
+        } catch { toast(t("shell.refreshFailed"), "warn"); }
+      }
+      if (setCachedPresets && b?.listPresets) {
+        try { setCachedPresets(await b.listPresets()); }
+        catch { toast(t("shell.refreshFailed"), "warn"); }
+      }
     } catch (e) {
       setHistory((h) => h.slice(0, -1));
       setSaveError(String(e));
@@ -229,7 +251,7 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
       saving.current = false;
       setBusy(false);
     }
-  }, [cur, busy, live, qs, b, toast, refresh, launchAtLogin, useBrain, awaitingVault]);
+  }, [cur, busy, live, qs, b, toast, refresh, launchAtLogin, useBrain, awaitingVault, issue, setCachedProfile, setCachedPresets, chooseLanguage, t]);
 
   const back = useCallback(() => {
     if (!history.length || saving.current) return;
@@ -273,26 +295,31 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
     return () => window.removeEventListener("keydown", onKey);
   }, [cur, done, next, back]);
 
+  useEffect(() => {
+    if (done === undefined) return;
+    const container = stage.current?.closest(".content");
+    if (container) container.scrollTop = 0;
+    stage.current?.querySelector("h1")?.focus({ preventScroll: true });
+  }, [done]);
+
   if (done !== undefined)
     return (
       <div className="onb onb-done">
-        <section className="onb-stage onb-final stagger">
-          <div className="onb-final-mark">
-            <Diamond progress={1} cols={40} rows={19} />
+        <section className="onb-stage onb-final stagger" ref={stage}>
+          <div className="onb-head">
+            <Dither active={false} />
+            <Logo size={22} mono />
+            <span className="eyebrow">{t("onb.configSaved")}</span>
           </div>
-          <div className="eyebrow">{t("onb.configDone")}</div>
-          <h1 className="onb-q">{t("onb.ready")}</h1>
-          <p className="onb-help">{t("onb.readyHint")}</p>
-          <div className="onb-final-map">
-            <Groups lines={summaryLines(qs, answers, history, t)} all={false} />
-          </div>
+          <h1 className="onb-q" tabIndex={-1}>{t(answers.llm_mode?.[0] === "api" ? "onb.needKey" : "onb.ready")}</h1>
+          <p className="onb-help">{t(answers.llm_mode?.[0] === "api" ? "onb.needKeyHint" : "onb.readyHint")}</p>
           <div className="onb-next">
             <span className="eyebrow">{t("onb.whereStart")}</span>
             <div className="onb-next-row">
               {nextSteps(answers, t).map((st) => {
                 const ui = PAGE_UI[st.go];
                 return (
-                  <button key={st.go} type="button" className="onb-step" onClick={() => go?.(st.go)}>
+                  <button key={st.go} type="button" className="onb-step" data-go={st.go} onClick={() => go?.(st.go)}>
                     <span className="onb-step-top">
                       <Icon name={ui.icon} size={16} />
                     </span>
@@ -303,6 +330,15 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
               })}
             </div>
           </div>
+          <div className="onb-actions">
+            <button type="button" className="btn btn-primary btn-lg" onClick={() => go?.("home")}>
+              {t("onb.openHome")}
+            </button>
+          </div>
+          <details className="onb-final-map">
+            <summary>{t("onb.showSummary")}</summary>
+            <Groups lines={summaryLines(displayQuestions, answers, history, t)} all={false} />
+          </details>
           {done && (
             <div className="onb-custom">
               <p>
@@ -322,8 +358,11 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
                 <button
                   type="button"
                   className="btn btn-sm"
-                  onClick={() => {
-                    navigator.clipboard?.writeText(done).catch(() => {});
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(done);
+                      toast(t("onb.copied"), "ok");
+                    } catch { toast(t("shell.clipboardUnavailable"), "warn"); }
                   }}
                 >
                   {t("onb.copyPreview")}
@@ -333,11 +372,6 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
           )}
           <div className="onb-cli">
             <CliInstallCard b={b} toast={toast} />
-          </div>
-          <div className="onb-actions">
-            <button type="button" className="btn btn-primary btn-lg" autoFocus onClick={() => go?.("home")}>
-              {t("onb.openHome")}
-            </button>
           </div>
         </section>
       </div>
@@ -362,7 +396,10 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
   const choice = cur.kind === "single" || multi;
   const sel = Array.isArray(draft) ? draft : [];
   const step = history.length + 1;
-  const text = splitQuestion(cur);
+  const display = displayQuestions.find((q) => q.id === cur.id) ?? cur;
+  const text = splitQuestion(display);
+  const showIssue = issue && !isEmpty(draft);
+  const modelField = ["api_model", "local_model"].includes(cur.id);
 
   return (
     <div className="onb">
@@ -373,6 +410,13 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
           <div className="eyebrow">
             {t("onb.question")} {step} / ~{total}
           </div>
+          {step === 1 && <div className="segmented onb-lang" role="group" aria-label={t("settings.language")}>
+            {(["fr", "en"] as const).map((id) => <button key={id} type="button" className={lang === id ? "on" : ""} lang={id}
+              aria-pressed={lang === id} onClick={() => {
+                chooseLanguage(id);
+                setAnswers((prev) => ({ ...prev, language: [id] }));
+              }}>{id.toUpperCase()}</button>)}
+          </div>}
           <span className="onb-where" key={sectionOf(cur.id)}>
             {t("onb.setLaterIn")} <Where page={sectionOf(cur.id) as GuidePage} />
           </span>
@@ -437,7 +481,7 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
           )}
           {choice && (
             <div className={`onb-options ${cur.options.length <= 3 ? "few" : ""}`} role={multi ? "group" : "radiogroup"} aria-labelledby={`q-${cur.id}`}>
-              {cur.options.map((o, i) => {
+              {display.options.map((o, i) => {
                 const on = sel.includes(o.id);
                 return (
                   <label key={o.id} className={`onb-opt ${on ? "on" : ""}`} style={{ animationDelay: `calc(var(--stagger) * ${Math.min(i, 6)})` }}>
@@ -468,10 +512,13 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
                   aria-labelledby={`q-${cur.id}`}
                   aria-describedby={text.notes.length ? `qs-${cur.id}` : undefined}
                   inputMode={cur.kind === "number" ? "decimal" : undefined}
-                  spellCheck={cur.kind === "text"}
+                  spellCheck={cur.kind === "text" && !modelField}
+                  autoComplete="off"
+                  aria-invalid={Boolean(showIssue)}
+                  aria-errormessage={showIssue ? "question-error" : undefined}
                   value={draft as string}
                   onChange={(e) => cur.id === "vault_path" ? pickVault(e.target.value) : setDraft(e.target.value)}
-                  placeholder={cur.kind === "path" ? "~/Obsidian/MonCoffre" : cur.kind === "number" ? "0" : t("onb.answerPlaceholder")}
+                  placeholder={cur.kind === "path" ? (cur.id === "watch_dir" ? t("onb.watchPlaceholder") : "~/Obsidian/Main") : cur.kind === "number" ? "0" : modelField ? t("llm.modelId") : t("onb.answerPlaceholder")}
                 />
               </div>
             ))}
@@ -504,6 +551,7 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
               </span>
             </label>
           )}
+          {showIssue && <p id="question-error" className="hint" role="alert">{t(issue)}</p>}
           {saveError && <p className="callout danger" role="alert">{saveError}</p>}
           <div className="onb-actions">
             {history.length > 0 && (
@@ -511,8 +559,8 @@ export function Onboarding({ go }: Partial<ScreenProps> = {}) {
                 {t("onb.back")}
               </button>
             )}
-            <button className="btn btn-primary btn-lg" disabled={busy || awaitingVault}>
-              {t(busy ? "onb.saving" : isLast ? "onb.finish" : isEmpty(draft) ? "onb.skip" : "onb.continue")}
+            <button className="btn btn-primary btn-lg" disabled={busy || awaitingVault || !!issue}>
+              {t(busy ? "onb.saving" : isLast ? "onb.finish" : isEmpty(draft) && !issue && !awaitingVault ? "onb.skip" : "onb.continue")}
             </button>
           </div>
         </form>

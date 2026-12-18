@@ -47,18 +47,20 @@ textarea.onb-input { font-size: var(--font-size-base); line-height: var(--line-h
 .onb-where-tag { display: inline-flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-2); border: var(--border-width-hairline) solid var(--border); border-radius: var(--radius-micro); background: var(--surface); color: var(--text-muted); font-size: var(--font-size-xs); }
 .onb-where-tag b { font-weight: 400; }
 .onb-final { grid-column: 1 / -1; align-items: center; text-align: center; max-width: var(--size-prose-max); margin: 0 auto; }
-.onb-final-mark { display: none; }
+.onb-final .onb-head { width: 100%; justify-content: center; }
+.onb-final-map { border-top: var(--border-width-hairline) solid var(--border); }
+.onb-final-map summary { cursor: pointer; padding-block: var(--space-3); font-weight: 500; }
 .onb-final-map, .onb-cli, .onb-custom { width: 100%; text-align: left; }
 .onb-final-map .onb-map { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-6); }
 .onb-final-map .onb-group + .onb-group { border-top: 0; }
 .onb-next { width: 100%; display: grid; gap: var(--space-3); text-align: left; }
-.onb-next-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.onb-next-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-3); }
 .onb-step { display: grid; gap: var(--space-2); align-content: start; padding: var(--space-4); border: var(--border-width-hairline) solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .onb-step:hover { border-color: var(--border-hover); }
 .onb-step-top { display: flex; align-items: center; justify-content: space-between; color: var(--text-muted); }
 .onb-step b { font-size: var(--font-size-sm); font-weight: 500; }
 .onb-step > span:last-child { font-size: var(--font-size-xs); line-height: var(--line-height-sm); color: var(--text-muted); }
-.onb-final .onb-actions { justify-content: center; }
+.onb-final .onb-actions { justify-content: center; border: 0; padding-block: var(--space-1); }
 .onb-vp { display: flex; flex-direction: column; gap: var(--space-2); }
 .onb-vp-title { margin: 0; font-weight: 500; }
 .onb-vp.ok .onb-vp-title { color: var(--success); }
@@ -84,7 +86,8 @@ textarea.onb-input { font-size: var(--font-size-base); line-height: var(--line-h
   .onb-opt:not(:has(.onb-glyph)) { grid-template-columns: 1fr; }
   .onb-glyph { min-height: 0; }
   .onb-q { font-size: var(--font-size-xl); line-height: var(--line-height-xl); }
-  .onb-actions { position: sticky; bottom: 0; background: var(--bg); padding-block: var(--space-2); z-index: 1; }
+  .onb-q-wrap .onb-actions { position: sticky; bottom: 0; background: var(--bg); padding-block: var(--space-2); z-index: 1; }
+  .onb-step { padding: var(--space-3); gap: var(--space-1); }
   .onb-opt, .onb-input, .onb-vp-row { scroll-margin-block-end: var(--space-16); }
 }
 @media (max-width: 560px) {

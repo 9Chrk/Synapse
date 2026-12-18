@@ -265,7 +265,7 @@ function Shell() {
       if (screen !== "onboarding") setScreen("onboarding");
     } else if (hadFirstRun.current && screen !== "onboarding") {
       hadFirstRun.current = false;
-      if (tourEngine.loadTourStatus() === null) setTour(tourEngine.start());
+      if (screen === "home" && tourEngine.loadTourStatus() === null) setTour(tourEngine.start());
     }
   }, [firstRun, screen]);
   // Pré-chauffe discrète du fond gravure de Recherche après démarrage pour un accès instantané.
