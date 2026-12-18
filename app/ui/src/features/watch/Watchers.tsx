@@ -5,6 +5,7 @@ import { useSy } from "../../store";
 import { Empty, LoadingBlock, Panel } from "../../components/ui";
 import { Help } from "../../components/Help";
 import { useT } from "../../i18n";
+import "./watch.css";
 
 type GlobField = "include" | "exclude";
 type GlobDrafts = Record<string, Partial<Record<GlobField, string>>>;
@@ -48,6 +49,8 @@ export function Watchers({ go }: ScreenProps) {
   const { b, status, toast, refresh, profile: cachedProfile, setCachedProfile } = useSy();
   const [p, setP] = useState<ProfileJson | null>(() => cachedProfile ?? null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [saving, setSaving] = useState(false);
   const [drafts, setDrafts] = useState<GlobDrafts>({});
   const rowKeysRef = useRef<string[]>([]);
   const keySeq = useRef(0);
@@ -80,13 +83,14 @@ export function Watchers({ go }: ScreenProps) {
     return () => {
       cancelled = true;
     };
-  }, [b, toast, setCachedProfile]);
+  }, [b, toast, setCachedProfile, loadAttempt]);
 
   if (loadError && !p) {
     return (
       <Panel plain title={t("watch.watched")} help="dossier-suivi">
         <div className="callout warn" role="alert">
           {t("watch.loadError")} {loadError}
+          <button type="button" className="btn btn-sm" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>{t("watch.retry")}</button>
         </div>
       </Panel>
     );
@@ -136,6 +140,7 @@ export function Watchers({ go }: ScreenProps) {
       toast(err, "error");
       return;
     }
+    setSaving(true);
     try {
       await b!.saveProfileJson(resolved);
       setCachedProfile?.(resolved);
@@ -145,6 +150,8 @@ export function Watchers({ go }: ScreenProps) {
       refresh();
     } catch (e) {
       toast(String(e), "error");
+    } finally {
+      setSaving(false);
     }
   };
   const update = (i: number, w: Partial<WatcherCfg>) => setP({ ...p, watchers: p.watchers.map((x, k) => (k === i ? { ...x, ...w } : x)) });
@@ -226,12 +233,13 @@ export function Watchers({ go }: ScreenProps) {
           >
             {t("watch.add")}
           </button>
-          <button className="btn btn-sm btn-primary" onClick={() => save(p, t("watch.saved"))}>
+          <button className="btn btn-sm btn-primary" disabled={saving} onClick={() => save(p, t("watch.saved"))}>
             {t("common.save")}
           </button>
         </div>
       }
     >
+      <p className="hint watch-intro">{t("watch.intro")}</p>
       {p.watchers.length === 0 && <Empty kind="watch" go={go} />}
       {p.watchers.map((w, i) => {
         const rk = rowKeys[i];
@@ -239,10 +247,11 @@ export function Watchers({ go }: ScreenProps) {
         const duplicate = trimmed.length > 0 && p.watchers.some((other, k) => k !== i && other.id.trim() === trimmed);
         const badName = trimmed.length === 0 || !WATCHER_ID_RE.test(trimmed);
         return (
-          <fieldset key={rk} className="form watcher">
+          <fieldset key={rk} className="watch-source">
             <legend>
-              {trimmed || "Nouvelle source"} {sourcePaused(w.id) && <span className="tag tag-paused">{t("common.paused")}</span>}
+              {trimmed || t("watch.newSource")} {sourcePaused(w.id) && <span className="tag tag-paused">{t("common.paused")}</span>}
             </legend>
+            <div className="watch-primary">
             <label>
               <span>{t("watch.name")}</span>
               <input
@@ -255,18 +264,18 @@ export function Watchers({ go }: ScreenProps) {
               />
               {(badName || duplicate) && (
                 <span className="job-err" role="alert">
-                  {duplicate ? t("watch.nameTaken") : "Lettres, chiffres, « - » et « _ » uniquement."}
+                  {duplicate ? t("watch.nameTaken") : t("watch.nameHint")}
                 </span>
               )}
             </label>
             <label>
               <span>{t("common.folder")}</span>
-              <span className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+              <span className="watch-path">
                 <input
                   value={w.path}
                   onChange={(e) => update(i, { path: e.target.value })}
                   placeholder="~/Documents/Cours"
-                  style={{ flex: 1 }}
+                  className="watch-path-input"
                 />
                 {tauri && b?.pickFolder && (
                   <button type="button" className="btn" onClick={() => void pickFolderFor(i, w)}>
@@ -283,8 +292,12 @@ export function Watchers({ go }: ScreenProps) {
                 ))}
               </select>
             </label>
+            </div>
+            <details className="watch-advanced">
+              <summary>{t("watch.advanced")}</summary>
+              <div className="watch-options">
             <label>
-              <span>Pipeline</span>
+              <span>{t("watch.pipeline")}</span>
               <input value={w.pipeline} onChange={(e) => update(i, { pipeline: e.target.value })} />
             </label>
             <label>
@@ -323,6 +336,8 @@ export function Watchers({ go }: ScreenProps) {
                 onBlur={(e) => flushGlobDraft(i, rk, "exclude", e.target.value)}
               />
             </label>
+              </div>
+            </details>
             <div className="form-foot">
               <button
                 type="button"
@@ -334,7 +349,7 @@ export function Watchers({ go }: ScreenProps) {
                     .catch((e) => toast(String(e), "error"))
                 }
               >
-                {sourcePaused(w.id) ? "▶ Reprendre" : "⏸ Pause"}
+                {sourcePaused(w.id) ? t("watch.resume") : t("watch.pause")}
               </button>
               <span className="spacer" />
               <button type="button" className="btn btn-sm btn-ghost btn-danger" onClick={() => removeWatcher(i, rk)}>

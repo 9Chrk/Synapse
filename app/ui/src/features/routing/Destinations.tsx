@@ -1,16 +1,16 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Empty, LoadingBlock } from "../../components/ui";
 import type { ProfileJson, RoutingRule, VaultCfg } from "../../ipc/api";
-import { frT, useT, type TFn } from "../../i18n";
+import { frT, useT, type TFn, type Key } from "../../i18n";
 
 const PAGE_SIZE = 25;
 const EMPTY_FOLDERS: string[] = [];
 
-const ACTION_BADGE: Record<RoutingRule["action"], string> = {
-  route: "Ranger",
-  inbox: "Inbox",
-  skip: "Ignorer",
-  archive_only: "Archiver",
+const ACTION_BADGE: Record<RoutingRule["action"], Key> = {
+  route: "routing.badgeRoute",
+  inbox: "routing.badgeInbox",
+  skip: "routing.badgeSkip",
+  archive_only: "routing.badgeArchive",
 };
 
 function vaultFolders(v: VaultCfg | undefined): string[] {
@@ -114,7 +114,7 @@ const RuleItem = memo(function RuleItem({
           <span className="rule-arrow" aria-hidden="true">
             →
           </span>
-          <span className={`tag${rule.action === "skip" ? " tag-warn" : ""}`}>{ACTION_BADGE[rule.action]}</span>
+          <span className={`tag${rule.action === "skip" ? " tag-warn" : ""}`}>{t(ACTION_BADGE[rule.action])}</span>
           <span className="rule-dest">{destinationSummary(rule, t)}</span>
           {regexErr && <span className="tag tag-danger">{t("routing.badPattern")}</span>}
         </button>
@@ -180,7 +180,7 @@ const RuleItem = memo(function RuleItem({
           <label className="rule-field">
             <span>{t("common.folder")}</span>
             <select value={rule.folder ?? ""} onChange={(e) => onUpdate(index, { folder: e.target.value || undefined })} disabled={rule.action !== "route"} aria-label={t("common.folder")}>
-              <option value="">{rule.action === "route" ? t("routing.pickFolder") : "(non applicable)"}</option>
+              <option value="">{rule.action === "route" ? t("routing.pickFolder") : t("routing.notApplicable")}</option>
               {folders.map((f) => (
                 <option key={f} value={f}>
                   {f}
