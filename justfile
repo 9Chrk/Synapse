@@ -111,6 +111,10 @@ cli:
     {{just_executable()}} build-id
     @echo "binaire : target/release/sy"
 
+# Exerce un sy déjà compilé dans un profil temporaire isolé, sans réseau ni trousseau de l’OS.
+test-bundled-cli bin="target/release/sy":
+    node scripts/test-bundled-cli.mjs "{{bin}}"
+
 # Diagnostic de l'installation (profil, coffres, trousseau, fournisseurs, outils).
 doctor:
     cargo run -q -p sy-cli -- doctor
