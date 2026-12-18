@@ -22,9 +22,8 @@ const WINDOWS = [
 ];
 
 /** Annuler par période (ex-Réglages) : deux clics, le second confirme. Les fichiers modifiés depuis sont signalés. */
-function UndoWindow({ onDone }: { onDone: () => void }) {
+function UndoWindow({ busy, undo }: { busy: boolean; undo: (hours: number) => void }) {
   const { t } = useT();
-  const { b, toast } = useSy();
   const [armed, setArmed] = useState<number | null>(null);
   useEffect(() => {
     if (armed === null) return;
@@ -37,17 +36,12 @@ function UndoWindow({ onDone }: { onDone: () => void }) {
       {WINDOWS.map((w) => (
         <button
           key={w.h}
+          disabled={busy}
           className={`btn btn-sm ${armed === w.h ? "btn-warn" : ""}`}
           onClick={() => {
             if (armed !== w.h) return setArmed(w.h);
             setArmed(null);
-            b!.undoHours(w.h)
-              .then((report) => {
-                const fb = undoFeedback(report, t);
-                toast(fb.text, fb.level);
-                onDone();
-              })
-              .catch((e) => toast(String(e), "error"));
+            undo(w.h);
           }}
         >
           {armed === w.h ? t("history.confirmWindow", { w: w.h === 168 ? t("history.week") : w.label }) : w.h === 168 ? t("history.week") : w.label}
@@ -62,6 +56,8 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
   const { t, locale } = useT();
   const { b, jobs, toast, refresh } = useSy();
   const [confirmPurge, setConfirmPurge] = useState<string | null>(null);
+  const pending = useRef(false);
+  const [busy, setBusy] = useState(false);
   const [items, setItems] = useState<HistoryEntry[]>([]);
   const [stateFilter, setStateFilter] = useState<"all" | "applied" | "failed" | "skipped" | "cancelled">("all");
   const [vaultFilter, setVaultFilter] = useState<string>("");
@@ -140,28 +136,36 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
   const openInObsidian = (job: string, path: string, vault: string) =>
     b?.openInObsidian(job, path, vault).catch((e) => toast(String(e), "error"));
 
-  const undo = (job: string) =>
-    b!
-      .undoJob(job)
-      .then((report) => {
-        const fb = undoFeedback(report, t);
-        toast(fb.text, fb.level);
-        refresh();
-        load();
-      })
-      .catch((e) => toast(String(e), "error"));
-
-  const purge = (job: string) => {
+  /** Évite qu’une annulation par période, une annulation simple et une purge se chevauchent. */
+  const commit = async (action: () => Promise<void>) => {
+    if (!b || pending.current) return;
+    pending.current = true;
+    setBusy(true);
     setConfirmPurge(null);
-    b!
-      .purge(job)
-      .then((r) => {
-        toast(purgeMessage(r, t), r.errors.length > 0 ? "warn" : "ok");
-        refresh();
-        load();
-      })
-      .catch((e) => toast(String(e), "error"));
+    try {
+      await action();
+      refresh();
+      load();
+    } catch (error) {
+      toast(String(error), "error");
+    } finally {
+      pending.current = false;
+      setBusy(false);
+    }
   };
+
+  /** Accepte soit le numéro d’une opération, soit une période explicite en heures. */
+  const undo = (target: string | number) => commit(async () => {
+    const report = typeof target === "string" ? await b!.undoJob(target) : await b!.undoHours(target);
+    const fb = undoFeedback(report, t);
+    toast(fb.text, fb.level);
+  });
+
+  /** Supprime l’archive uniquement après confirmation dans la ligne dépliée. */
+  const purge = (job: string) => commit(async () => {
+    const report = await b!.purge(job);
+    toast(purgeMessage(report, t), report.errors.length > 0 ? "warn" : "ok");
+  });
 
   const vaults = Array.from(new Set(items.map((e) => e.vault_name ?? e.vault_id).filter((v): v is string => !!v)));
   const filtered = items.filter(
@@ -240,7 +244,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
               )}
             </div>
             <div className="toolbar-right">
-              <UndoWindow onDone={load} />
+              <UndoWindow busy={busy} undo={undo} />
               <button className="btn btn-sm btn-ghost" onClick={load}>
                 <Icon name="refresh" size={14} />
                 {t("common.refresh")}
@@ -278,7 +282,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
                       <div className="hist-body">
                         <div className="row hist-actions">
                           {e.state === "applied" && e.files.some((f) => !f.reverted) && (
-                            <button className="btn btn-sm" onClick={() => undo(e.job_id)}>
+                            <button disabled={busy} className="btn btn-sm" onClick={() => undo(e.job_id)}>
                               {t("history.undoThese")}
                             </button>
                           )}
@@ -286,7 +290,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
                             (confirmPurge === e.job_id ? (
                               <span className="row" role="alertdialog" aria-label={t("history.confirmPurge")}>
                                 <span className="muted">{t("history.purgeHint")}</span>
-                                <button className="btn btn-sm btn-danger" onClick={() => purge(e.job_id)}>
+                                <button disabled={busy} className="btn btn-sm btn-danger" onClick={() => purge(e.job_id)}>
                                   {t("history.confirm")}
                                 </button>
                                 <button className="btn btn-sm" onClick={() => setConfirmPurge(null)}>
@@ -294,11 +298,12 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
                                 </button>
                               </span>
                             ) : (
-                              <button className="btn btn-sm btn-ghost danger-text" onClick={() => setConfirmPurge(e.job_id)}>
+                              <button disabled={busy} className="btn btn-sm btn-ghost danger-text" onClick={() => setConfirmPurge(e.job_id)}>
                                 {t("history.purge")}
                               </button>
                             ))}
                         </div>
+                        {!isPurged(e) && e.files.length > 0 && <p className="hint">{t("history.archiveHint")}</p>}
                         {e.last_error && <p className="empty">{e.last_error}</p>}
                         <ul className="list">
                           {e.files.map((f) => {

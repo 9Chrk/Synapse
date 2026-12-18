@@ -100,7 +100,9 @@ describe("History (SY-17 & SY-10)", () => {
       ) as HTMLButtonElement;
       await act(async () => {
         undoBtn.click();
+        undoBtn.click();
       });
+      expect(undoJob).toHaveBeenCalledTimes(1);
       expect(undoJob).toHaveBeenCalledWith("job-mv");
       expect(toast).toHaveBeenCalledWith(expect.stringContaining("perso:01-Cours/Note.md"), "warn");
     } finally {

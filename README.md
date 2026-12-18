@@ -144,7 +144,9 @@ Par défaut, Synapse ne contacte aucun serveur pour se mettre à jour. **Réglag
 | CLI headless en release (`target/release/sy`) | `just cli` |
 | Watchers + worker en continu, sans fenêtre | `sy daemon` |
 
-Pour un premier essai, choisissez un **nouveau dossier vide**, le mode **Pas d’IA** et **Je valide tout**. Laissez le dossier à surveiller vide. Déposez un fichier Markdown sans données personnelles, comparez le résultat dans **À réviser**, puis essayez **Annuler** dans **Historique**.
+Pour un premier essai, choisissez un **nouveau dossier vide**, le mode **Pas d’IA** et **Je valide tout**. Laissez le dossier à surveiller vide. Déposez un fichier Markdown sans données personnelles et comparez le résultat dans **À réviser**.
+
+Dans **Historique**, ouvrez le dépôt puis cliquez sur **Défaire ces écritures**. L’annulation conserve la copie du fichier dans les archives du coffre. Si vous voulez aussi retirer cette copie, utilisez **Purger** et confirmez. Le fichier source reste à son emplacement.
 
 Avec une API, indiquez le nom exact du modèle pendant la configuration. Ajoutez sa clé dans **Modèles** une fois le profil créé. La clé reste dans le trousseau du système. Vérifiez le tarif associé au modèle et utilisez **Tester** avant de déposer un document. Avec Ollama, choisissez un modèle déjà installé.
 
