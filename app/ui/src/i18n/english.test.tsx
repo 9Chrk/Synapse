@@ -10,7 +10,6 @@ import { PAGES, inMenu } from "../nav";
 
 vi.mock("../ascii/AsciiBackground", () => ({ AsciiBackground: () => null }));
 vi.mock("../components/Splash", () => ({ Splash: () => null }));
-vi.mock("../components/Grain", () => ({ Grain: () => null }));
 
 // Mots français courants d'interface : aucun ne doit rester visible quand l'interface est en anglais.
 const FRENCH = /\b(?:le|la|les|des|du|une|aucun|aucune|pour|avec|dans|sur|est|sont|pas|rien|tout|tous|toutes|chaque|ici|ton|ta|tes|ajouter|supprimer|enregistrer|annuler|modifier|voir|fichiers?|coffres?|réglages|modèles?|déposer|dossiers?|règles?|écritures?|en cours|à)\b|[éèêàçùâîôû]/i;

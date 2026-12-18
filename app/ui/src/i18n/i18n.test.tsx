@@ -10,7 +10,6 @@ import { DICTS, langOf, translate, type Key } from "./index";
 
 vi.mock("../ascii/AsciiBackground", () => ({ AsciiBackground: () => null }));
 vi.mock("../components/Splash", () => ({ Splash: () => null }));
-vi.mock("../components/Grain", () => ({ Grain: () => null }));
 
 /** Variables `{x}` d'un gabarit, triées. */
 const vars = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort();
