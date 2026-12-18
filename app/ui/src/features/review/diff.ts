@@ -1,29 +1,50 @@
-// Diff ligne à ligne (LCS) pour l'écran Revue. Pur et testé.
-
+// Diff partagé par l’accueil, la revue et l’historique.
 export interface DiffLine {
   kind: "same" | "add" | "del";
   text: string;
 }
 
-export function diffLines(before: string, after: string): DiffLine[] {
-  const a = before === "" ? [] : before.split("\n");
-  const b = after.split("\n");
-  // Garde-fou : au-delà, simple affichage de l'après (évite O(n·m) énorme).
-  if (a.length * b.length > 4_000_000) return b.map((text) => ({ kind: "add", text }));
-  const n = a.length, m = b.length;
-  const dp: Uint32Array[] = Array.from({ length: n + 1 }, () => new Uint32Array(m + 1));
-  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) dp[i][j] = a[i] === b[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
-  const out: DiffLine[] = [];
+const MAX_CELLS = 4_000_000;
+
+/** Compare les lignes en écartant d’abord les extrémités identiques, cas courant d’ajout à une note. */
+export function compareLines(before: string, after: string) {
+  const a = before ? before.split("\n") : [];
+  const b = after ? after.split("\n") : [];
+  let start = 0, endA = a.length, endB = b.length;
+  while (start < endA && start < endB && a[start] === b[start]) start++;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) { endA--; endB--; }
+  const lines: DiffLine[] = [];
+  for (let i = 0; i < start; i++) lines.push({ kind: "same", text: a[i] });
+  const n = endA - start, m = endB - start;
+  const coarse = n > 0 && m > 0 && (n + 1) * (m + 1) > MAX_CELLS;
   let i = 0, j = 0;
-  while (i < n && j < m) {
-    if (a[i] === b[j]) {
-      out.push({ kind: "same", text: a[i] });
-      i++;
-      j++;
-    } else if (dp[i + 1][j] >= dp[i][j + 1]) out.push({ kind: "del", text: a[i++] });
-    else out.push({ kind: "add", text: b[j++] });
+  if (!coarse && n && m) {
+    // Une seule allocation bornée, même pour une colonne de plusieurs centaines de milliers de lignes.
+    const stride = m + 1;
+    const dp = new Uint32Array((n + 1) * stride);
+    for (let x = n - 1; x >= 0; x--) {
+      for (let y = m - 1; y >= 0; y--) {
+        const pos = x * stride + y;
+        dp[pos] = a[start + x] === b[start + y]
+          ? dp[pos + stride + 1] + 1
+          : Math.max(dp[pos + stride], dp[pos + 1]);
+      }
+    }
+    while (i < n && j < m) {
+      const pos = i * stride + j;
+      if (a[start + i] === b[start + j]) {
+        lines.push({ kind: "same", text: a[start + i++] });
+        j++;
+      } else if (dp[pos + stride] >= dp[pos + 1]) lines.push({ kind: "del", text: a[start + i++] });
+      else lines.push({ kind: "add", text: b[start + j++] });
+    }
   }
-  while (i < n) out.push({ kind: "del", text: a[i++] });
-  while (j < m) out.push({ kind: "add", text: b[j++] });
-  return out;
+  // Au-delà du plafond, les deux blocs sont montrés intégralement, comme remplacement.
+  while (i < n) lines.push({ kind: "del", text: a[start + i++] });
+  while (j < m) lines.push({ kind: "add", text: b[start + j++] });
+  for (let k = endB; k < b.length; k++) lines.push({ kind: "same", text: b[k] });
+  return { lines, coarse };
 }
+
+/** Retourne les seules lignes pour les calculs de compteurs. */
+export const diffLines = (before: string, after: string) => compareLines(before, after).lines;
