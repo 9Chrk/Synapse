@@ -73,7 +73,7 @@ export const notif = screen(
     "notif.retry": "Relancer",
     "notif.clear": "Effacer",
     "notif.title": "Notifications",
-    "notif.closeEsc": "Fermer (Échap)",
+    "notif.closeEsc": "Fermer",
     "notif.filterLevel": "Filtrer par niveau",
     "notif.allRead": "Tout lu",
     "notif.clearAll": "Tout effacer",
@@ -85,7 +85,8 @@ export const notif = screen(
     "notif.techDetail": "Détail technique",
     "notif.seeHistory": "Voir dans l'Historique",
     "notif.bellLabel": "Notifications : {open} à traiter, {unseen}",
-    "notif.bellTitle": "Notifications (⌘⇧N)",
+    "notif.bellTitle": "Notifications",
+    "notif.copyError": "Copie impossible. Sélectionne le détail technique pour le copier manuellement.",
     // @fr-end
   },
   {
@@ -159,7 +160,7 @@ export const notif = screen(
     "notif.retry": "Retry",
     "notif.clear": "Clear",
     "notif.title": "Notifications",
-    "notif.closeEsc": "Close (Esc)",
+    "notif.closeEsc": "Close",
     "notif.filterLevel": "Filter by level",
     "notif.allRead": "Mark all read",
     "notif.clearAll": "Clear all",
@@ -171,7 +172,8 @@ export const notif = screen(
     "notif.techDetail": "Technical detail",
     "notif.seeHistory": "See in History",
     "notif.bellLabel": "Notifications: {open} to handle, {unseen}",
-    "notif.bellTitle": "Notifications (⌘⇧N)",
+    "notif.bellTitle": "Notifications",
+    "notif.copyError": "Could not copy. Select the technical detail to copy it manually.",
     // @en-end
   },
 );

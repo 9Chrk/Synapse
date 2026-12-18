@@ -1,5 +1,6 @@
 // Tiroir « Notifications ».
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as RKeyboardEvent } from "react";
+import { useFocusTrap } from "../../components/useFocusTrap";
 import type { ScreenId } from "../../nav";
 import { useNotifications } from "./NotificationsProvider";
 import {
@@ -30,12 +31,14 @@ export function whenLabel(at: number, now = Date.now(), t: TFn = frT, locale = "
 
 const FOCUSABLE = 'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
+/** Affiche le centre uniquement pendant son ouverture explicite. */
 export function NotificationCenter({ go }: { go?: (s: ScreenId) => void }) {
   const ctx = useNotifications();
   if (!ctx.centerOpen) return null;
   return <Drawer go={go} />;
 }
 
+/** Tiroir modal de notifications regroupées, avec clavier et retour au déclencheur. */
 function Drawer({ go }: { go?: (s: ScreenId) => void }) {
   const { t } = useT();
   const { notices, groups, open, unseen, seenAt, failures, truncated, focusKey, openFilter, closeCenter, dismiss, retry, markAllSeen } =
@@ -44,11 +47,18 @@ function Drawer({ go }: { go?: (s: ScreenId) => void }) {
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => new Set(focusKey ? [focusKey] : []));
   const [shown, setShown] = useState<Record<string, number>>({});
   const [details, setDetails] = useState<ReadonlySet<string>>(new Set());
+  const [copyError, setCopyError] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [active, setActive] = useState<string | null>(focusKey);
   const root = useRef<HTMLDivElement>(null);
+  useFocusTrap(root, { active: true, onEscape: closeCenter, keepInitialFocus: true });
 
   const visible = useMemo(() => filterGroups(groups, filter, seenAt), [groups, filter, seenAt]);
+  useEffect(() => {
+    if (root.current && !root.current.contains(document.activeElement)) {
+      root.current.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+    }
+  }, [visible]);
   const counts = useMemo(() => levelCounts(notices), [notices]);
   const headKey = visible.some((g) => g.key === active) ? active : (visible[0]?.key ?? null);
 
@@ -56,13 +66,6 @@ function Drawer({ go }: { go?: (s: ScreenId) => void }) {
   useEffect(() => {
     root.current?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
   }, []);
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeCenter();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [closeCenter]);
   useEffect(() => {
     setFilter(openFilter);
   }, [openFilter]);
@@ -87,9 +90,10 @@ function Drawer({ go }: { go?: (s: ScreenId) => void }) {
     });
 
   const onKeyDown = (e: RKeyboardEvent<HTMLDivElement>) => {
+    e.stopPropagation();
     const el = e.target as HTMLElement;
     if (e.key === "Tab") {
-      const f = [...(root.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
+      const f = [...(root.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])].filter((item) => item.tabIndex >= 0);
       if (!f.length) return;
       const first = f[0], last = f[f.length - 1];
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
@@ -118,6 +122,7 @@ function Drawer({ go }: { go?: (s: ScreenId) => void }) {
 
   const onTabKey = (e: RKeyboardEvent<HTMLDivElement>) => {
     if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+    e.preventDefault();
     const i = FILTERS.findIndex((f) => f.id === filter);
     const n = FILTERS[(i + (e.key === "ArrowRight" ? 1 : FILTERS.length - 1)) % FILTERS.length];
     setFilter(n.id);
@@ -126,11 +131,13 @@ function Drawer({ go }: { go?: (s: ScreenId) => void }) {
 
   const copy = async (id: string, text: string) => {
     try {
-      await navigator.clipboard?.writeText(text);
+      setCopyError(false);
+      if (!navigator.clipboard?.writeText) throw new Error("clipboard unavailable");
+      await navigator.clipboard.writeText(text);
       setCopied(id);
       window.setTimeout(() => setCopied((c) => (c === id ? null : c)), 1500);
     } catch {
-      /* presse-papiers indisponible */
+      setCopyError(true);
     }
   };
   const goTo = (s: ScreenId) => {
@@ -143,7 +150,7 @@ function Drawer({ go }: { go?: (s: ScreenId) => void }) {
   return (
     <>
       <div className="nc-scrim" onClick={closeCenter} aria-hidden="true" />
-      <div ref={root} className="nc" role="dialog" aria-modal="false" aria-labelledby="nc-title" onKeyDown={onKeyDown}>
+      <div ref={root} className="nc" role="dialog" aria-modal="true" tabIndex={-1} aria-labelledby="nc-title" onKeyDown={onKeyDown}>
         <header className="nc-head">
           <h2 id="nc-title">{t("notif.title")}</h2>
           <span className="nc-count">{counterLabel(open, unseen, t)}</span>
@@ -166,6 +173,7 @@ function Drawer({ go }: { go?: (s: ScreenId) => void }) {
             <button className="nc-link" onClick={() => void dismiss(allIds)} disabled={allIds.length === 0}>{t("notif.clearAll")}</button>
           </div>
         </div>
+        {copyError && <p className="nc-note" role="alert">{t("notif.copyError")}</p>}
         <div className="nc-list">
           {visible.length === 0 && (
             <div className="nc-empty">
@@ -213,6 +221,7 @@ interface GroupProps {
   onGo(s: ScreenId): void;
 }
 
+/** Présente la cause et les actions d’un groupe de notifications. */
 function GroupView({ g, seenAt, isOpen, tab, limit, details, copied, onToggle, onMore, onDetail, onCopy, onRetry, onDismiss, onGo }: GroupProps) {
   const { t, locale } = useT();
   const n = g.items.length;
@@ -232,11 +241,11 @@ function GroupView({ g, seenAt, isOpen, tab, limit, details, copied, onToggle, o
         <time>{whenLabel(g.latest, Date.now(), t, locale)}</time>
       </button>
       {subtitle && <p className="nc-sub">{subtitle}</p>}
-      {isOpen && shown.cause && <p className="nc-cause">{shown.cause}</p>}
+      {shown.cause && <p className="nc-cause">{shown.cause}</p>}
       <div className="nc-acts">
-        {canRetry && <button className="nc-btn nc-btn-primary" onClick={() => onRetry(jobIds)}>{jobIds.length > 1 ? t("notif.retryN", { v0: jobIds.length }) : "Relancer"}</button>}
+        {canRetry && <button className="nc-btn nc-btn-primary" onClick={() => onRetry(jobIds)}>{jobIds.length > 1 ? t("notif.retryN", { v0: jobIds.length }) : t("notif.retry")}</button>}
         {g.actions.map((a) => LINKS[a] && <button key={a} className="nc-btn" onClick={() => onGo(LINKS[a]!.screen)}>{t(LINKS[a]!.label)}</button>)}
-        <button className="nc-btn nc-btn-subtle" onClick={() => onDismiss(ids)}>{n > 1 || g.key.startsWith("session:") ? t("notif.clearGroup") : "Effacer"}</button>
+        <button className="nc-btn nc-btn-subtle" onClick={() => onDismiss(ids)}>{n > 1 || g.key.startsWith("session:") ? t("notif.clearGroup") : t("notif.clear")}</button>
       </div>
       {isOpen && (
         <ul className="nc-rows">
@@ -267,6 +276,7 @@ interface RowProps {
   onGo(s: ScreenId): void;
 }
 
+/** Présente un fichier et ses détails techniques uniquement à la demande. */
 function Row({ it, isNew, open, copied, onDetail, onCopy, onRetry, onDismiss, onGo }: RowProps) {
   const { t, locale } = useT();
   const name = it.file ?? it.raw;
@@ -275,7 +285,7 @@ function Row({ it, isNew, open, copied, onDetail, onCopy, onRetry, onDismiss, on
     <li className="nc-row" data-nc-row={it.id}>
       <div className="nc-rowmain">
         {isNew && <span className="nc-dot new" role="img" aria-label={t("notif.newBadge")}>●</span>}
-        <span className="nc-file">{name}</span>
+        <span className="nc-file" data-i18n-data>{name}</span>
         <time>{hhmm(it.at, locale)}</time>
         {it.jobId && it.actions.includes("retry") && (
           <button className="nc-ic" aria-label={t("notif.retryFile", { file: it.fileName ?? "" }).trim()} title={t("notif.retry")} onClick={() => onRetry([it.id])}>↻</button>
@@ -292,7 +302,7 @@ function Row({ it, isNew, open, copied, onDetail, onCopy, onRetry, onDismiss, on
               <pre>{tech}</pre>
               <div className="nc-detail-bar">
                 <button className="nc-link" onClick={() => onGo("history")}>{t("notif.seeHistory")}</button>
-                <button className="nc-btn" onClick={() => onCopy(it.id, tech)}>{copied ? t("common.copied") : "Copier"}</button>
+                <button className="nc-btn" onClick={() => onCopy(it.id, tech)}>{copied ? t("common.copied") : t("common.copy")}</button>
               </div>
             </div>
           )}
