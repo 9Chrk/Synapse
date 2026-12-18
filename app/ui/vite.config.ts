@@ -19,6 +19,9 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
+            // Le moteur de rendu et les dictionnaires évoluent indépendamment de la coque.
+            { name: "react", test: /node_modules[\/](react|react-dom|scheduler)[\/]/ },
+            { name: "translations", test: /src[\/]i18n[\/](screens[\/]|fr\.ts|en\.ts)/ },
             { name: "three-core", test: /node_modules[\\/]three[\\/]build[\\/]three\.core\.js$/ },
             { name: "three-webgl", test: /node_modules[\\/]three[\\/](build[\\/]three\.module\.js|examples)[\\/]?/ },
           ],

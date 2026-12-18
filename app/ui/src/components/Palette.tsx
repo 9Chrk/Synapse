@@ -5,6 +5,9 @@ import { useSy } from "../store";
 import { tourUi } from "../features/tour/steps";
 import { Icon, type IconName } from "./Icon";
 import { useT } from "../i18n";
+import { useAppearance } from "../design/appearance";
+import { undoFeedback } from "../features/history/model";
+import { useFocusTrap } from "./useFocusTrap";
 import { modKey } from "../platform";
 
 interface Item {
@@ -13,6 +16,7 @@ interface Item {
   icon: IconName;
   group: string;
   where?: string;
+  shortcut?: string;
   run: () => unknown;
 }
 
@@ -22,21 +26,28 @@ export function Palette({
   onClose,
   go,
   initialQuery = "",
-  liquidGlass = false,
-  setLiquidGlass,
+  toggleSide,
+  showNotifications,
+  togglePause,
 }: {
   onClose: () => void;
   go: (s: ScreenId) => void;
   /** Filtre initial (ex. « Raccourcis » ouvert par la touche `?`). */
   initialQuery?: string;
-  liquidGlass?: boolean;
-  setLiquidGlass?: (v: boolean) => void;
+  toggleSide?: () => void;
+  showNotifications?: () => void;
+  togglePause?: () => void;
 }) {
   const { b, globalPaused, refresh, toast, status, startTour } = useSy();
   const [q, setQ] = useState(initialQuery);
   const L = useT();
   const MOD = modKey();
+  const { theme, update } = useAppearance();
   const [sel, setSel] = useState(0);
+  const [confirming, setConfirming] = useState(false);
+  const dialog = useRef<HTMLDivElement>(null);
+  const running = useRef(false);
+  useFocusTrap(dialog, { active: confirming, onEscape: () => setConfirming(false) });
   const [noteHits, setNoteHits] = useState<SearchHit[]>([]);
   const prevFocus = useRef<HTMLElement | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -53,10 +64,11 @@ export function Palette({
   // Recherche de notes en direct (débouncée à 200 ms) dès 2 caractères.
   useEffect(() => {
     const trimmed = q.trim();
-    if (!b || trimmed.length < 2) {
+    if (!b || trimmed.length < 2 || trimmed === L.t("palette.shortcutsQuery")) {
       setNoteHits([]);
       return;
     }
+    setNoteHits([]);
     let alive = true;
     const t = setTimeout(() => {
       b.searchNotes(trimmed, undefined, 6)
@@ -71,7 +83,7 @@ export function Palette({
       alive = false;
       clearTimeout(t);
     };
-  }, [b, q]);
+  }, [b, q, L.lang]);
 
   const items = useMemo(() => {
     const sectionOf = (id: string) => {
@@ -84,27 +96,24 @@ export function Palette({
         label: L.page(p),
         icon: p.icon,
         group: L.t("palette.group.goto"),
-        where: [sectionOf(p.id), p.key ? `${MOD}${p.key}` : ""].filter(Boolean).join(" · "),
+        where: sectionOf(p.id),
+        shortcut: p.key ? MOD + p.key.toUpperCase() : undefined,
         run: () => go(p.id),
       })),
-      ...(setLiquidGlass
-        ? [
-            {
-              id: "act-liquid-glass",
-              label: L.t(liquidGlass ? "palette.liquidOff" : "palette.liquidOn"),
-              icon: "settings" as IconName,
-              group: L.t("palette.group.actions"),
-              where: L.t("palette.appearance"),
-              run: () => setLiquidGlass(!liquidGlass),
-            },
-          ]
-        : []),
+      {
+        id: "act-theme",
+        label: L.t(theme === "dark" ? "palette.light" : "palette.dark"),
+        icon: "settings",
+        group: L.t("palette.group.actions"),
+        where: L.t("palette.appearance"),
+        run: () => update({ theme: theme === "dark" ? "light" : "dark" }),
+      },
       {
         id: "act-pause",
         label: L.t(globalPaused ? "palette.resumeAll" : "palette.pauseAll"),
         icon: globalPaused ? "play" : "pause",
         group: L.t("palette.group.actions"),
-        run: () => b?.setPause({ scope: "global" }, !globalPaused),
+        run: togglePause ?? (() => b?.setPause({ scope: "global" }, !globalPaused)),
       },
       {
         id: "act-undo-1h",
@@ -113,19 +122,20 @@ export function Palette({
         group: L.t("palette.group.actions"),
         where: L.t("palette.history"),
         run: async () => {
-          const r = await b!.undoHours(1);
-          const { undoFeedback } = await import("../features/history/model");
+          if (!b) return;
+          const r = await b.undoHours(1);
           const fb = undoFeedback(r, L.t);
           toast(fb.text, fb.level);
+          await refresh();
         },
       },
       { id: "act-tour", label: tourUi(L.lang).restart, icon: "onboarding", group: L.t("palette.group.actions"), run: startTour },
       { id: "act-refresh", label: L.t("palette.refresh"), icon: "refresh", group: L.t("palette.group.actions"), run: refresh },
       { id: "kb-palette", label: L.t("palette.kb.palette"), where: `${MOD}K`, icon: "search", group: L.t("palette.group.globalKeys"), run: () => {} },
       { id: "kb-help", label: L.t("palette.kb.help"), where: L.t("palette.key", { key: "?" }), icon: "search", group: L.t("palette.group.globalKeys"), run: () => {} },
-      { id: "kb-side", label: L.t("palette.kb.side"), where: `${MOD}B`, icon: "home", group: L.t("palette.group.globalKeys"), run: () => {} },
-      { id: "kb-notif", label: L.t("palette.kb.notif"), where: `${MOD}⇧N`, icon: "history", group: L.t("palette.group.globalKeys"), run: () => {} },
-      { id: "kb-pause", label: L.t("palette.kb.pause"), where: `${MOD}⇧P`, icon: "pause", group: L.t("palette.group.globalKeys"), run: () => b?.setPause({ scope: "global" }, !globalPaused) },
+      { id: "kb-side", label: L.t("palette.kb.side"), where: `${MOD}B`, icon: "home", group: L.t("palette.group.globalKeys"), run: toggleSide ?? (() => {}) },
+      { id: "kb-notif", label: L.t("palette.kb.notif"), where: `${MOD}⇧N`, icon: "history", group: L.t("palette.group.globalKeys"), run: showNotifications ?? (() => {}) },
+      { id: "kb-pause", label: L.t("palette.kb.pause"), where: `${MOD}⇧P`, icon: "pause", group: L.t("palette.group.globalKeys"), run: togglePause ?? (() => b?.setPause({ scope: "global" }, !globalPaused)) },
       { id: "kb-close", label: L.t("palette.kb.close"), where: L.t("palette.kb.escape"), icon: "search", group: L.t("palette.group.globalKeys"), run: () => {} },
       { id: "rev-nav", label: L.t("palette.rev.nav"), where: L.t("palette.key", { key: "J / K" }), icon: "review", group: L.t("palette.group.reviewKeys"), run: () => go("review") },
       { id: "rev-approve", label: L.t("palette.rev.approve"), where: L.t("palette.key", { key: "A" }), icon: "review", group: L.t("palette.group.reviewKeys"), run: () => go("review") },
@@ -156,14 +166,47 @@ export function Palette({
       },
     }));
     return [...notes, ...filtered];
-  }, [q, b, globalPaused, go, refresh, toast, status, startTour, noteHits, liquidGlass, setLiquidGlass, L, MOD]);
+  }, [q, b, globalPaused, go, refresh, toast, status, startTour, noteHits, theme, update, L, MOD, showNotifications, togglePause, toggleSide]);
 
   const activeIdx = Math.min(sel, Math.max(items.length - 1, 0));
 
+  /** Une touche maintenue ne doit jamais pouvoir valider la commande suivante. */
   const run = (i: number) => {
-    items[i]?.run();
+    const item = items[i];
+    if (!item || running.current) return;
+    if (item.id === "act-undo-1h" && !confirming) {
+      setConfirming(true);
+      return;
+    }
+    if (item.id === "kb-palette" || item.id === "kb-help") {
+      setSel(0);
+      setQ(item.id === "kb-help" ? L.t("palette.shortcutsQuery") : "");
+      inputRef.current?.focus();
+      return;
+    }
+    running.current = true;
     onClose();
+    void Promise.resolve().then(item.run).catch((e) => toast(String(e), "error"));
   };
+
+  useEffect(() => {
+    if (!confirming) inputRef.current?.focus();
+  }, [confirming]);
+  useEffect(() => {
+    document.getElementById("pal-" + activeIdx)?.scrollIntoView?.({ block: "nearest" });
+  }, [activeIdx, q]);
+
+  if (confirming) return <div className="palette-backdrop" onClick={onClose}>
+    <div ref={dialog} className="palette palette-confirm" role="alertdialog" aria-modal="true"
+      aria-labelledby="undo-heading" aria-describedby="undo-warning" tabIndex={-1} onClick={(event) => event.stopPropagation()}>
+      <h2 id="undo-heading">{L.t("palette.undoHour")}</h2>
+      <p className="hint" id="undo-warning">{L.t("palette.undoWarning")}</p>
+      <div className="row">
+        <button className="btn" onClick={() => setConfirming(false)}>{L.t("common.back")}</button>
+        <button className="btn btn-danger" onClick={() => run(items.findIndex((item) => item.id === "act-undo-1h"))}>{L.t("palette.confirmUndo")}</button>
+      </div>
+    </div>
+  </div>;
 
   let lastGroup = "";
   return (
@@ -190,6 +233,7 @@ export function Palette({
           <input
             ref={inputRef}
             role="combobox"
+            aria-label={L.t("palette.label")}
             aria-expanded="true"
             aria-controls="pal-list"
             aria-autocomplete="list"
@@ -201,9 +245,10 @@ export function Palette({
               setSel(0);
             }}
             onKeyDown={(e) => {
+              if (e.nativeEvent.isComposing || (e.repeat && e.key === "Enter")) return;
               if (e.key === "ArrowDown") {
                 e.preventDefault();
-                setSel((s) => Math.min(s + 1, items.length - 1));
+                setSel((s) => Math.max(0, Math.min(s + 1, items.length - 1)));
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
                 setSel((s) => Math.max(s - 1, 0));
@@ -235,8 +280,9 @@ export function Palette({
                 onClick={() => run(i)}
               >
                 <Icon name={it.icon} size={16} className="glyph" />
-                {it.label}
-                {it.where && <span className="where">{it.where}</span>}
+                <span className="item-label" title={it.label}>{it.label}</span>
+                {it.where && <span className={/^(kb|rev)-/.test(it.id) ? "kbd" : "where"}>{it.where}</span>}
+                {it.shortcut && <kbd className="kbd">{it.shortcut}</kbd>}
               </li>,
             ];
           })}

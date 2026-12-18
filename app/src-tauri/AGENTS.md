@@ -19,3 +19,5 @@
 **Autostart / démarrage minimisé** : `tauri-plugin-autostart` enregistré uniquement côté Rust (aucune capacité `autostart:*` dans `capabilities/default.json`), lance avec `--minimized` (`starts_minimized`), fenêtre `main` cachée par défaut (`visible: false` sauf démarrage normal ou mode récupération), IPC `set_launch_at_login(enabled)`.
 
 **Pont `agent-brain`** : `detect_agent_brain()` et le paramètre optionnel `from_brain` de `finish_onboarding` permettent à l'onboarding UI de pré-remplir coffres et `[capture]` en 1 clic depuis `~/.config/agent-brain/profile.conf`.
+
+**Profils** — `save_profile` reçoit le texte édité et son original `expected`. `finish_onboarding` valide les réponses puis confie la préparation des coffres à `Engine::install_onboarding_profile`. Les commandes IPC ne doivent pas créer les dossiers des coffres elles-mêmes.

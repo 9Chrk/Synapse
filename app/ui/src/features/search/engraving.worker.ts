@@ -1,7 +1,7 @@
 // Web Worker : fond « gravure » de l'écran Recherche, rendu dans un OffscreenCanvas.
 // Les trois plans sont tracés une fois en glyphes (au redimensionnement / changement
 // de teinte) ; chaque image ne fait que les composer (parallaxe), faire scintiller
-// les étoiles et éclairer les glyphes sous le curseur. 30 images/s au plus.
+// les étoiles et éclairer les glyphes sous le curseur. 10 images/s au plus.
 /// <reference lib="webworker" />
 import { glyphFor, inkOf, mix, parseHex, quantize } from "./glyphs";
 import { buildScene, parallax, twinkle, type Layer, type Scene } from "./scene";
@@ -13,13 +13,13 @@ export type EngravingMsg =
   | { type: "pointer"; x: number; y: number; inside: boolean }
   | { type: "visibility"; visible: boolean; reduced: boolean };
 
-const CELL_W = 6, CELL_H = 11, MARGIN = 4, LEVELS = 12, FRAME_MS = 1000 / 30;
+const CELL_W = 6, CELL_H = 11, MARGIN = 4, LEVELS = 12, FRAME_MS = 1000 / 10;
 const DEPTH = { sky: 0.08, far: 0.35, near: 1 };
 
 let canvas: OffscreenCanvas | null = null;
 let ctx: OffscreenCanvasRenderingContext2D | null = null;
 let W = 0, H = 0, DPR = 1, font = "monospace";
-let paper: [number, number, number] = [10, 9, 16], ink: [number, number, number] = [180, 170, 255], glow = "#e0aaff", dark = true;
+let paper: [number, number, number], ink: [number, number, number], glow: string, dark = true;
 let visible = true, reduced = false;
 let scene: Scene | null = null;
 let skyC: OffscreenCanvas | null = null, farC: OffscreenCanvas | null = null, nearC: OffscreenCanvas | null = null;

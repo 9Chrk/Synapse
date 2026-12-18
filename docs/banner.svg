@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="362" viewBox="0 0 1280 362" role="img" aria-labelledby="name description">
+  <title id="name">Synapse</title>
+  <desc id="description">Les prismes mauves de Synapse et une trame de points dans les couleurs de l’application.</desc>
+  <defs>
+    <pattern id="dots" width="10" height="10" patternUnits="userSpaceOnUse">
+      <circle cx="5" cy="5" r="1.25" fill="#A598FF"/>
+    </pattern>
+    <pattern id="fine" width="10" height="10" patternUnits="userSpaceOnUse">
+      <circle cx="5" cy="5" r=".65" fill="#8E8E99"/>
+    </pattern>
+    <linearGradient id="fade">
+      <stop offset="0" stop-color="#0A0A0C"/>
+      <stop offset=".46" stop-color="#0A0A0C" stop-opacity=".96"/>
+      <stop offset=".8" stop-color="#0A0A0C" stop-opacity=".1"/>
+      <stop offset="1" stop-color="#0A0A0C" stop-opacity=".52"/>
+    </linearGradient>
+    <g id="mark" fill="none">
+      <defs>
+        <linearGradient id="core" x1="32" y1="21" x2="32" y2="43" gradientUnits="userSpaceOnUse">
+          <stop offset="0%" stop-color="#ede8ff"/>
+          <stop offset="48%" stop-color="#a594ff"/>
+          <stop offset="100%" stop-color="#6d56ea"/>
+        </linearGradient>
+      </defs>
+      <path d="M29 8L10 20L20.5 26.2Z" fill="#f5f3ff" fill-opacity="0.96"/>
+      <path d="M29 8L29 20.2L20.5 26.2Z" fill="#e0dcff" fill-opacity="0.72"/>
+      <path d="M10 20L20.5 26.2L20.5 37.8L10 44Z" fill="#d3ccff" fill-opacity="0.62"/>
+      <path d="M10 44L20.5 37.8L29 56Z" fill="#b4a8f8" fill-opacity="0.46"/>
+      <path d="M20.5 37.8L29 43.8L29 56Z" fill="#dfd9ff" fill-opacity="0.78"/>
+      <path d="M35 8L54 20L43.5 26.2Z" fill="#f0edff" fill-opacity="0.9"/>
+      <path d="M35 8L35 20.2L43.5 26.2Z" fill="#d8d2ff" fill-opacity="0.66"/>
+      <path d="M54 20L43.5 26.2L43.5 37.8L54 44Z" fill="#c7bfff" fill-opacity="0.54"/>
+      <path d="M54 44L43.5 37.8L35 56Z" fill="#a89cf2" fill-opacity="0.4"/>
+      <path d="M43.5 37.8L35 43.8L35 56Z" fill="#d4cdff" fill-opacity="0.72"/>
+      <path d="M32 22L39 32L32 42L25 32Z" fill="url(#core)"/>
+      <path d="M32 22L39 32L32 32Z" fill="#ffffff" fill-opacity="0.32"/>
+    </g>
+  </defs>
+  <rect width="1280" height="362" fill="#0A0A0C"/>
+  <rect width="1280" height="362" fill="url(#fine)"/>
+  <path fill="url(#dots)" fill-rule="evenodd" d="M1025 -155 1360 180 1025 515 690 180Z M1025 -78 1283 180 1025 438 767 180Z M1025 -24 1229 180 1025 384 821 180Z M1025 39 1166 180 1025 321 884 180Z M1025 95 1110 180 1025 265 940 180Z M1025 139 1066 180 1025 221 984 180Z"/>
+  <rect width="1280" height="362" fill="url(#fade)"/>
+  <use href="#mark" transform="translate(62 99) scale(2)"/>
+  <text x="192" y="194" font-size="90" font-family="Geist,Helvetica,Arial,sans-serif" letter-spacing="-5" font-weight="600" fill="#F5F5F7">Synapse</text>
+  <text x="85" y="252" font-size="25" font-family="Geist,Helvetica,Arial,sans-serif" fill="#B5B5C0">Vos documents, organisés dans Obsidian.</text>
+</svg>

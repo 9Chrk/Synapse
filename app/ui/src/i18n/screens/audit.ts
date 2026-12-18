@@ -28,6 +28,13 @@ export const audit = screen(
     "audit.reason": "Motif",
     "audit.pagination": "Pagination de l'audit réseau",
     "audit.all": "Toutes",
+    "audit.intro": "Retrouve les protections de tes données et les connexions effectuées par Synapse. Le journal conserve les destinations et les volumes, jamais le contenu envoyé.",
+    "audit.loadFailed": "Certaines informations sont indisponibles.",
+    "audit.updatesLoading": "Lecture du réglage des mises à jour…",
+    "audit.logRegion": "Journal des connexions réseau",
+    "audit.result": "Résultat",
+    "audit.resultAllowed": "Autorisé",
+    "audit.resultDenied": "Refusé",
     // @fr-end
   },
   {
@@ -56,6 +63,13 @@ export const audit = screen(
     "audit.reason": "Reason",
     "audit.pagination": "Network audit pagination",
     "audit.all": "All",
+    "audit.intro": "Review your data protections and the connections made by Synapse. The log keeps destinations and sizes, never the content sent.",
+    "audit.loadFailed": "Some information is unavailable.",
+    "audit.updatesLoading": "Reading the update setting…",
+    "audit.logRegion": "Network connection log",
+    "audit.result": "Result",
+    "audit.resultAllowed": "Allowed",
+    "audit.resultDenied": "Denied",
     // @en-end
   },
 );

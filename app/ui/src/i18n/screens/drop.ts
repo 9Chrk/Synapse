@@ -67,6 +67,12 @@ export const drop = screen(
     "drop.tabFiles": "Fichiers",
     "drop.tabPaths": "Chemins",
     "drop.tabText": "Texte",
+    "drop.add": "Ajouter",
+    "drop.addFile": "Ajouter le fichier",
+    "drop.addFiles": "Ajouter {n} fichiers",
+    "drop.destination": "Destination : {target}",
+    "drop.formats": "PDF, documents, notes, images, audio…",
+    "drop.pathsRecognized": "{n} chemin(s) reconnu(s)",
     // @fr-end
   },
   {
@@ -134,6 +140,12 @@ export const drop = screen(
     "drop.tabFiles": "Files",
     "drop.tabPaths": "Paths",
     "drop.tabText": "Text",
+    "drop.add": "Add",
+    "drop.addFile": "Add file",
+    "drop.addFiles": "Add {n} files",
+    "drop.destination": "Destination: {target}",
+    "drop.formats": "PDF, documents, notes, images, audio…",
+    "drop.pathsRecognized": "{n} path(s) recognized",
     // @en-end
   },
 );

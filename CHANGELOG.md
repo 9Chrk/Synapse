@@ -18,6 +18,10 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Modifié
 
+- **Refonte de l’interface** — Navigation repliable, accueil avec suivi du traitement et révision directe, affichage clair ou sombre et réglage du fond ASCII. Les prismes mauves de Synapse sont conservés. Les commandes et les dialogues se parcourent au clavier.
+- **Premier démarrage** — Parcours bilingue, choix explicite du coffre et du modèle API, validation du budget, reprise des réponses sur erreur et dossier surveillé facultatif. Le mode sans IA fonctionne sans clé.
+- **Revue et réglages** — Vérification du plan affiché avant application, protection contre les doubles validations et détection des modifications concurrentes du profil TOML. Les grandes différences s’affichent par pages.
+- **Développement** — Vite passe à la version 8.3.7. Le guide et les contrôles d’affichage utilisent des données de démonstration isolées.
 - Windows / Linux : fenêtre opaque avec bordure et ombre natives (`tauri.windows.conf.json`, `tauri.linux.conf.json`) au lieu de la fenêtre transparente prévue pour l'effet macOS ; icône du tray en couleur (l'icône « template » noire était invisible sur une barre des tâches sombre).
 - `app.updates` n'est plus « réservé » : il active la vérification automatique des mises à jour de l'app desktop (`sy doctor` et l'écran Audit le décrivent).
 - `sy --json search` renvoie désormais un objet `{ query, mode, count, results }` (au lieu d’un tableau), aligné sur `search_memory`.

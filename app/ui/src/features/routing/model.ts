@@ -20,7 +20,7 @@ export function describeDecision(d: RouteDecision, t: TFn = frT): { title: strin
 const list = (v: string | string[] | undefined) => (v === undefined ? null : Array.isArray(v) ? v.join(" | ") : v);
 
 /** « cours · fr · code » ; « tout » si aucune condition. */
-export function describeWhen(w: LlmRouteJson["when"]): string {
-  const parts = [list(w.kind), list(w.lang), list(w.sensitivity), list(w.length), w.has_code === undefined ? null : w.has_code ? "code" : "sans code", w.has_math === undefined ? null : w.has_math ? "maths" : "sans maths"].filter(Boolean);
-  return parts.length ? parts.join(" · ") : "tout";
+export function describeWhen(w: LlmRouteJson["when"], t: TFn = frT): string {
+  const parts = [list(w.kind), list(w.lang), list(w.sensitivity), list(w.length), w.has_code === undefined ? null : w.has_code ? "code" : t("routing.withoutCode"), w.has_math === undefined ? null : w.has_math ? "maths" : t("routing.withoutMath")].filter(Boolean);
+  return parts.length ? parts.join(" · ") : t("routing.everything");
 }

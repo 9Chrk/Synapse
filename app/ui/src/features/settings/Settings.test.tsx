@@ -80,7 +80,7 @@ describe("Settings profile TOML loading & save guard (SY-101)", () => {
       await act(async () => {
         saveBtn.click();
       });
-      expect(saveProfile).toHaveBeenCalledWith("version = 2\n");
+      expect(saveProfile).toHaveBeenCalledWith("version = 2\n", 'version = 2\ndefault_vault = "perso"\n');
     } finally {
       act(() => root.unmount());
       host.remove();
@@ -179,7 +179,7 @@ describe("Settings profile TOML loading & save guard (SY-101)", () => {
     const getProfile = vi
       .fn<() => Promise<string>>()
       .mockResolvedValueOnce("version = 2\n")
-      .mockResolvedValueOnce("version = 2\n[app]\nauto_sync_remote = true\n");
+      .mockResolvedValue("version = 2\n[app]\nauto_sync_remote = true\n");
 
     state.store = {
       toast,
@@ -315,5 +315,56 @@ describe("Settings profile TOML loading & save guard (SY-101)", () => {
       act(() => root.unmount());
       host.remove();
     }
+  });
+});
+
+describe("Modifications concurrentes du profil", () => {
+  it("préserve le brouillon et empêche qu’il annule le réglage plus récent", async () => {
+    let source = "version = 2\n";
+    const saveProfile = vi.fn();
+    const setAllowUrlFetch = vi.fn(async () => {
+      source += "[app]\nallow_url_fetch = true\n";
+      return true;
+    });
+    state.store = { toast: vi.fn(), refresh: vi.fn(), startTour: vi.fn(), b: {
+      getProfile: async () => source, saveProfile, setAllowUrlFetch,
+      profileJson: async () => ({ app: { allow_url_fetch: false } }),
+    } };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<Settings go={vi.fn()} ascii={false} setAscii={vi.fn()} />));
+      const draft = host.querySelector<HTMLTextAreaElement>("textarea.code")!;
+      const custom = 'version = 2\ndefault_vault = "essai"\n';
+      act(() => setTextareaValue(draft, custom));
+      await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Capture Web (URL HTTPS)"]')!.click());
+      expect(setAllowUrlFetch).toHaveBeenCalledTimes(1);
+      expect(draft.value).toBe(custom);
+      expect(host.textContent).toContain("Ton brouillon est préservé");
+      expect(findSaveButton(host).disabled).toBe(true);
+      expect(saveProfile).not.toHaveBeenCalled();
+      const discard = [...host.querySelectorAll("button")].find((item) => item.textContent?.includes("Abandonner le brouillon"))!;
+      await act(async () => discard.click());
+      expect(draft.value).toBe(source);
+      expect(findSaveButton(host).disabled).toBe(false);
+    } finally { act(() => root.unmount()); }
+  });
+
+  it("relit le profil au moment de la validation sans écraser un changement extérieur", async () => {
+    let source = "version = 2\n";
+    const saveProfile = vi.fn();
+    state.store = { toast: vi.fn(), refresh: vi.fn(), startTour: vi.fn(), b: { getProfile: async () => source, saveProfile } };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<Settings go={vi.fn()} ascii={false} setAscii={vi.fn()} />));
+      const draft = host.querySelector<HTMLTextAreaElement>("textarea.code")!;
+      act(() => setTextareaValue(draft, "version = 2\n# brouillon"));
+      source += "# autre édition";
+      await act(async () => findSaveButton(host).click());
+      expect(saveProfile).not.toHaveBeenCalled();
+      expect(draft.value).toContain("# brouillon");
+      expect(findSaveButton(host).disabled).toBe(true);
+    } finally { act(() => root.unmount()); }
   });
 });

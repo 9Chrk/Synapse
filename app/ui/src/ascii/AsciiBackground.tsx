@@ -192,7 +192,7 @@ export function AsciiBackground({ state, enabled, suspended = false }: { state: 
       theme();
       mask();
     });
-    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-material"] });
+    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     // Mesure (DevTools / tests headless) : coût par image du Worker, en ms.
     const win = window as Window & { __syAsciiStats?: () => Promise<unknown> };
     win.__syAsciiStats = () =>
@@ -245,7 +245,6 @@ export function AsciiBackground({ state, enabled, suspended = false }: { state: 
   return (
     <>
       <div ref={ref} className="ascii-bg" aria-hidden="true" style={suspended ? { display: "none" } : undefined} />
-      <div className="vignette" aria-hidden="true" style={suspended ? { display: "none" } : undefined} />
     </>
   );
 }

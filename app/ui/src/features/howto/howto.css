@@ -1,50 +1,23 @@
-/* Comment ça marche (lot C3) : tokens.css + classes de app.css ; transform / opacity seulement. */
-.howto-intro { margin: 0 0 var(--space-4); max-width: 62ch; }
-.howto-track { display: flex; flex-direction: column; gap: var(--space-2); }
-.howto-file-row { display: grid; grid-template-columns: repeat(var(--n), 1fr); }
-.howto-file { grid-column: 1; display: grid; place-items: center; transform: translateX(calc(var(--i) * 100%)); transition: transform var(--motion-slow) var(--ease-spring); }
-.howto-doc {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--signal-line);
-  background: var(--signal-soft);
-  color: var(--signal);
-  font: 17px/1 var(--font-mono);
-  box-shadow: var(--signal-glow);
-}
-.howto-nodes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 4px; }
-.howto-node {
-  width: 100%;
-  height: 54px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  padding: 6px 0;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-sm);
-  background: var(--bg-panel);
-  color: var(--fg-faint);
-  cursor: pointer;
-  transition: color var(--motion-fast), background var(--motion-fast), border-color var(--motion-fast);
-}
-.howto-node:hover { color: var(--fg); background: var(--hover); border-color: var(--border-strong); }
-.howto-node.done { color: var(--fg-muted); }
-.howto-node.cur { color: var(--signal); background: var(--signal-soft); border-color: var(--signal-line); }
-.howto-glyph { font: 17px/1 var(--font-mono); }
-.howto-num { font: 600 10.5px/1 var(--font-mono); letter-spacing: 0.06em; }
-.howto-ticks i { height: 6px; }
-.howto-controls { margin-top: var(--space-4); }
-.howto-card { display: flex; gap: var(--space-4); align-items: flex-start; animation: rise var(--motion-slow) var(--ease-out) both; }
-.howto-big { flex: none; display: grid; place-items: center; width: 56px; height: 56px; border-radius: var(--radius); border: 1px solid var(--border-strong); background: var(--bg-sunken); color: var(--accent); font: 28px var(--font-mono); }
-.howto-text { min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
-.howto-text h3 { font-size: 18px; }
-.howto-text p { margin: 0; max-width: 62ch; }
-.howto-where { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); }
+/* Parcours pédagogique compact : sélection directe des étapes et détail lisible. */
+.howto { container-type: inline-size; }
+.howto-intro { margin: 0 0 var(--space-6); max-width: var(--size-prose-max); }
+.howto-track { display: flex; flex-direction: column; gap: var(--space-3); }
+.howto-file-row { display: none; }
+.howto-nodes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: var(--space-2); }
+.howto-node { width: 100%; min-height: var(--space-16); display: flex; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-3); border: var(--border-width-hairline) solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text-muted); cursor: pointer; transition: color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard); }
+.howto-node:hover { color: var(--text); border-color: var(--border-hover); }
+.howto-node.cur { color: var(--accent); background: var(--surface-raised); border-color: var(--accent); }
+.howto-glyph { font: 400 var(--font-size-lg)/var(--line-height-lg) var(--font-mono); }
+.howto-num { font: 400 var(--font-size-xs)/var(--line-height-xs) var(--font-mono); }
+.howto-ticks i { height: var(--space-1); }
+.howto-controls { margin-top: var(--space-6); flex-wrap: wrap; gap: var(--space-3); }
+.howto-card { display: flex; gap: var(--space-6); align-items: flex-start; }
+.howto-big { flex: none; display: grid; place-items: center; width: var(--space-12); height: var(--space-12); border-radius: var(--radius-control); border: var(--border-width-hairline) solid var(--border); color: var(--text-muted); font: 400 var(--font-size-2xl)/var(--line-height-2xl) var(--font-mono); }
+.howto-text { min-width: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.howto-text h3 { margin: 0; font-size: var(--font-size-lg); line-height: var(--line-height-lg); font-weight: 500; }
+.howto-text p { margin: 0; max-width: var(--size-prose-max); color: var(--text-muted); line-height: var(--line-height-base); }
+.howto-where { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-3); }
 .howto-where .eyebrow { margin: 0; }
-@media (max-width: 640px) { .howto-card { flex-direction: column; } .howto-glyph { font-size: 15px; } }
-@media (prefers-reduced-motion: reduce) { .howto-file { transition: none; } .howto-doc, .howto-card { animation: none; } }
+.howto-where .row { flex-wrap: wrap; }
+@container (max-width: 650px) { .howto-nodes { grid-template-columns: repeat(4, minmax(0, 1fr)); } .howto-card { flex-direction: column; } }
+@media (prefers-reduced-motion: reduce) { .howto-node { transition: none; } }

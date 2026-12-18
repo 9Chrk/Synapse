@@ -26,6 +26,14 @@ export const watch = screen(
     "watch.nameRequired": "Chaque source doit avoir un nom.",
     "watch.nameInvalid": "Nom de source invalide « {id} » (lettres, chiffres, « - » et « _ » uniquement).",
     "watch.nameDuplicate": "Deux sources portent le même nom « {id} ».",
+    "watch.intro": "Chaque dossier suivi alimente un coffre. Enregistre tes changements pour démarrer la surveillance.",
+    "watch.newSource": "Nouvelle source",
+    "watch.nameHint": "Lettres, chiffres, « - » et « _ » uniquement.",
+    "watch.advanced": "Filtres et traitement",
+    "watch.pipeline": "Parcours de traitement",
+    "watch.pause": "Pause",
+    "watch.resume": "Reprendre",
+    "watch.retry": "Réessayer",
     // @fr-end
   },
   {
@@ -52,6 +60,14 @@ export const watch = screen(
     "watch.nameRequired": "Each source needs a name.",
     "watch.nameInvalid": "Invalid source name “{id}” (letters, digits, “-” and “_” only).",
     "watch.nameDuplicate": "Two sources share the name “{id}”.",
+    "watch.intro": "Each watched folder feeds a vault. Save your changes to start watching.",
+    "watch.newSource": "New source",
+    "watch.nameHint": "Letters, digits, “-” and “_” only.",
+    "watch.advanced": "Filters and processing",
+    "watch.pipeline": "Processing pipeline",
+    "watch.pause": "Pause",
+    "watch.resume": "Resume",
+    "watch.retry": "Try again",
     // @en-end
   },
 );

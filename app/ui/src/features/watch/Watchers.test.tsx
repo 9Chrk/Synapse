@@ -187,9 +187,7 @@ describe("Watchers IDs, glob drafts & error handling (SY-103)", () => {
       refresh: vi.fn(),
       status: { paused: [] },
       b: {
-        profileJson: async () => {
-          throw new Error("corrupt profile");
-        },
+        profileJson: vi.fn().mockRejectedValueOnce(new Error("corrupt profile")).mockResolvedValueOnce(makeProfile()),
         saveProfileJson: vi.fn(async () => {}),
         setPause: vi.fn(async () => {}),
       },
@@ -206,6 +204,10 @@ describe("Watchers IDs, glob drafts & error handling (SY-103)", () => {
 
       const alert = host.querySelector('[role="alert"]');
       expect(alert?.textContent).toContain("corrupt profile");
+      const retry = Array.from(host.querySelectorAll("button")).find((button) => button.textContent?.includes("Réessayer"))!;
+      await act(async () => { retry.click(); });
+      expect(host.querySelector(".watch-source")).toBeTruthy();
+      expect(host.querySelector('[role="alert"]')).toBeNull();
       expect(toast).toHaveBeenCalledWith(expect.stringContaining("corrupt profile"), "error");
     } finally {
       act(() => root.unmount());

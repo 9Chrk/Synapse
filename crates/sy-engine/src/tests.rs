@@ -1236,6 +1236,7 @@ fn surcharge_llm_du_coffre_appliquee_au_job() {
 
 mod capture;
 mod cours;
+mod onboarding;
 mod retry_tools;
 mod thermal;
 mod tray;

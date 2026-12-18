@@ -257,7 +257,7 @@ describe("Llm (SY-37 & SY-48)", () => {
       });
 
       const txt = host.textContent ?? "";
-      expect(txt).toContain("Observabilité & coûts");
+      expect(txt).toContain("Consommation et coûts");
       expect(txt).toContain("13,50 $"); // prévision fin de mois
       expect(txt).toContain("Budget cloud mensuel : 84 %");
       expect(txt).toContain("capture");

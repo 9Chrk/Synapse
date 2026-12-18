@@ -442,7 +442,9 @@ fn cmd_init(e: &Engine, answers: Option<PathBuf>, from_brain: bool, brain_profil
         println!("Synapse — configuration (≈ 3 min). Entrée = valeur par défaut.");
         let mut cur: Option<String> = None;
         while let Some(question) = q.next_after(cur.as_deref(), &a).cloned() {
-            if let Some(ans) = ask(&question)? {
+            let answer = ask(&question)?;
+            question.check_answer(answer.as_ref())?;
+            if let Some(ans) = answer {
                 a.insert(question.id.clone(), ans);
             }
             cur = Some(question.id);
@@ -452,10 +454,7 @@ fn cmd_init(e: &Engine, answers: Option<PathBuf>, from_brain: bool, brain_profil
     let base = (!cur_prof.vaults.is_empty()).then_some(&cur_prof);
     let mut p = q.build_profile_with_user(Some(&user_presets), &a, &presets, base)?;
     sy_onboarding::detect_folders(&mut p);
-    e.set_profile(p.clone())?;
-    for v in &p.vaults {
-        e.bootstrap_vault(&v.id)?;
-    }
+    e.install_onboarding_profile(p.clone(), &cur_prof)?;
     println!("✓ profil écrit : {}", e.paths.profile().display());
     if let Some(Answer::Free(need)) = a.get(sy_onboarding::CUSTOM_NEEDS_ID) {
         if !need.trim().is_empty() {
@@ -476,6 +475,7 @@ fn cmd_init(e: &Engine, answers: Option<PathBuf>, from_brain: bool, brain_profil
 }
 
 fn cmd_init_from_brain(e: &Engine, answers: Option<&Path>, brain_profile: Option<&Path>) -> Result<()> {
+    let cur_prof = e.profile();
     let preview = sy_onboarding::inspect_agent_brain(brain_profile)?.with_context(|| {
         let looked = sy_onboarding::resolve_brain_profile_path(brain_profile)
             .map(|p| p.display().to_string())
@@ -501,10 +501,7 @@ fn cmd_init_from_brain(e: &Engine, answers: Option<&Path>, brain_profile: Option
     };
 
     sy_onboarding::detect_folders(&mut p);
-    e.set_profile(p.clone())?;
-    for v in &p.vaults {
-        e.bootstrap_vault(&v.id)?;
-    }
+    e.install_onboarding_profile(p.clone(), &cur_prof)?;
 
     println!("✓ profil Synapse créé depuis {} (MEMORY={})", preview.profile_path, preview.memory_mode);
     for v in &p.vaults {

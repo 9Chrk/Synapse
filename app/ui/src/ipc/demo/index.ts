@@ -3,6 +3,7 @@
 // Les mutations (approuver, rejeter, réessayer, pause, purge, coffres…) modifient l'état et émettent
 // les événements correspondants ; un petit moteur simulé fait avancer les tâches en cours.
 import type { Backend, LintReport, PricingFile, ProfileJson, Question, RouteDecision, SearchHit, UsageBreakdown, VaultCandidate, VaultDetection } from "../api";
+import { firstRun } from "./firstRun";
 import { refsOf } from "../../features/vaults/model";
 import { MOCK_QUESTIONNAIRE } from "../mock-questionnaire";
 import { MOCK_PRESETS, applyMockPreset, presetDiff, presetInfo, presetOf } from "../mockPresets";
@@ -488,7 +489,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
     if (j) {
       const n = 1 + (tickN % 15);
       const name = tickN % 5 === 0 ? "TP8.pdf" : `Cours${n}.pdf`;
-      const path = `/Users/Jawad/Documents/ULB - Sciences Informatiques/BA1/MATH/F114 Mathématiques Q2/${name}`;
+      const path = `/Users/demo/Documents/ULB - Sciences Informatiques/BA1/MATH/F114 Mathématiques Q2/${name}`;
       const f = failureFor(() => (name === "TP8.pdf" || n === 10 ? 0.2 : 0), name, path, "etude");
       j.source = { ...j.source, name, path };
       j.state = "failed";
@@ -851,7 +852,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
     },
     recoveryStatus: async () => null,
     readRawProfile: async () => b.getProfile(),
-    repairProfile: async (toml) => b.saveProfile(toml),
+    repairProfile: async (toml) => b.saveProfile(toml, await b.getProfile()),
     explainRoute: async (fileName, text, vault) => {
       const rule = matchRule(fileName, text);
       const kind = /\.(rs|py|ts|js)$/.test(fileName) ? "code" : /facture|mutuelle|bail|contrat/i.test(fileName) ? "admin" : /\.(vtt|srt)$/.test(fileName) ? "transcript" : /^(Cours|TP|Séance)/i.test(fileName) ? "cours" : /recette/i.test(fileName) ? "recette" : /journal/i.test(fileName) ? "journal" : "notes";
@@ -888,7 +889,8 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       return s;
     },
     getProfile: async () => toToml(w.profile),
-    saveProfile: async (toml) => {
+    saveProfile: async (toml, expected) => {
+      if (expected !== toToml(w.profile)) throw "profil modifié entre-temps";
       if (!/^\s*version\s*=/m.test(toml)) throw "profil invalide : champ `version` manquant";
     },
     profileJson: async () => clone(w.profile),
@@ -1067,14 +1069,11 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       }
       return { vaults, nodes, edges, total_notes: w.notes.length, truncated: w.notes.length > cap, ambiguous_links: 0, unresolved_links: 0 };
     },
+    pickFolder: async () => "~/Obsidian/Perso",
     questionnaire: async () => questions,
     detectAgentBrain: async () => null,
     finishOnboarding: async (answers) => {
-      if (!w.profile.vaults.length) {
-        const raw = answers.vault_path;
-        const path = (Array.isArray(raw) ? raw[0] : raw) || "~/Obsidian/Main";
-        w.profile = { ...w.profile, default_vault: "main", vaults: [{ id: "main", path, archive_dir: "99-Archives", inbox_dir: "00-Inbox", sensitivity: "private", policy: "review", auto_threshold: 0.8, git_snapshot: false, gardened: true, folders: { "00-Inbox": {} } }] };
-      }
+      if (!w.profile.vaults.length) w.profile = firstRun(w.profile, answers);
       return null;
     },
     scanVaultPath: async (path) => {

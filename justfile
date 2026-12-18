@@ -22,6 +22,10 @@ ui:
 captures *args:
     sh scripts/capture-screenshots.sh {{args}}
 
+# Contrôle les interfaces en Chromium headless, sur des données de démonstration. Voir just audit-ui --help.
+audit-ui *args:
+    node scripts/audit-ui.mjs {{args}}
+
 # Toute la batterie : Rust (unitaires, sécurité, bout en bout, zéro réseau) + UI.
 test:
     mkdir -p {{ui}}/dist
@@ -33,8 +37,14 @@ test:
 ci-local *args:
     sh scripts/ci-local.sh {{args}}
 
+# Synchronise le questionnaire du mode démo avec les textes et choix réellement embarqués.
+gen-questionnaire:
+    cargo run --quiet -p sy-onboarding --example questionnaire_ui > {{ui}}/src/ipc/mock-questionnaire.ts.tmp && mv {{ui}}/src/ipc/mock-questionnaire.ts.tmp {{ui}}/src/ipc/mock-questionnaire.ts
+
 # Lints + garde-fous de frontières.
 lint:
+    node scripts/design-tokens.mjs --check
+    cargo run --quiet -p sy-onboarding --example questionnaire_ui -- --check
     mkdir -p {{ui}}/dist
     cargo fmt --all --check
     cargo clippy --workspace --all-targets -- -D warnings
@@ -48,9 +58,7 @@ audit:
 
 # Régénère les types TypeScript depuis Rust (ts-rs). Ne jamais éditer app/ui/src/ipc/generated à la main.
 gen-bindings:
-    rm -rf {{ui}}/src/ipc/generated
-    cargo test -q -p sy-types -p sy-engine --features ts export_bindings
-    perl -pi -e 's/\bbigint\b/number/g' {{ui}}/src/ipc/generated/*.ts
+    sh scripts/bindings.sh
 
 # Archive les symboles (.dSYM / .dwp / .pdb) et écrit l'identité du build (target/release/build-id.txt).
 build-id:
@@ -107,7 +115,7 @@ doctor:
     cargo run -q -p sy-cli -- doctor
 
 # CI locale complète.
-ci: lint test gen-bindings
-    test -z "$(git status --porcelain -- {{ui}}/src/ipc/generated)"
+ci: lint test
+    sh scripts/bindings.sh --check
     cargo deny check bans licenses sources
 

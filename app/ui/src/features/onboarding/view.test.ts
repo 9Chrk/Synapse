@@ -131,7 +131,7 @@ describe("onboarding — visite de l'app", () => {
 
   it("premiers pas : clé API si besoin, dossier à suivre s'il n'y en a pas, trois au plus", () => {
     expect(nextSteps({}).map((s) => s.go)).toEqual(["drop", "watch", "vaults"]);
-    expect(nextSteps({ llm_mode: ["api"], watch_dir: "~/Downloads" }).map((s) => s.go)).toEqual(["drop", "models", "vaults"]);
-    expect(nextSteps({ llm_mode: ["api"] }).map((s) => s.go)).toEqual(["drop", "models", "watch"]);
+    expect(nextSteps({ llm_mode: ["api"], watch_dir: "~/Downloads" }).map((s) => s.go)).toEqual(["models", "drop", "vaults"]);
+    expect(nextSteps({ llm_mode: ["api"] }).map((s) => s.go)).toEqual(["models", "drop", "watch"]);
   });
 });

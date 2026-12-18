@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useSy } from "../store";
 import { Icon } from "./Icon";
 import { MarkdownView } from "./MarkdownView";
@@ -56,22 +57,22 @@ export function NoteDrawer({ note, onClose, onNavigate }: { note: NoteTarget | n
       await navigator.clipboard.writeText(link);
       toast(t("search.linkCopied", { link }), "ok");
     } catch {
-      toast("Presse-papiers indisponible", "warn");
+      toast(t("shell.clipboardUnavailable"), "warn");
     }
   };
 
-  return (
+  return createPortal(
     <div className="note-drawer-backdrop" onClick={onClose}>
       <aside ref={panelRef} tabIndex={-1} className="note-drawer" role="dialog" aria-modal="true" aria-label={t("shell.previewOf", { displayTitle })} onClick={(e) => e.stopPropagation()}>
         <header className="note-drawer-head">
           <div className="note-drawer-title">
-            <h2>{displayTitle}</h2>
-            <span className="muted">
+            <h2 title={displayTitle}>{displayTitle}</h2>
+            <span className="muted" title={note.vault + " · " + cleanPath}>
               {note.vault} · {cleanPath}
             </span>
           </div>
           <div className="note-drawer-actions">
-            <button type="button" className="btn btn-sm" onClick={copyLink} title={`Copier [[${cleanPath}]]`}>
+            <button type="button" className="btn btn-sm" onClick={copyLink} title={t("shell.copyWiki", { path: cleanPath })}>
               <Icon name="link" size={14} />
               {t("shell.link")}
             </button>
@@ -101,6 +102,6 @@ export function NoteDrawer({ note, onClose, onNavigate }: { note: NoteTarget | n
           )}
         </div>
       </aside>
-    </div>
+    </div>, document.body,
   );
 }

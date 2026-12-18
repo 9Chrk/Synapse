@@ -23,8 +23,8 @@ export const history = screen(
     "history.revertedTag": "annulé",
     "history.pagination": "Pagination de l'historique",
     "history.diffFor": "Différences pour {path}",
-    "history.deletedSince": "Le fichier a été supprimé du coffre depuis l'écriture. La colonne de droite reflète l'état actuel sur disque.",
-    "history.modifiedSince": "Le fichier a été modifié depuis l'écriture. La colonne de droite reflète l'état actuel sur disque.",
+    "history.deletedSince": "Le fichier a été supprimé du coffre depuis l'écriture. Le diff reflète l'état actuel sur disque.",
+    "history.modifiedSince": "Le fichier a été modifié depuis l'écriture. Le diff reflète l'état actuel sur disque.",
     "history.compare": "Comparaison : avant l'écriture vs état actuel sur disque.",
     "history.kindCreated": "créé",
     "history.kindModified": "modifié",
@@ -39,6 +39,7 @@ export const history = screen(
     "history.errors": "{n} erreur(s) : {list}",
     "history.confirmWindow": "Confirmer {w} ?",
     "history.week": "7 j",
+    "history.loading": "Chargement des écritures…",
     // @fr-end
   },
   {
@@ -62,8 +63,8 @@ export const history = screen(
     "history.revertedTag": "undone",
     "history.pagination": "History pagination",
     "history.diffFor": "Differences for {path}",
-    "history.deletedSince": "The file was deleted from the vault since the write. The right column shows the current state on disk.",
-    "history.modifiedSince": "The file was modified since the write. The right column shows the current state on disk.",
+    "history.deletedSince": "The file was deleted from the vault since the write. The diff shows the current state on disk.",
+    "history.modifiedSince": "The file was modified since the write. The diff shows the current state on disk.",
     "history.compare": "Comparison: before the write vs current state on disk.",
     "history.kindCreated": "created",
     "history.kindModified": "modified",
@@ -78,6 +79,7 @@ export const history = screen(
     "history.errors": "{n} error(s): {list}",
     "history.confirmWindow": "Confirm {w}?",
     "history.week": "7 d",
+    "history.loading": "Loading writes…",
     // @en-end
   },
 );

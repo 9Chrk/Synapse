@@ -24,6 +24,9 @@ export function Routing({ go }: ScreenProps) {
   const { b, toast, profile: cachedProfile, setCachedProfile } = useSy();
   const [p, setP] = useState<ProfileJson | null>(() => cachedProfile ?? null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [simulating, setSimulating] = useState(false);
+  const [simulationError, setSimulationError] = useState(false);
   const [dirty, setDirty] = useState(false);
   const dirtyRef = useRef(false);
   dirtyRef.current = dirty;
@@ -52,7 +55,7 @@ export function Routing({ go }: ScreenProps) {
     return () => {
       cancelled = true;
     };
-  }, [b, toast, setCachedProfile]);
+  }, [b, toast, setCachedProfile, loadAttempt]);
 
   const edit = (np: ProfileJson) => {
     setP(np);
@@ -61,7 +64,10 @@ export function Routing({ go }: ScreenProps) {
 
   const simulate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!b) return;
+    if (!b || simulating) return;
+    setSimulating(true);
+    setSimulationError(false);
+    setSim(null);
     try {
       const [dest, llm] = await Promise.all([b.routeTest(name, content), b.explainRoute(name, content)]);
       setSim({ dest, llm });
@@ -69,7 +75,10 @@ export function Routing({ go }: ScreenProps) {
       const r = (e.target as HTMLElement).getBoundingClientRect();
       fxRipple("click", r.right - 40, r.top + 20);
     } catch (er) {
+      setSimulationError(true);
       toast(String(er), "error");
+    } finally {
+      setSimulating(false);
     }
   };
 
@@ -88,9 +97,9 @@ export function Routing({ go }: ScreenProps) {
 
   const d = sim && describeDecision(sim.dest, t);
   return (
-    <div className="stack stagger">
+    <div className="stack routing-workspace">
       <Panel
-        title={tab === "dest" ? "Destinations" : t("routing.models")}
+        title={tab === "dest" ? t("routing.destinationsTitle") : t("routing.models")}
         help="routage"
         actions={
           <>
@@ -103,7 +112,7 @@ export function Routing({ go }: ScreenProps) {
               </button>
             </div>
             <button className="btn btn-sm btn-primary" onClick={save} disabled={!p || !dirty}>
-              {dirty ? "Enregistrer" : t("common.saved")}
+              {dirty ? t("common.save") : t("common.saved")}
             </button>
           </>
         }
@@ -112,6 +121,7 @@ export function Routing({ go }: ScreenProps) {
           {loadError && !p ? (
             <div className="callout warn" role="alert">
               {t("routing.profileError")} {loadError}
+              <button type="button" className="btn btn-sm" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>{t("routing.retry")}</button>
             </div>
           ) : !p ? (
             <LoadingBlock label={t("routing.loading")} rows={3} />
@@ -133,11 +143,13 @@ export function Routing({ go }: ScreenProps) {
         }}
       />
       <Panel title={t("routing.testFile")} id="simulateur" actions={<span className="hint">{t("routing.testFileHint")}</span>}>
-        <form className="sim-form" onSubmit={simulate}>
-          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="cours-algebre-ch3.pdf" aria-label={t("routing.fileName")} required />
-          <textarea value={content} onChange={(e) => setContent(e.target.value)} placeholder={t("routing.contentStart")} aria-label={t("routing.content")} rows={2} />
-          <button className="btn btn-primary">{t("routing.simulate")}</button>
+        {dirty && <p className="hint" role="status">{t("routing.simSavedRules")}</p>}
+        <form className="sim-form" onSubmit={simulate} aria-busy={simulating}>
+          <input value={name} disabled={simulating} onChange={(e) => { setName(e.target.value); setSim(null); }} placeholder="cours-algebre-ch3.pdf" aria-label={t("routing.fileName")} required />
+          <textarea value={content} disabled={simulating} onChange={(e) => { setContent(e.target.value); setSim(null); }} placeholder={t("routing.contentStart")} aria-label={t("routing.content")} rows={2} />
+          <button className="btn btn-primary" disabled={simulating || !b || !name.trim()}>{t(simulating ? "routing.simulating" : "routing.simulate")}</button>
         </form>
+        {simulationError && <p role="alert" className="callout warn">{t("routing.simFailed")}</p>}
         {sim && d && (
           <ol className="chain" key={run} aria-label={t("routing.filePath")}>
             <li>
@@ -228,7 +240,7 @@ function ModelRoutes({ p, setP, go }: { p: ProfileJson; setP: (p: ProfileJson) =
         <Empty kind="routes" go={go} />
       ) : (
         <>
-          <table className="table rules-table">
+          <table className="table rules-table model-routes">
             <thead>
               <tr>
                 <th>{t("routing.name")}</th>
@@ -243,20 +255,20 @@ function ModelRoutes({ p, setP, go }: { p: ProfileJson; setP: (p: ProfileJson) =
             <tbody>
               {shown.map((r, i) => (
                 <tr key={i}>
-                  <td>
+                  <td data-label={t("routing.name") }>
                     <input value={r.name} onChange={(e) => upd(i, { name: e.target.value })} aria-label={t("routing.routeName")} />
                   </td>
-                  <td className="when">{describeWhen(r.when)}</td>
-                  <td>
+                  <td className="when" data-label={t("routing.when") }>{describeWhen(r.when, t)}</td>
+                  <td data-label={t("common.type") }>
                     <select value={one(r.when.kind)} onChange={(e) => upd(i, { when: { ...r.when, kind: e.target.value || undefined } })} aria-label={t("routing.docType")}>
                       {KINDS.map((k) => (
                         <option key={k} value={k}>
-                          {k || "tous"}
+                          {k || t("routing.allTypes")}
                         </option>
                       ))}
                     </select>
                   </td>
-                  <td className="row">
+                  <td className="row" data-label={t("routing.model") }>
                     <select value={r.provider} onChange={(e) => upd(i, { provider: e.target.value })} aria-label={t("routing.provider")}>
                       {providers.map((x) => (
                         <option key={x}>{x}</option>
@@ -264,7 +276,7 @@ function ModelRoutes({ p, setP, go }: { p: ProfileJson; setP: (p: ProfileJson) =
                     </select>
                     <input value={r.model ?? ""} onChange={(e) => upd(i, { model: e.target.value || undefined })} placeholder={t("routing.modelDefault")} aria-label={t("routing.model")} size={12} />
                   </td>
-                  <td>
+                  <td data-label={t("routing.action") }>
                     <select value={r.action ?? ""} onChange={(e) => upd(i, { action: e.target.value || undefined })} aria-label={t("routing.action")}>
                       {ACTIONS.map((a) => (
                         <option key={a} value={a}>
@@ -273,7 +285,7 @@ function ModelRoutes({ p, setP, go }: { p: ProfileJson; setP: (p: ProfileJson) =
                       ))}
                     </select>
                   </td>
-                  <td>
+                  <td data-label={t("routing.review") }>
                     <select
                       value={r.review?.provider ?? ""}
                       onChange={(e) =>
@@ -291,7 +303,7 @@ function ModelRoutes({ p, setP, go }: { p: ProfileJson; setP: (p: ProfileJson) =
                       ))}
                     </select>
                   </td>
-                  <td className="row">
+                  <td className="row route-actions">
                     <button className="btn btn-sm" onClick={() => set(i > 0 ? [...routes.slice(0, i - 1), r, routes[i - 1], ...routes.slice(i + 1)] : routes)} aria-label={t("routing.moveUp")}>
                       ↑
                     </button>

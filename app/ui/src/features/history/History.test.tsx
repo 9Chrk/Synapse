@@ -170,4 +170,27 @@ describe("History (SY-17 & SY-10)", () => {
       host.remove();
     }
   });
+  it("efface le diff précédent pendant le chargement d’un autre coffre", async () => {
+    let resolveSecond!: (diff: HistoryDiff) => void;
+    const second = new Promise<HistoryDiff>((resolve) => { resolveSecond = resolve; });
+    state.store = { jobs: [], toast: vi.fn(), refresh: vi.fn(), b: {
+      history: async () => [multiVaultEntry],
+      historyDiff: async (_job: string, path: string, vault: string) => vault === "etude"
+        ? { vault, path, kind: "created", before: null, after: "premier contenu", changed_since: false }
+        : second,
+    } };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<History go={vi.fn()} ascii={false} setAscii={vi.fn()} focusJobId="job-mv" />));
+      const files = host.querySelectorAll<HTMLButtonElement>(".hist-file-btn");
+      await act(async () => files[0].click());
+      expect(host.querySelector(".diff")?.textContent).toContain("premier contenu");
+      await act(async () => files[1].click());
+      expect(host.querySelector(".diff")).toBeNull();
+      await act(async () => resolveSecond({ vault: "perso", path: "01-Cours/Note.md", kind: "modified", before: null, after: "second contenu", changed_since: false }));
+      expect(host.querySelector(".diff")?.textContent).toContain("second contenu");
+    } finally { act(() => root.unmount()); }
+  });
+
 });

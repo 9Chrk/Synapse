@@ -1,4 +1,4 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { SearchHit, SearchMode } from "../../ipc/api";
 import type { ScreenProps } from "../../nav";
 import { useSy } from "../../store";
@@ -71,7 +71,6 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
   const [previewNote, setPreviewNote] = useState<NoteTarget | null>(null);
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const end = useRef<HTMLDivElement>(null);
   const thread = useRef<HTMLDivElement>(null);
   const seq = useRef(0);
   const lastSubmitted = useRef<{ text: string; scopeKey: string } | null>(null);
@@ -86,12 +85,16 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
   useEffect(() => {
     if (!active) return;
     setTint(load<Tint>("sy.search.tint", "theme"));
-    input.current?.focus();
+    input.current?.focus({ preventScroll: true });
   }, [active, empty]);
-  useEffect(() => {
-    if (!active) return;
-    end.current?.scrollIntoView?.({ block: "end", behavior: "smooth" });
-  }, [active, turns]);
+  // La recherche est classée par pertinence. Garder la première réponse visible, même avec 40 résultats.
+  const latest = turns.at(-1);
+  useLayoutEffect(() => {
+    if (!active || !latest || !thread.current) return;
+    const pane = thread.current.closest(".content");
+    if (pane && turns.length === 1) pane.scrollTop = 0;
+    else thread.current.lastElementChild?.scrollIntoView?.({ block: "start" });
+  }, [active, latest, turns.length]);
 
   useEffect(() => {
     if (!active) return;
@@ -219,13 +222,15 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
   const lastHits = () => Array.from(thread.current?.querySelectorAll<HTMLButtonElement>(".turn:last-of-type .hit-open") ?? []);
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.nativeEvent.isComposing) return;
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       void run(q);
     } else if (e.key === "Escape") {
       setQ("");
       lastSubmitted.current = null;
-    } else if (e.key === "ArrowDown" && !q) {
+    } else if (e.key === "ArrowDown" && !e.shiftKey && !e.metaKey && !e.ctrlKey && !e.altKey &&
+      e.currentTarget.selectionStart === q.length && e.currentTarget.selectionEnd === q.length) {
       const first = lastHits()[0];
       if (first) {
         e.preventDefault();
@@ -240,7 +245,7 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
   const onThreadKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const t = e.target as HTMLElement;
     if (!t.classList.contains("hit-open")) return;
-    const list = lastHits();
+    const list = Array.from(t.closest(".turn")?.querySelectorAll<HTMLButtonElement>(".hit-open") ?? []);
     const cur = list.indexOf(t as HTMLButtonElement);
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
@@ -248,7 +253,7 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
       if (next < 0) input.current?.focus();
       else {
         list[next].focus();
-        list[next].closest(".hit")?.scrollIntoView({ block: "nearest", behavior: "smooth" });
+        list[next].closest(".hit")?.scrollIntoView?.({ block: "nearest", behavior: "auto" });
       }
     } else if (e.key === "Escape") {
       e.preventDefault();
@@ -295,7 +300,7 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
           </select>
           <Icon name="chevron" size={12} />
         </label>
-        <div className="row" style={{ gap: 6, marginLeft: "auto" }}>
+        <div className="composer-actions">
           <button type="button" className="facet-btn" onClick={() => insertFacet("tag:")} title={t("search.filterTag")}>
             tag:
           </button>
@@ -317,7 +322,7 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
               ✕
             </button>
           )}
-          <button type="submit" className="send" disabled={!q.trim() || busy} aria-label={t("search.run")} title={t("search.enter")}>
+          <button type="submit" className="send" disabled={!q.trim() || busy} aria-label={t("search.run")} title={t("search.run")}>
             {busy ? "◌" : <Icon name="send" size={15} />}
           </button>
         </div>
@@ -352,7 +357,7 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
             <div className="recent" aria-label={t("search.recentTitle")}>
               <span className="recent-l">{t("search.recent")}</span>
               {suggestions.map((s) => (
-                <button key={s} type="button" className="recent-q" onClick={() => void run(s)}>
+                <button key={s} type="button" className="recent-q" title={s} onClick={() => void run(s)}>
                   {s}
                 </button>
               ))}
@@ -374,14 +379,13 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
                 onFilter={onFilterVault}
               />
             ))}
-            <div ref={end} />
           </div>
           <div className="dock">
             {composer}
             {suggestions.length > 0 && typed && (
               <div className="recent" aria-label={t("search.recentTitle")}>
                 {suggestions.map((s) => (
-                  <button key={s} type="button" className="recent-q" onClick={() => void run(s)}>
+                  <button key={s} type="button" className="recent-q" title={s} onClick={() => void run(s)}>
                     {s}
                   </button>
                 ))}
@@ -391,7 +395,7 @@ export function Search({ ascii, active = true, visitKey }: ScreenProps) {
         </>
       )}
 
-      <NoteDrawer note={previewNote} onClose={() => setPreviewNote(null)} onNavigate={setPreviewNote} />
+      <NoteDrawer note={active ? previewNote : null} onClose={() => setPreviewNote(null)} onNavigate={setPreviewNote} />
     </div>
   );
 }
@@ -415,6 +419,7 @@ const TurnView = memo(function TurnView({
   const terms = useMemo(() => queryTerms(turn.query), [turn.query]);
   const shown = turn.hits ? filterHits(turn.hits, sel) : [];
   const [page, setPage] = useState(0);
+  const section = useRef<HTMLElement>(null);
   useEffect(() => {
     setPage(0);
   }, [turn.id, sel]);
@@ -422,7 +427,7 @@ const TurnView = memo(function TurnView({
   const best = turn.hits?.[0]?.score ?? 0;
   const counts = turn.hits ? vaultCounts(turn.hits) : [];
   return (
-    <section className="turn">
+    <section className="turn" ref={section}>
       <div className="ask">
         <span>{turn.query}</span>
       </div>
@@ -466,17 +471,17 @@ const TurnView = memo(function TurnView({
             ) : (
               <>
                 <ol className="hits">
-                  {pageHits.map((h, i) => {
+                  {pageHits.map((h) => {
                     const { folder, name } = splitPath(h.path);
                     return (
-                      <li key={`${h.vault}/${h.path}`} className="hit" style={{ animationDelay: `${Math.min(i, 10) * 35}ms` }}>
+                      <li key={`${h.vault}/${h.path}`} className="hit">
                         <div className="hit-head">
                           <h3>
                             <button type="button" className="hit-open" onClick={() => onPreview(h)} title={t("search.readPreview")}>
                               <Marked segs={highlight(h.title || name, terms)} />
                             </button>
                           </h3>
-                          <span className="rel" title={`Pertinence ${h.score.toFixed(2)}`} aria-hidden="true">
+                          <span className="rel" title={t("search.relevance", { score: h.score.toFixed(2) })} aria-hidden="true">
                             <i style={{ transform: `scaleX(${relevance(h.score, best)})` }} />
                           </span>
                         </div>
@@ -512,7 +517,10 @@ const TurnView = memo(function TurnView({
                   pageSize={HITS_PER_PAGE}
                   count={pageHits.length}
                   total={shown.length}
-                  onPage={setPage}
+                  onPage={(next) => {
+                    setPage(next);
+                    section.current?.scrollIntoView?.({ block: "start" });
+                  }}
                   label={t("search.pagination")}
                 />
               </>

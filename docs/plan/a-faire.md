@@ -44,14 +44,14 @@ flowchart LR
         T017["✓ T-017 · UI Plugins WASM"]
     end
     subgraph V3["Vague 3 · Pixel-Perfect, Perf & Distribution (V3)"]
-        T018["T-018 · Polish UI pixel-perfect"]
+        T018["T-018 · Refonte prête pour revue"]
         T019["✓ T-019 · Accessibilité WCAG AA"]
         T020["✓ T-020 · Perf 10k notes & Cortex 3D"]
         T021["✓ T-021 · i18n FR/EN & multi-OS"]
         T022["✓ T-022 · Tour, Aide & Captures auto"]
         T023["T-023 · Tests E2E & Fuzzing"]
         T024["T-024 · Distribution & Release V1/V3"]
-        T025["T-025 · i18n des écrans restants"]
+        T025["✓ T-025 · i18n des écrans restants"]
         T021 --> T025
         T018 --> T022
         T019 --> T023
@@ -68,7 +68,7 @@ flowchart LR
 
 ## En cours
 
-<!-- Aucune tâche en cours. -->
+- [~] T-018 · Décliner la DA 1.4 sur tous les écrans et vérifier les parcours de bout en bout — branche `9chrk/feat/t-018-synapse-ui` · depuis 2026-12-18 14:21
 
 ---
 
@@ -77,8 +77,8 @@ flowchart LR
 ## Vague 3 — Finition Pixel-Perfect, Accessibilité, Performance & Distribution (V3)
 
 ### T-018 · Audit & polish Pixel-Perfect UI (16 écrans, thèmes, responsive, zéro warning build)
-- statut : à faire
-- propriétaire : —
+- statut : implémentation vérifiée sur macOS et dans Chromium headless, en attente de revue
+- propriétaire : `9chrk/feat/t-018-synapse-ui`
 - dépend de : T-002, T-003 (T-004, T-011, T-014, T-016 faits)
 - phase : 6
 - critère de fin : zéro warning au `npm --prefix app/ui run build` (warning `INEFFECTIVE_DYNAMIC_IMPORT` de `Palette.tsx` corrigé) ; les 16 écrans sont cohérents et sans défaut visuel de `720×520` à `2560×1440` en mode clair, sombre et `prefers-reduced-motion: reduce` ; zéro couleur/espacement magique hors `tokens.css` ; tests Vitest verts

@@ -10,7 +10,6 @@ import { PAGES, inMenu } from "../nav";
 
 vi.mock("../ascii/AsciiBackground", () => ({ AsciiBackground: () => null }));
 vi.mock("../components/Splash", () => ({ Splash: () => null }));
-vi.mock("../components/Grain", () => ({ Grain: () => null }));
 
 // Mots français courants d'interface : aucun ne doit rester visible quand l'interface est en anglais.
 const FRENCH = /\b(?:le|la|les|des|du|une|aucun|aucune|pour|avec|dans|sur|est|sont|pas|rien|tout|tous|toutes|chaque|ici|ton|ta|tes|ajouter|supprimer|enregistrer|annuler|modifier|voir|fichiers?|coffres?|réglages|modèles?|déposer|dossiers?|règles?|écritures?|en cours|à)\b|[éèêàçùâîôû]/i;
@@ -58,12 +57,8 @@ async function openInEnglish() {
   await settle(() => !!host.querySelector('[data-screen-ready="home"]'), "accueil");
   const button = (label: string) => [...host.querySelectorAll<HTMLButtonElement>("button")].find((x) => x.textContent?.includes(label));
   await act(async () => button("Réglages")!.click());
-  await settle(() => !!button("English"), "bouton English");
-  // Le backend simulé se charge par import dynamique : tant qu'il manque, le clic est ignoré. On réessaie.
-  for (let i = 0; i < 100 && document.documentElement.lang !== "en"; i++) {
-    await act(async () => button("English")!.click());
-    await act(async () => new Promise((r) => setTimeout(r, 50)));
-  }
+  await settle(() => !!button("English") && !button("English")!.disabled, "bouton English disponible");
+  await act(async () => button("English")!.click());
   await settle(() => document.documentElement.lang === "en" && !!host.querySelector('nav [data-page="settings"]')?.textContent?.includes("Settings"), "interface en anglais");
   return { host, root };
 }

@@ -15,3 +15,5 @@
 - `render.rs` est pur et partagé avec l'aperçu de revue : ce qui est montré = ce qui est écrit (`replace_marked_block`, `prune_bullets`, `archive_section` exigent des marqueurs valides / des puces exactes / une archive cible préalablement créée, et restent 100 % annulables).
 
 **Tests** : `cargo test -p sy-vault`
+
+**Premier lancement** — `Vault::bootstrap` prépare la racine choisie puis appelle `Vault::open`. Un volume déjà configuré doit passer par `open` pour éviter la création silencieuse d’un double local quand le volume manque. Toute note passe par un `WritePlan`.

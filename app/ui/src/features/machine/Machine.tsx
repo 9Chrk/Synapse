@@ -42,6 +42,7 @@ const tone = (t: Tone) => `mc-tone-${t}`;
 const TAG: Record<Tone, string> = { ok: "tag-ok", warn: "tag-warn", danger: "tag-danger", accent: "tag-accent", muted: "" };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** Mesure l’ordinateur et applique le profil choisi sans inventer de télémétrie. */
 export function Machine(_: ScreenProps) {
   const { t, locale } = useT();
   const { b, toast } = useSy();
@@ -106,12 +107,13 @@ export function Machine(_: ScreenProps) {
   const pad = Math.max(0, HISTORY_CAP - hist.length);
 
   return (
-    <div className="stack stagger mc">
-      {err && !st && <p className="hint mc-tone-danger" role="alert">{t("machine.probeDown")} {err}</p>}
+    <div className="stack mc">
+      <p className="mc-intro">{t("machine.intro")}</p>
+      {err && <p className="hint mc-tone-danger" role="alert">{t("machine.probeDown")} {err}</p>}
 
       <Panel title={t("machine.instrument")} actions={<span className="mc-live" aria-hidden="true">● {POLL_MS / 1000} s</span>}>
         <div className="mc-hero">
-          <figure className="mc-gauge" aria-label={load == null ? "Charge CPU inconnue" : t("machine.cpuSmoothed", { v0: Math.round(load) })}>
+          <figure className="mc-gauge" aria-label={load == null ? t("machine.cpuUnknown") : t("machine.cpuSmoothed", { v0: Math.round(load) })}>
             <svg viewBox="0 0 240 136" role="img" aria-hidden="true">
               {TICKS.map((t) => (
                 <line key={t.pct} x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} className={t.major ? "mc-tick major" : "mc-tick"} />
@@ -173,7 +175,7 @@ export function Machine(_: ScreenProps) {
                 key={p.id}
                 className={p.pct == null ? "cold" : p.pct >= 85 ? "mc-hot" : undefined}
                 style={{ "--h": barHeight(p.pct) } as CSSProperties}
-                title={p.pct == null ? "inconnu" : `${Math.round(p.pct)} %`}
+                title={p.pct == null ? t("machine.unknown") : `${Math.round(p.pct)} %`}
               />
             ))}
           </span>
@@ -191,7 +193,7 @@ export function Machine(_: ScreenProps) {
                   name="mc-mode"
                   value={m.id}
                   checked={on}
-                  disabled={!st}
+                  disabled={!st || busy !== null}
                   onChange={() => void choose(m.id)}
                 />
                 <span className="mc-mode-head">
@@ -224,7 +226,7 @@ export function Machine(_: ScreenProps) {
             <dt>{t("machine.localLlm")}</dt>
             <dd className="mc-limit-v">
               {th ? (
-                <span className={`tag ${th.local_llm_paused ? "tag-danger" : "tag-ok"}`}>{th.local_llm_paused ? t("common.paused") : "Actif"}</span>
+                <span className={`tag ${th.local_llm_paused ? "tag-danger" : "tag-ok"}`}>{th.local_llm_paused ? t("common.paused") : t("machine.active")}</span>
               ) : (
                 "—"
               )}
@@ -250,7 +252,7 @@ export function Machine(_: ScreenProps) {
       </Panel>
 
       <p className="mc-note">
-        <Icon name="info" size={15} />
+        <Icon name="info" />
         <span>
           {st && !st.fan_speed_readable
             ? t("machine.fans")

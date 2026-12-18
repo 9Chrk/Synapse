@@ -20,3 +20,5 @@ Après `sy run`, la CLI affiche les fournisseurs en pause et la commande
 `sy init --from-brain [--brain-profile <chemin>] [--force]` : importe coffres et `[capture]` depuis `~/.config/agent-brain/profile.conf` (test `tests/brain_bridge.rs`).
 
 `sy mcp` (`src/mcp.rs`) : serveur MCP natif sur stdio (JSON-RPC 2.0, zéro Node, zéro réseau). Expose `search_memory` (réponse `{ query, mode, count, results }`, `mode` = `hybrid` ou `full_text`, comme `sy --json search`), `get_project_context`, `list_vaults`, `list_notes`, `read_note` et `propose_note` (masquage des secrets, jail `sy-vault`, `WritePlan`, annulation `sy undo`, refus d'écriture si `SY_CHILD` ou `never_llm`). Tests : `tests/mcp.rs`.
+
+**Initialisation** — La CLI et l’assistant partagent `Engine::install_onboarding_profile`. Comparer le profil avec sa base avant de préparer les coffres. Pour un essai sans données réelles, utiliser un `SY_HOME` temporaire et `SY_SECRETS=memory`.

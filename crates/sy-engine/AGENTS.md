@@ -42,3 +42,5 @@ conserve son repli heuristique et la sélection peut encore utiliser un fourniss
 de repli autorisé. Les jobs ignorés faute d’outil conservent leur brut avant
 l’archivage. Les jobs antérieurs peuvent le récupérer depuis l’original si son
 empreinte SHA-256 correspond. La récupération et la remise en file sont atomiques.
+
+**Profils** — `install_onboarding_profile` compare le profil de départ sous verrou et prépare les nouveaux coffres avant publication. `set_profile_if_current` refuse les brouillons devenus obsolètes en mémoire. La vérification de l’empreinte sur disque reste nécessaire dans les deux cas.

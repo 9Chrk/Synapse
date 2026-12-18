@@ -10,7 +10,6 @@ import { PAGES, inMenu } from "./nav";
 
 vi.mock("./ascii/AsciiBackground", () => ({ AsciiBackground: () => null }));
 vi.mock("./components/Splash", () => ({ Splash: () => null }));
-vi.mock("./components/Grain", () => ({ Grain: () => null }));
 
 /** Nom accessible approché (WAI-ARIA accname, cas utiles ici). */
 function accessibleName(el: HTMLElement): string {

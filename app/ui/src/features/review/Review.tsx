@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { navigateTabs } from "../../components/tabs";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ScreenProps } from "../../nav";
 import { Help } from "../../components/Help";
 import type { BatchReviewReport, Job, OpPreview, ProfileJson, ReviewAction, WritePlan } from "../../ipc/api";
@@ -6,7 +7,9 @@ import { useSy } from "../../store";
 import { Empty, LoadingBlock, Panel, Pre } from "../../components/ui";
 import { MarkdownView } from "../../components/MarkdownView";
 import { undoFeedback } from "../history/model";
-import { diffLines } from "./diff";
+import { ReviewDiffBlock } from "./DiffRows";
+import { ReviewAgreement, runReviewCommand, runReviewCommands } from "./ReviewAgreement";
+import "./review.css";
 import { useT, type TFn } from "../../i18n";
 
 type WriteOp = WritePlan["ops"][number];
@@ -62,7 +65,7 @@ function originLabel(kind: Job["source"]["origin"]["kind"], t: TFn): string {
 }
 
 /** Revue des WritePlan : filtres, sélection par lots, diff temps réel, édition complète et triage clavier. */
-export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
+export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenProps) {
   const { t } = useT();
   const { b, jobs, lastSyncedAt, toast, refresh } = useSy();
   const [profile, setProfile] = useState<ProfileJson | null>(null);
@@ -83,6 +86,8 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
   const [validationError, setValidationError] = useState<{ key: string; message: string } | null>(null);
   const [validating, setValidating] = useState(false);
   const [batchBusy, setBatchBusy] = useState(false);
+  const [decisionBusy, setDecisionBusy] = useState(false);
+  const decisionLock = useRef(false);
 
   const hasByStates = typeof b?.listJobsByStates === "function";
 
@@ -313,8 +318,11 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
 
   const act = useCallback(
     async (f: () => Promise<unknown>, msg: string, undoJobId?: string) => {
+      if (!current || decisionLock.current || batchBusy) return;
+      decisionLock.current = true;
+      setDecisionBusy(true);
       try {
-        await f();
+        if (!await runReviewCommand(current, f)) return;
         setConflictError(null);
         if (undoJobId) setLastAppliedJobId(undoJobId);
         toast(
@@ -322,7 +330,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
           "ok",
           undoJobId && b
             ? {
-                label: "Annuler",
+                label: t("common.cancel"),
                 run: () => {
                   void runUndo(undoJobId, true);
                 },
@@ -337,19 +345,21 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
         if (isRevisionConflict(e) && current) {
           setConflictError({ jobId: current, message });
           toast(message, "warn", {
-            label: "Recharger",
+            label: t("review.reloadPlan"),
             run: () => setLoadAttempt((n) => n + 1),
           });
         } else {
           toast(message, "error");
         }
       }
+      finally { decisionLock.current = false; setDecisionBusy(false); }
     },
-    [b, current, refresh, runUndo, toast],
+    [b, current, refresh, runUndo, toast, batchBusy],
   );
 
   const approveHighConfidence = async () => {
-    if (!b || batchBusy) return;
+    if (!b || batchBusy || decisionLock.current) return;
+    decisionLock.current = true;
     setBatchBusy(true);
     let applied = 0;
     let belowThreshold = 0;
@@ -370,7 +380,8 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
           continue;
         }
         try {
-          await b.approve(j.id, undefined, snapshot[3]);
+          const completed = await runReviewCommand(j.id, () => b.approve(j.id, undefined, snapshot[3]));
+          if (!completed) continue;
           applied++;
           setLastAppliedJobId(j.id);
         } catch (err) {
@@ -383,7 +394,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
       if (applied > 0) parts.push(t("review.bulkApplied", { applied }));
       if (belowThreshold > 0) parts.push(t("review.bulkBelow", { belowThreshold }));
       if (conflicts > 0) parts.push(t("review.bulkConflicts", { conflicts }));
-      if (errors > 0) parts.push(`${errors} erreur(s)`);
+      if (errors > 0) parts.push(t("review.errorCount", { count: errors }));
 
       if (applied === 0 && conflicts === 0 && errors === 0) {
         toast(t("review.noHighConfidence"), "info");
@@ -395,26 +406,34 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
     } finally {
       setListReload((n) => n + 1);
       void refresh();
+      decisionLock.current = false;
       setBatchBusy(false);
     }
   };
 
   const runBatch = async (action: ReviewAction) => {
-    if (!b || batchBusy || visibleSelectedIds.length === 0) return;
+    if (!b || batchBusy || decisionLock.current || visibleSelectedIds.length === 0) return;
+    decisionLock.current = true;
     setBatchBusy(true);
     const targets = visibleSelectedIds.slice();
     try {
       let report: BatchReviewReport;
       if (typeof b.batchReview === "function") {
-        report = await b.batchReview(targets, action);
+        let result: BatchReviewReport = { succeeded: [], conflicts: [], errors: [] };
+        await runReviewCommands(targets, async () => { result = await b.batchReview(targets, action); });
+        report = result;
       } else {
         report = { succeeded: [], conflicts: [], errors: [] };
         for (const id of targets) {
           try {
-            if (action === "approve") await b.approve(id);
-            else if (action === "send_to_inbox") await b.sendToInbox(id);
-            else await b.reject(id);
-            report.succeeded.push(id);
+            const completed = await runReviewCommand(id, async () => {
+              const [, latest, , revision] = await b.reviewSnapshot(id);
+              if (latest.job_id !== id) throw new Error(t("review.planNotFound"));
+              if (action === "approve") await b.approve(id, undefined, revision);
+              else if (action === "send_to_inbox") await b.sendToInbox(id, revision);
+              else await b.reject(id);
+            });
+            if (completed) report.succeeded.push(id);
           } catch (err) {
             if (isRevisionConflict(err)) report.conflicts.push(id);
             else report.errors.push({ job_id: id, reason: errorText(err) });
@@ -436,9 +455,9 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
 
       const actionWord = action === "approve" ? t("review.wordApproved") : action === "send_to_inbox" ? t("review.wordInboxed") : t("review.wordRejected");
       const parts: string[] = [];
-      if (report.succeeded.length > 0) parts.push(`${report.succeeded.length} plan(s) ${actionWord}`);
-      if (report.conflicts.length > 0) parts.push(`${report.conflicts.length} conflit(s)`);
-      if (report.errors.length > 0) parts.push(`${report.errors.length} erreur(s)`);
+      if (report.succeeded.length > 0) parts.push(t("review.resultCount", { count: report.succeeded.length, action: actionWord }));
+      if (report.conflicts.length > 0) parts.push(t("review.bulkConflicts", { conflicts: report.conflicts.length }));
+      if (report.errors.length > 0) parts.push(t("review.errorCount", { count: report.errors.length }));
       const level =
         report.succeeded.length === 0 && report.errors.length > 0
           ? "error"
@@ -452,6 +471,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
     } finally {
       setListReload((n) => n + 1);
       void refresh();
+      decisionLock.current = false;
       setBatchBusy(false);
     }
   };
@@ -467,14 +487,16 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
 
   // Raccourcis clavier de triage : J/K navigation, A accepter, I inbox, R rejeter, E éditer, U annuler.
   useEffect(() => {
-    if (!b || (!current && !lastAppliedJobId)) return;
+    if (!active || !b || (!current && !lastAppliedJobId)) return;
     const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || document.querySelector('[aria-modal="true"]')) return;
       const target = e.target as HTMLElement | null;
       if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) {
         return;
       }
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const key = e.key.toLowerCase();
+      if (e.repeat && !["j", "k"].includes(key)) return;
       if (key === "u" && lastAppliedJobId && typeof b.undoJob === "function") {
         e.preventDefault();
         void runUndo(lastAppliedJobId, true);
@@ -504,7 +526,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [current, b, filteredPending, act, editedPlan, plan, preview, canApprove, lastAppliedJobId, runUndo]);
+  }, [active, current, b, filteredPending, act, editedPlan, plan, preview, canApprove, lastAppliedJobId, runUndo]);
 
   const setEdit = (idx: number, patch: Partial<OpEdit>) =>
     setEdits((prev) => ({ ...prev, [idx]: { ...prev[idx], ...patch } }));
@@ -527,11 +549,11 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
           filteredPending.length > 1 && (
             <button
               className="btn btn-sm"
-              disabled={batchBusy}
+              disabled={batchBusy || decisionBusy}
               onClick={approveHighConfidence}
               title={t("review.autoApplyTitle")}
             >
-              {batchBusy ? "Application…" : "Accepter ≥ 85 %"}
+              {batchBusy ? t("review.applying") : t("review.applyHighConfidence")}
             </button>
           )
         }
@@ -580,7 +602,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
           </div>
         )}
         {filteredPending.length === 0 ? (
-          <div className="callout" style={{ marginTop: 10 }}>
+          <div className="callout" >
             <p>{t("review.noMatch")}</p>
             <button
               type="button"
@@ -608,27 +630,19 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                   onClick={(e) => e.stopPropagation()}
                   onChange={() => toggleSelection(j.id)}
                 />
-                <span className="review-item-label">{j.source.name}</span>
+                <button type="button" className="review-item-label" aria-pressed={j.id === current} title={j.source.name} onClick={() => setSel(j.id)} data-i18n-data>{j.source.name}</button>
                 {j.vault && <span className="review-item-meta">{j.vault}</span>}
               </li>
             ))}
           </ul>
         )}
-        <p className="review-keys">
-          <span><kbd className="kbd">J</kbd>/<kbd className="kbd">K</kbd> {t("review.kbNav")}</span>
-          <span><kbd className="kbd">A</kbd> {t("review.kbAccept")}</span>
-          <span><kbd className="kbd">E</kbd> {t("review.kbEdit")}</span>
-          <span><kbd className="kbd">I</kbd> {t("review.kbInbox")}</span>
-          <span><kbd className="kbd">R</kbd> {t("review.kbReject")}</span>
-          <span><kbd className="kbd">U</kbd> {t("review.kbUndo")}</span>
-        </p>
       </Panel>
       <Panel
         title={t("review.writePlan")}
         help="plan"
         actions={
           current && (
-            <div className="segmented" role="tablist" aria-label={t("review.viewMode")}>
+            <div className="segmented" role="tablist" onKeyDown={navigateTabs} aria-label={t("review.viewMode")}>
               {(
                 [
                   ["preview", t("review.preview")],
@@ -639,7 +653,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                 <button
                   key={id}
                   role="tab"
-                  aria-selected={tab === id}
+                  tabIndex={tab === id ? 0 : -1} aria-selected={tab === id}
                   disabled={!plan}
                   className={tab === id ? "on" : ""}
                   onClick={() => setTab(id)}
@@ -657,49 +671,26 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
               <b>{visibleSelectedIds.length}</b> {t("review.plansSelected")} <Help term="revue-lot" />
             </span>
             <div className="review-bulk-actions">
-              <button type="button" className="btn btn-sm btn-primary" disabled={batchBusy} onClick={() => void runBatch("approve")}>
+              <button type="button" className="btn btn-sm btn-primary" disabled={batchBusy || decisionBusy} onClick={() => void runBatch("approve")}>
                 {t("review.approveSelection")}
               </button>
-              <button type="button" className="btn btn-sm" disabled={batchBusy} onClick={() => void runBatch("send_to_inbox")}>
+              <button type="button" className="btn btn-sm" disabled={batchBusy || decisionBusy} onClick={() => void runBatch("send_to_inbox")}>
                 {t("review.selectionToInbox")}
               </button>
-              <button type="button" className="btn btn-sm btn-danger" disabled={batchBusy} onClick={() => void runBatch("reject")}>
+              <button type="button" className="btn btn-sm btn-danger" disabled={batchBusy || decisionBusy} onClick={() => void runBatch("reject")}>
                 {t("review.rejectSelection")}
               </button>
-              <button type="button" className="btn btn-sm" disabled={batchBusy} onClick={() => setSelectedIds(new Set())}>
+              <button type="button" className="btn btn-sm" disabled={batchBusy || decisionBusy} onClick={() => setSelectedIds(new Set())}>
                 {t("review.clear")}
               </button>
             </div>
           </div>
         )}
-        {current && (
-          <div className="review-bar" role="toolbar" aria-label={t("review.decision")}>
-            <div className="row">
-              <button
-                className="btn btn-primary"
-                disabled={!canApprove}
-                onClick={() => preview && canApprove && act(() => b!.approve(current, editedPlan(), preview.revision), t("review.applied"), current)}
-              >
-                {hasEdits ? t("review.acceptEdited") : "Accepter"}
-              </button>
-              <button
-                className="btn"
-                disabled={!preview}
-                onClick={() => preview && act(() => b!.sendToInbox(current, preview.revision), t("review.inboxed"), current)}
-                title={t("review.inboxTitle")}
-              >
-                {t("review.sendInbox")}
-              </button>
-            </div>
-            <button
-              className="btn btn-danger"
-              onClick={() => act(() => b!.reject(current), t("review.rejected"))}
-              title={t("review.rejectTitle")}
-            >
-              {t("review.reject")}
-            </button>
-          </div>
-        )}
+        {current && <ReviewAgreement vault={currentJob?.vault ?? undefined} name={currentJob?.source.name ?? current} previews={effectivePv}
+          disabled={!preview} canApprove={canApprove} busy={decisionBusy || batchBusy} edited={hasEdits}
+          approve={() => { if (preview && canApprove) void act(() => b!.approve(current, editedPlan(), preview.revision), t("review.applied"), current); }}
+          reject={() => { void act(() => b!.reject(current), t("review.rejected")); }}
+          inbox={() => { if (preview) void act(() => b!.sendToInbox(current, preview.revision), t("review.inboxed"), current); }} />}
         {current && !selectedLoad && <LoadingBlock label={t("review.loadingPlan")} rows={2} />}
         {loadError && (
           <div className="callout warn" role="alert">
@@ -778,8 +769,8 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                 <div className="op-editor">
                   {op.op === "create_note" && (
                     <>
-                      <div className="row" style={{ gap: 10, flexWrap: "wrap" }}>
-                        <label style={{ flex: "2 1 200px" }}>
+                      <div className="review-editor-fields">
+                        <label >
                           <span className="muted">{t("review.title")}</span>
                           <input
                             value={ed.title ?? fmValue(op.frontmatter, "title")}
@@ -787,7 +778,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                           />
                         </label>
                         {allowedFolders.length > 0 && (
-                          <label style={{ flex: "1 1 160px" }}>
+                          <label >
                             <span className="muted">{t("review.targetFolder")}</span>
                             <select
                               value={ed.folder ?? (op.path.includes("/") ? op.path.split("/").slice(0, -1).join("/") : "")}
@@ -843,7 +834,7 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
                     <p className="hint">{t("review.opDirect", { op: opLabel[p.op] ?? p.op })}</p>
                   )}
                   <div className="review-live-diff">
-                    <p className="muted" style={{ fontSize: 12, margin: "0 0 6px" }}>
+                    <p className="muted" >
                       {t("review.liveDiff")} {isValidatingEdits ? t("review.validating") : ""}
                     </p>
                     <ReviewDiffBlock path={displayPath} before={p.before ?? ""} after={previewContent} />
@@ -862,21 +853,6 @@ export function Review({ go, focusJobId, clearFocusJob }: ScreenProps) {
           </div>
         )}
       </Panel>
-    </div>
-  );
-}
-
-function ReviewDiffBlock({ path, before, after }: { path: string; before: string; after: string }) {
-  const { t } = useT();
-  const rows = useMemo(() => diffLines(before, after), [before, after]);
-  return (
-    <div className="diff" role="region" aria-label={t("review.diffFor", { path })}>
-      {rows.map((l, k) => (
-        <div key={k} className={`dl dl-${l.kind}`}>
-          <span className="dl-sign">{l.kind === "add" ? "+" : l.kind === "del" ? "−" : " "}</span>
-          {l.text}
-        </div>
-      ))}
     </div>
   );
 }

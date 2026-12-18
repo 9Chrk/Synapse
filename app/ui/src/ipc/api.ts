@@ -294,10 +294,13 @@ export interface ProfileJson {
 export interface QuestionOption {
   id: string;
   label: string;
+  label_en?: string | null;
 }
 export interface Question {
   id: string;
   question: string;
+  question_en?: string | null;
+  help_en?: string | null;
   kind: "single" | "multi" | "text" | "path" | "number";
   help?: string | null;
   options: QuestionOption[];
@@ -359,7 +362,7 @@ export interface Backend {
   /** Change le profil thermique (persisté dans le profil) et renvoie le nouvel état. */
   setThermalMode(mode: ThermalMode): Promise<ThermalStatus>;
   getProfile(): Promise<string>;
-  saveProfile(toml: string): Promise<void>;
+  saveProfile(toml: string, expected: string): Promise<void>;
   profileJson(): Promise<ProfileJson>;
   saveProfileJson(p: ProfileJson): Promise<void>;
   /** Un dossier est-il un coffre, ou en contient-il plusieurs ? (lecture seule) */
@@ -490,7 +493,7 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     thermalStatus: () => invoke("thermal_status"),
     setThermalMode: (mode) => invoke("set_thermal_mode", { mode }),
     getProfile: () => invoke("get_profile"),
-    saveProfile: (toml) => invoke("save_profile", { toml }),
+    saveProfile: (toml, expected) => invoke("save_profile", { toml, expected }),
     profileJson: () => invoke("profile_json"),
     saveProfileJson: (profile) => invoke("save_profile_json", { profile }),
     detectVaults: (path) => invoke("detect_vaults", { path }),

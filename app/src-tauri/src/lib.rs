@@ -552,11 +552,11 @@ fn get_profile(s: State<'_, ManagedState>) -> R<String> {
 }
 
 #[tauri::command]
-fn save_profile(app_handle: AppHandle, s: State<'_, ManagedState>, toml: String) -> R<()> {
+fn save_profile(app_handle: AppHandle, s: State<'_, ManagedState>, toml: String, expected: String) -> R<()> {
     let app = ready_engine(&s)?;
     let p = Profile::parse(&toml).map_err(e)?;
     let app_cfg = p.app.clone();
-    app.engine.set_profile(p).map_err(e)?;
+    app.engine.set_profile_if_current(p, &expected).map_err(e)?;
     sync_global_shortcuts(&app_handle, &app_cfg);
     restart_daemon(&app)
 }
@@ -938,12 +938,7 @@ fn finish_onboarding(s: State<'_, ManagedState>, answers: BTreeMap<String, Answe
         }
     }
     sy_onboarding::detect_folders(&mut p);
-    app.engine.set_profile(p.clone()).map_err(e)?;
-    for v in &p.vaults {
-        if !cur.vaults.iter().any(|old| old.id == v.id) {
-            app.engine.bootstrap_vault(&v.id).map_err(e)?;
-        }
-    }
+    app.engine.install_onboarding_profile(p.clone(), &cur).map_err(e)?;
     restart_daemon(&app)?;
     if let Some(Answer::Free(need)) = answers.get(sy_onboarding::CUSTOM_NEEDS_ID) {
         if !need.trim().is_empty() {

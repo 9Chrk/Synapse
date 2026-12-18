@@ -29,8 +29,10 @@ export interface ScreenProps {
   go: (s: ScreenId, opts?: { jobId?: string; fromHowto?: HowtoReturn }) => void;
   ascii: boolean;
   setAscii: (v: boolean) => void;
-  liquidGlass?: boolean;
-  setLiquidGlass?: (v: boolean) => void;
+  /** Comptages déjà collectés par le graphe, sans deuxième lecture des coffres. */
+  onVaultCounts?: (vaults: import("./ipc/api").CortexGraphData["vaults"]) => void;
+  activeVault?: string | null;
+  selectVault?: (id: string) => void;
   focusJobId?: string | null;
   clearFocusJob?: () => void;
   /** Étape à restaurer en revenant sur « Comment ça marche ». */

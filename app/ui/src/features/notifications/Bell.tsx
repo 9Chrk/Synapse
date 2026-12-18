@@ -1,4 +1,4 @@
-// Cloche de la barre du haut : compteur, aria-label, annonce `polite` limitée à une par 5 s (§3.9).
+// Cloche de la barre latérale : compteur, aria-label, annonce `polite` limitée à une par 5 s (§3.9).
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "../../components/Icon";
 import { useNotifications } from "./NotificationsProvider";
@@ -6,6 +6,7 @@ import { useT } from "../../i18n";
 
 export const ANNOUNCE_MS = 5000;
 
+/** Affiche la cloche latérale et annonce les compteurs sans répétition excessive. */
 export function Bell() {
   const { open, unseen, centerOpen, openCenter, closeCenter } = useNotifications();
   const { t, lang } = useT();
@@ -31,11 +32,12 @@ export function Bell() {
         className={`btn btn-ghost nbell${unseen ? " hot" : ""}`}
         aria-label={label}
         title={t("notif.bellTitle")}
+        data-tour="notifications"
         aria-haspopup="dialog"
         aria-expanded={centerOpen}
         onClick={() => (centerOpen ? closeCenter() : openCenter())}
       >
-        <Icon name="bell" size={15} />
+        <Icon name="bell" size={18} />
         {open > 0 && <span className="nbell-n">{open}</span>}
       </button>
       <span className="sr-only" role="status" aria-live="polite">{said}</span>

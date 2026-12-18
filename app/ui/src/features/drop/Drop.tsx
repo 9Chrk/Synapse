@@ -6,6 +6,7 @@ import { Empty, Panel, StageBar, StateTag } from "../../components/ui";
 import { Icon, type IconName } from "../../components/Icon";
 import type { ScreenProps } from "../../nav";
 import { Logo } from "../../brand/Logo";
+import { Dither } from "../../ascii/Dither";
 import { fxRipple } from "../../ascii/bus";
 import { recentDrops, splitPaths, timeAgo } from "./model";
 import { translate, useT, type Key, type TFn } from "../../i18n";
@@ -45,16 +46,6 @@ export function dropReportFeedback(
         ? "warn"
         : "ok";
   return { text: parts.join(" · "), level };
-}
-
-/** Rappel du raccourci d'envoi, aligné à droite sous le champ. */
-function Shortcut() {
-  const { t } = useT();
-  return (
-    <span className="dp-key">
-      <span className="kbd">⌘↵</span> {t("drop.toSend")}
-    </span>
-  );
 }
 
 /**
@@ -247,7 +238,7 @@ export function Drop({ go }: ScreenProps) {
 
   const action =
     tab === "files" ? (
-      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+      <div className="row" style={{ gap: "var(--space-2)", flexWrap: "wrap" }}>
         <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => void pickFiles()}>
           {t("drop.browseFiles")}
         </button>
@@ -259,7 +250,7 @@ export function Drop({ go }: ScreenProps) {
       </div>
     ) : tab === "paths" ? (
       <button type="button" className="btn btn-sm btn-primary" disabled={busy || pathList.length === 0} onClick={() => void sendPaths()}>
-        {pathList.length === 0 ? "Ajouter" : `Ajouter ${pathList.length} fichier${pathList.length > 1 ? "s" : ""}`}
+        {pathList.length === 0 ? t("drop.add") : t(pathList.length === 1 ? "drop.addFile" : "drop.addFiles", { n: pathList.length })}
       </button>
     ) : (
       <button type="button" className="btn btn-sm btn-primary" disabled={busy || !text.trim()} onClick={() => void sendText()}>
@@ -310,15 +301,15 @@ export function Drop({ go }: ScreenProps) {
           className={`callout${lastReport.rejected.length > 0 || lastReport.truncated > 0 || lastReport.directories.length > 0 || lastReport.duplicates.length > 0 ? " warn" : ""}`}
           role="status"
           aria-label={t("drop.lastResult")}
-          style={{ marginBottom: 12 }}
+          style={{ marginBottom: "var(--space-3)" }}
         >
-          <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: "var(--space-2)" }}>
             <b>{t("drop.result")}</b>
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => setLastReport(null)}>
               {t("common.close")}
             </button>
           </div>
-          <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+          <ul style={{ margin: "var(--space-2) 0 0", paddingLeft: "var(--space-5)" }}>
             {lastReport.added.length > 0 && (
               <li>
                 <b>{lastReport.added.length} {t("drop.rAdded")}</b>{" "}
@@ -340,7 +331,7 @@ export function Drop({ go }: ScreenProps) {
             {lastReport.rejected.length > 0 && (
               <li>
                 <b>{lastReport.rejected.length} {t("drop.rRejected")}</b>
-                <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+                <ul style={{ margin: "var(--space-1) 0 0", paddingLeft: "var(--space-5)" }}>
                   {lastReport.rejected.map((r, idx) => (
                     <li key={`${r.path}:${idx}`}>
                       <code>{r.path}</code> — {r.reason}
@@ -400,9 +391,10 @@ export function Drop({ go }: ScreenProps) {
                   }
                 }}
               >
-                <Logo size={44} />
+                <Dither active={over || busy} />
+                <Logo size={52} />
                 <span className="dp-title">{over ? t("drop.zoneRelease") : t("drop.zoneIdle")}</span>
-                <span className="dp-sub">{over ? `Destination : ${target}` : "PDF, Word, PPTX, XLSX, EPUB, Jupyter, BibTeX, EML, Markdown, images, audio…"}</span>
+                <span className="dp-sub">{over ? t("drop.destination", { target }) : t("drop.formats")}</span>
                 {!over && <span className="dp-sub">{t("drop.zoneHint")}</span>}
                 {!over && (
                   <span className="dp-safe">
@@ -429,8 +421,8 @@ export function Drop({ go }: ScreenProps) {
                   spellCheck={false}
                 />
                 <span className="dp-help">
-                  {pathList.length === 0 ? t("drop.pathsHint") : `${pathList.length} chemin${pathList.length > 1 ? "s" : ""} reconnu${pathList.length > 1 ? "s" : ""}`}
-                  <Shortcut />
+                  {pathList.length === 0 ? t("drop.pathsHint") : t("drop.pathsRecognized", { n: pathList.length })}
+
                 </span>
               </div>
             )}
@@ -461,8 +453,8 @@ export function Drop({ go }: ScreenProps) {
                   onKeyDown={(e) => onSubmitKey(e, () => void sendText())}
                 />
                 {/^https:\/\/\S+$/i.test(text.trim()) && (
-                  <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <div className="row" style={{ alignItems: "center", gap: 8 }}>
+                  <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap" }}>
+                    <div className="row" style={{ alignItems: "center", gap: "var(--space-2)" }}>
                       <span className={allowUrlFetch === false ? "tag tag-warn" : "tag tag-ok"} data-testid="url-badge">
                         {t("drop.httpsUrl")}
                       </span>
@@ -472,7 +464,7 @@ export function Drop({ go }: ScreenProps) {
                           : t("drop.webReady")}
                       </span>
                     </div>
-                    <div className="row" style={{ alignItems: "center", gap: 8 }}>
+                    <div className="row" style={{ alignItems: "center", gap: "var(--space-2)" }}>
                       {allowUrlFetch === false && (
                         <button type="button" className="btn btn-sm" onClick={() => go("settings")}>
                           {t("drop.enableInSettings")}
@@ -503,7 +495,7 @@ export function Drop({ go }: ScreenProps) {
                 )}
                 <span className="dp-help">
                   {text ? t("drop.chars", { n: text.length.toLocaleString(locale) }) : t("drop.secretsMasked")}
-                  <Shortcut />
+
                 </span>
               </div>
             )}

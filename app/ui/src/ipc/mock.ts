@@ -437,7 +437,7 @@ export function mockBackend(): Backend {
     },
     recoveryStatus: async () => null,
     readRawProfile: async () => b.getProfile(),
-    repairProfile: async (toml) => b.saveProfile(toml),
+    repairProfile: async (toml) => b.saveProfile(toml, await b.getProfile()),
     setPause: async (scope, p) => {
       if ("scope" in scope && scope.scope === "global") paused = p;
       emit({ type: "pause_changed", scope, paused: p });

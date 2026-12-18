@@ -61,6 +61,7 @@ const SHORT: Record<string, Key> = {
   structure: "onb.shortStructure",
   llm_mode: "onb.shortLlmMode",
   api_provider: "onb.shortApiProvider",
+  api_model: "onb.shortApiModel",
   agent_choice: "onb.shortAgentChoice",
   local_model: "onb.shortLocalModel",
   sensitivity: "onb.shortSensitivity",
@@ -196,6 +197,7 @@ export const SECTION_OF: Record<string, string> = {
   automation: "vaults",
   llm_mode: "models",
   api_provider: "models",
+  api_model: "models",
   agent_choice: "models",
   local_model: "models",
   budget: "models",
@@ -234,8 +236,10 @@ export function nextSteps(answers: Record<string, Answer>, t: TFn = frT): NextSt
     const a = answers[id];
     return Array.isArray(a) ? a[0] : a?.trim() || undefined;
   };
-  const steps: NextStep[] = [{ go: "drop", title: t("onb.nsDrop"), sub: t("onb.nsDropSub") }];
+  const steps: NextStep[] = [];
   if (pick("llm_mode") === "api") steps.push({ go: "models", title: t("onb.nsKey"), sub: t("onb.nsKeySub") });
+  if (["local", "agent"].includes(pick("llm_mode") ?? "")) steps.push({ go: "models", title: t("onb.nsTest"), sub: t("onb.nsTestSub") });
+  steps.push({ go: "drop", title: t("onb.nsDrop"), sub: t("onb.nsDropSub") });
   if (!pick("watch_dir")) steps.push({ go: "watch", title: t("onb.nsWatch"), sub: t("onb.nsWatchSub") });
   steps.push({ go: "vaults", title: t("onb.nsVault"), sub: t("onb.nsVaultSub") });
   return steps.slice(0, 3);

@@ -44,6 +44,47 @@ describe("Search (SY-59)", () => {
     localStorage.clear();
   });
 
+  it("affiche en premier les meilleures réponses et permet de les parcourir sans effacer la requête", async () => {
+    const hits = [hit("Personal", "Algèbre"), hit("Personal", "Géométrie")];
+    state.store = {
+      status: { vaults: [["Personal", "/v/perso"]], allowed_hosts: [] },
+      toast: vi.fn(),
+      b: { searchNotes: vi.fn(async () => hits) },
+    };
+    const host = document.createElement("div");
+    host.className = "content";
+    document.body.append(host);
+    const root = createRoot(host);
+    /** Envoie la touche au contrôle actif sans passer par les raccourcis globaux. */
+    const press = async (target: HTMLElement, key: string) => {
+      await act(async () => { target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); });
+    };
+    try {
+      await act(async () => { root.render(<Search go={vi.fn()} ascii={false} setAscii={vi.fn()} />); });
+      const input = () => host.querySelector<HTMLTextAreaElement>("#search-q")!;
+      await act(async () => { setText(input(), "maths"); });
+      host.scrollTop = 300;
+      await press(input(), "Enter");
+      expect(host.scrollTop).toBe(0);
+      const results = host.querySelectorAll<HTMLButtonElement>(".hit-open");
+      expect(results).toHaveLength(2);
+      input().setSelectionRange(1, 1);
+      await press(input(), "ArrowDown");
+      expect(document.activeElement).toBe(input());
+      input().setSelectionRange(5, 5);
+      await press(input(), "ArrowDown");
+      expect(document.activeElement).toBe(results[0]);
+      await press(results[0], "ArrowDown");
+      expect(document.activeElement).toBe(results[1]);
+      await press(results[1], "Escape");
+      expect(document.activeElement).toBe(input());
+      expect(input().value).toBe("maths");
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+    }
+  });
+
   it("affiche le mode de recherche rapporté par le moteur (T-009)", async () => {
     const searchNotesReport = vi.fn(async () => ({ mode: "hybrid" as const, hits: [hit("Personal", "Note sémantique")] }));
     state.store = {

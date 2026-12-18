@@ -62,6 +62,35 @@ function makeProfile(): ProfileJson {
 }
 
 describe("Routing review.model preservation, preset refresh & error fallback (SY-108)", () => {
+  it("affiche une erreur récupérable lorsque la simulation échoue", async () => {
+    const routeTest = vi.fn(async () => { throw new Error("unavailable"); });
+    state.store = {
+      toast: vi.fn(),
+      b: { profileJson: async () => makeProfile(), listPresets: async () => [], routeTest, explainRoute: vi.fn(async () => { throw new Error("unavailable"); }) },
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => { root.render(<Routing go={vi.fn()} ascii={false} setAscii={vi.fn()} />); });
+      const form = host.querySelector<HTMLFormElement>(".sim-form")!;
+      const input = form.querySelector("input")!;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "notes.md");
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => { form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+      expect(routeTest).toHaveBeenCalledWith("notes.md", "");
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain("Le test a échoué");
+      expect(form.querySelector("button")?.disabled).toBe(false);
+      await act(async () => { form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
+      expect(routeTest).toHaveBeenCalledTimes(2);
+    } finally {
+      await act(async () => { root.unmount(); });
+      host.remove();
+    }
+  });
+
   it("préserve review.model et review.mode lors du changement de fournisseur relecteur", async () => {
     const saveProfileJson = vi.fn(async () => {});
     state.store = {

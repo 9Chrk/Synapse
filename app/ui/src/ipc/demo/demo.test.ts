@@ -19,6 +19,16 @@ describe("backend de démo", () => {
     expect(hits[0].snippet).toContain(">>> ");
   });
 
+  it("scénario de présentation : un traitement et deux décisions reproductibles", async () => {
+    const b = demoBackend("?scenario=showcase");
+    const { counts } = await b.status();
+    expect(counts).toMatchObject({ queued: 2, running: 1, needs_review: 2 });
+    expect(counts.failed ?? 0).toBe(0);
+    expect((await b.listJobs("running"))[0].stage).toBe("distill");
+    const [item] = await b.listJobs("needs_review");
+    expect((await b.reviewSnapshot(item.id))[0].length).toBeGreaterThan(0);
+  });
+
   it("scénario empty : tout est vide", async () => {
     const b = demoBackend("?scenario=empty");
     expect(await b.listJobs()).toEqual([]);
@@ -91,4 +101,17 @@ describe("backend de démo", () => {
     expect(seen).toContain("job_updated");
     off();
   });
+});
+
+it("reflète le coffre, le moteur, le budget et la langue au premier lancement", async () => {
+  const b = demoBackend("?scenario=empty&vaults=0");
+  expect((await b.status()).vaults).toEqual([]);
+  await b.finishOnboarding({ vault_path: "~/Notes", llm_mode: ["api"], api_provider: ["mistral"], api_model: "example-v1", budget: "2,5", language: ["en"] });
+  const p = await b.profileJson();
+  expect(p.app.language).toBe("en");
+  expect(p.providers.map((x) => x.model_fast)).toEqual(["example-v1"]);
+  expect(p.llm.monthly_budget).toBe(2.5);
+  expect(p.llm.routing.distill).toBe("mistral");
+  expect(p.watchers).toEqual([]);
+  expect((await b.status()).vaults).toEqual([["main", "~/Notes", true]]);
 });

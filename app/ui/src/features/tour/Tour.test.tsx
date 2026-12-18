@@ -21,7 +21,36 @@ function mockRect(el: HTMLElement, rect: { left: number; top: number; width: num
 }
 
 describe("Tour spotlight fluidity", () => {
+  it("garde Tab dans la visite et accepte flèches et Échap", async () => {
+    document.documentElement.style.setProperty("--motion-tour-wait", "3000ms");
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const onNext = vi.fn();
+    const onPrev = vi.fn();
+    const onSkip = vi.fn();
+    try {
+      await act(async () => { root.render(<Tour index={0} onPrev={onPrev} onNext={onNext} onSkip={onSkip} go={vi.fn()} />); });
+      const buttons = Array.from(host.querySelectorAll<HTMLButtonElement>("button:not(:disabled)"));
+      buttons.at(-1)!.focus();
+      await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true })); });
+      expect(document.activeElement).toBe(buttons[0]);
+      await act(async () => {
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+        window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      });
+      expect(onNext).toHaveBeenCalledOnce();
+      expect(onPrev).toHaveBeenCalledOnce();
+      expect(onSkip).toHaveBeenCalledOnce();
+    } finally {
+      await act(async () => { root.unmount(); });
+      host.remove();
+    }
+  });
+
   it("garde le projecteur monté et active .is-morphing entre deux étapes sans clignotement", async () => {
+    document.documentElement.style.setProperty("--motion-slow", "420ms");
     const page = document.createElement("div");
     page.setAttribute("data-screen-ready", "home");
     const nav = document.createElement("div");
@@ -33,6 +62,7 @@ describe("Tour spotlight fluidity", () => {
     page.append(nav, stats);
     document.body.append(page);
 
+    document.documentElement.style.setProperty("--motion-tour-wait", "3000ms");
     const host = document.createElement("div");
     document.body.append(host);
     const root = createRoot(host);

@@ -53,7 +53,7 @@ describe("revue d’un plan", () => {
     document.body.append(host);
     const root = createRoot(host);
     const press = (key: string) => window.dispatchEvent(new KeyboardEvent("keydown", { key }));
-    const accept = () => Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Accepter");
+    const accept = () => Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Appliquer →");
 
     try {
       await act(async () => { root.render(<Review go={vi.fn()} ascii={false} setAscii={vi.fn()} />); });
@@ -105,7 +105,7 @@ describe("revue d’un plan", () => {
 
     try {
       await act(async () => { root.render(<Review go={vi.fn()} ascii={false} setAscii={vi.fn()} />); });
-      const batchBtn = Array.from(host.querySelectorAll("button")).find((btn) => btn.textContent?.includes("Accepter ≥ 85 %"));
+      const batchBtn = Array.from(host.querySelectorAll("button")).find((btn) => btn.textContent?.includes("Appliquer ≥ 85 %"));
       expect(batchBtn).toBeTruthy();
 
       await act(async () => { batchBtn!.click(); });
