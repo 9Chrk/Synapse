@@ -37,13 +37,26 @@ export async function runJourneys({ batch, url, images, dir, report }) {
     const exists = (selector) => "!!document.querySelector(" + JSON.stringify(selector) + ")";
     await visit("onboarding", "empty&vaults=0", false);
     await check("start", [], exists("#q-vault_path") + " && " + exists(".onb-actions .btn-primary:enabled"));
+    await check("english", [["click", ".onb-lang [lang=en]"]], "document.querySelector('#q-vault_path')?.textContent.includes('Where') && " + exists(".onb-actions .btn-primary:enabled"));
     await check("parent", [["fill", ".onb-input", "~/Obsidian"]], exists(".onb-vp-list") + " && " + exists(".onb-actions .btn-primary:disabled"));
     await check("selected", [["click", ".onb-vp-row input"]], exists(".onb-actions .btn-primary:enabled") + " && " + exists(".onb-vp-row.on"));
     const questions = ["usage", "structure", "llm_mode", "local_model", "sensitivity", "automation", "file_types", "watch_dir", "language", "budget", "custom_needs"];
     for (const id of questions) {
       await check("step-" + id, [["click", ".onb-actions .btn-primary"]], exists("#q-" + id));
+      if (id === "llm_mode") {
+        await check("api", [["click", ".onb-options label:nth-child(2)"], ["click", ".onb-actions .btn-primary"]], exists("#q-api_provider") + " && " + exists(".onb-actions .btn-primary:disabled"));
+        await check("model", [["click", ".onb-options label:first-child"], ["click", ".onb-actions .btn-primary"]], exists("#q-api_model") + " && " + exists(".onb-actions .btn-primary:disabled"));
+        await check("model-invalid", [["fill", ".onb-input", "model with spaces"]], exists("#question-error") + " && " + exists(".onb-actions .btn-primary:disabled"));
+        await check("model-valid", [["fill", ".onb-input", "provider/example"]], exists(".onb-actions .btn-primary:enabled"));
+        await check("switch-provider", [["click", ".onb-actions .btn-ghost"], ["wait", "#q-api_provider"], ["click", ".onb-options label:nth-child(2)"], ["click", ".onb-actions .btn-primary"]], exists("#q-api_model") + " && " + exists(".onb-actions .btn-primary:disabled"));
+        await check("back-to-local", [["click", ".onb-actions .btn-ghost"], ["wait", "#q-api_provider"], ["click", ".onb-actions .btn-ghost"], ["wait", "#q-llm_mode"], ["click", ".onb-options label:first-child"]], exists("input[name=llm_mode]:checked"));
+      }
+      if (id === "budget") {
+        await check("budget-invalid", [["fill", ".onb-input", "-1"]], exists("#question-error") + " && " + exists(".onb-actions .btn-primary:disabled"));
+        await check("budget-valid", [["fill", ".onb-input", "2,50"]], exists(".onb-actions .btn-primary:enabled"));
+      }
     }
-    await check("ready", [["click", ".onb-actions .btn-primary"]], exists(".onb-done") + " && " + exists(".sidebar"));
+    await check("ready", [["click", ".onb-actions .btn-primary"]], exists(".onb-done") + " && " + exists(".sidebar") + " && document.documentElement.lang === 'en'");
     await check("tour-1", [["click", ".onb-actions .btn-primary"]], exists(".tour-spot"));
     const [count] = await batch([["eval", "Number(document.querySelector('.tour-count').textContent.split('/').pop())"]]);
     if (!Number.isInteger(count.result) || count.result < 2 || count.result > 60) throw new Error("Nombre d’étapes invalide");

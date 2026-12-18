@@ -3,6 +3,7 @@
 // Les mutations (approuver, rejeter, réessayer, pause, purge, coffres…) modifient l'état et émettent
 // les événements correspondants ; un petit moteur simulé fait avancer les tâches en cours.
 import type { Backend, LintReport, PricingFile, ProfileJson, Question, RouteDecision, SearchHit, UsageBreakdown, VaultCandidate, VaultDetection } from "../api";
+import { firstRun } from "./firstRun";
 import { refsOf } from "../../features/vaults/model";
 import { MOCK_QUESTIONNAIRE } from "../mock-questionnaire";
 import { MOCK_PRESETS, applyMockPreset, presetDiff, presetInfo, presetOf } from "../mockPresets";
@@ -1068,14 +1069,11 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       }
       return { vaults, nodes, edges, total_notes: w.notes.length, truncated: w.notes.length > cap, ambiguous_links: 0, unresolved_links: 0 };
     },
+    pickFolder: async () => "~/Obsidian/Perso",
     questionnaire: async () => questions,
     detectAgentBrain: async () => null,
     finishOnboarding: async (answers) => {
-      if (!w.profile.vaults.length) {
-        const raw = answers.vault_path;
-        const path = (Array.isArray(raw) ? raw[0] : raw) || "~/Obsidian/Main";
-        w.profile = { ...w.profile, default_vault: "main", vaults: [{ id: "main", path, archive_dir: "99-Archives", inbox_dir: "00-Inbox", sensitivity: "private", policy: "review", auto_threshold: 0.8, git_snapshot: false, gardened: true, folders: { "00-Inbox": {} } }] };
-      }
+      if (!w.profile.vaults.length) w.profile = firstRun(w.profile, answers);
       return null;
     },
     scanVaultPath: async (path) => {

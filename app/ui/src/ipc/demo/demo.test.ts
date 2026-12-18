@@ -102,3 +102,16 @@ describe("backend de démo", () => {
     off();
   });
 });
+
+it("reflète le coffre, le moteur, le budget et la langue au premier lancement", async () => {
+  const b = demoBackend("?scenario=empty&vaults=0");
+  expect((await b.status()).vaults).toEqual([]);
+  await b.finishOnboarding({ vault_path: "~/Notes", llm_mode: ["api"], api_provider: ["mistral"], api_model: "example-v1", budget: "2,5", language: ["en"] });
+  const p = await b.profileJson();
+  expect(p.app.language).toBe("en");
+  expect(p.providers.map((x) => x.model_fast)).toEqual(["example-v1"]);
+  expect(p.llm.monthly_budget).toBe(2.5);
+  expect(p.llm.routing.distill).toBe("mistral");
+  expect(p.watchers).toEqual([]);
+  expect((await b.status()).vaults).toEqual([["main", "~/Notes", true]]);
+});
