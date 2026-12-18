@@ -11,7 +11,7 @@ export const TOUR_UI_EN = {
 export const TOUR_TEXT_EN: Record<string, { title: string; body: string }> = {
   nav: {
     title: "The menu, on the left",
-    body: "Screens are grouped by use: Home, Search, Drop, then Activity, Configuration and Settings. Click a name to go there, or use ⌘ + a digit.",
+    body: "The menu brings together Home, Search and Drop, then your activity. Open Settings to configure vaults, models and watched folders.",
   },
   home: {
     title: "The dashboard",
@@ -27,11 +27,11 @@ export const TOUR_TEXT_EN: Record<string, { title: string; body: string }> = {
   },
   review: {
     title: "You approve before anything is written",
-    body: "Nothing enters your vault without your consent: you see the plan, you accept or reject. What you accept stays undoable in the history.",
+    body: "Home highlights notes to check. Open review to read the changes and accept or reject. Depending on the vault policy, some notes can be applied automatically.",
   },
   vaults: {
     title: "Your vaults",
-    body: "Here you find your Obsidian vaults: their quality, their links, and the gardening that tidies the graph for you.",
+    body: "In Settings, find your Obsidian vaults, their writing policies and the tools that maintain their links.",
   },
   routing: {
     title: "Rules and ready-made rules",
@@ -55,7 +55,15 @@ export const TOUR_TEXT_EN: Record<string, { title: string; body: string }> = {
   },
   palette: {
     title: "Quick search",
-    body: "Press ⌘K (or Ctrl+K) to go anywhere or run an action without touching the mouse.",
+    body: "Open this command in the sidebar, or press ⌘K (Ctrl+K). Find a screen or run an action from your keyboard.",
+  },
+  pause: {
+    title: "A pause within reach",
+    body: "At the bottom of the menu, pause or resume processing. Files stay in the queue until you resume.",
+  },
+  notifications: {
+    title: "Your notifications",
+    body: "The bell at the bottom of the menu gathers events and actions that need your attention.",
   },
   "cli-updates": {
     title: "The CLI and updates",
@@ -63,6 +71,6 @@ export const TOUR_TEXT_EN: Record<string, { title: string; body: string }> = {
   },
   settings: {
     title: "Settings",
-    body: "Theme, animated background, starting questionnaire… And if you want to see this tour again, you can restart it here anytime.",
+    body: "Configure everything here: vaults, sources, models, appearance and the starting questionnaire. After your first launch, you can also restart this tour.",
   },
 };
