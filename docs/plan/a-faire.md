@@ -68,7 +68,7 @@ flowchart LR
 
 ## En cours
 
-<!-- Aucune tâche en cours. -->
+- [~] T-018 · Décliner la DA 1.4 sur tous les écrans et vérifier les parcours de bout en bout — branche `9chrk/feat/t-018-synapse-ui` · depuis 2026-12-18 14:21
 
 ---
 
@@ -77,8 +77,8 @@ flowchart LR
 ## Vague 3 — Finition Pixel-Perfect, Accessibilité, Performance & Distribution (V3)
 
 ### T-018 · Audit & polish Pixel-Perfect UI (16 écrans, thèmes, responsive, zéro warning build)
-- statut : à faire
-- propriétaire : —
+- statut : voir « En cours » et le journal de progression
+- propriétaire : branche dédiée à la refonte
 - dépend de : T-002, T-003 (T-004, T-011, T-014, T-016 faits)
 - phase : 6
 - critère de fin : zéro warning au `npm --prefix app/ui run build` (warning `INEFFECTIVE_DYNAMIC_IMPORT` de `Palette.tsx` corrigé) ; les 16 écrans sont cohérents et sans défaut visuel de `720×520` à `2560×1440` en mode clair, sombre et `prefers-reduced-motion: reduce` ; zéro couleur/espacement magique hors `tokens.css` ; tests Vitest verts

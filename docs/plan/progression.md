@@ -44,3 +44,4 @@
 - **Vérifié** : `./scripts/check-boundaries.sh`, `npm --prefix app/ui run typecheck`, `npm --prefix app/ui test -- --run` (63 fichiers / 350 tests verts) et `npm --prefix app/ui run build` verts.
 - **Constats** : C-001 résolu (31 fichiers UI commités dans la même PR) ; ouverts : C-002 (`presets/` manquant en release CLI), C-003 (pull distant sauté sans commit local dans `backup.rs`), C-004 (`Accueil ULB` dans `courses.rs` et `INSTALL.md` legacy).
 - **Suite** : exécuter `T-001` à `T-011` en branches/PR dédiées (agents cloud).
+- 2026-12-18 14:21 · prise : T-018 · Décliner la DA 1.4 sur tous les écrans et vérifier les parcours de bout en bout (branche `9chrk/feat/t-018-synapse-ui`)
