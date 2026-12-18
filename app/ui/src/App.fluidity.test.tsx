@@ -20,7 +20,6 @@ const storeState = vi.hoisted(() => ({
 vi.mock("./store", () => ({ useSy: () => storeState.store, useSyMaybe: () => storeState.store }));
 vi.mock("./ascii/AsciiBackground", () => ({ AsciiBackground: () => null }));
 vi.mock("./components/Splash", () => ({ Splash: () => null }));
-vi.mock("./components/Grain", () => ({ Grain: () => null }));
 vi.mock("./components/Live", () => ({ Ticker: () => null, Toasts: () => null }));
 vi.mock("./features/notifications/NotificationsProvider", () => ({
   NotificationsProvider: ({ children }: { children: unknown }) => children,

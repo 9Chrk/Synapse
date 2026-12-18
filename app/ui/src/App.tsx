@@ -1,21 +1,17 @@
-import { Component, lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { navigateTabs } from "./components/tabs";
+import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AsciiBackground } from "./ascii/AsciiBackground";
 import { fxRipple, fxSweep } from "./ascii/bus";
 import { useSy } from "./store";
-import { fmtCost, fmtTokens, isTauri } from "./ipc/api";
-import { PAGES, SECTIONS, findPage, tabsOf, type HowtoReturn, type ScreenId, type Section } from "./nav";
+import { type CortexGraphData, isTauri } from "./ipc/api";
+import { PAGES, findPage, tabsOf, type HowtoReturn, type ScreenId } from "./nav";
 import { Palette } from "./components/Palette";
 import { Splash } from "./components/Splash";
-import { Grain } from "./components/Grain";
 import { Ticker, Toasts } from "./components/Live";
 import { Logo } from "./brand/Logo";
-import { Icon } from "./components/Icon";
 import { useT } from "./i18n";
-import { modKey } from "./platform";
 import { Decode } from "./components/Decode";
 import { LoadingBlock } from "./components/ui";
-import { installSpotlight } from "./components/spotlight";
-import { applyLiquidGlass, readLiquidGlass, writeLiquidGlass } from "./design/material";
 import { Dashboard } from "./features/dashboard/Dashboard";
 import { Search } from "./features/search/Search";
 const Onboarding = lazy(() => import("./features/onboarding/Onboarding").then((m) => ({ default: m.Onboarding })));
@@ -24,8 +20,9 @@ import { TOUR_STEPS } from "./features/tour/steps";
 import * as tourEngine from "./features/tour/tourEngine";
 import { NotificationsProvider, useNotifications } from "./features/notifications/NotificationsProvider";
 import { NotificationCenter } from "./features/notifications/NotificationCenter";
-import { Bell } from "./features/notifications/Bell";
-import { isSidebarToggle, readPref, toggleIn, usePref, visiblePages } from "./components/collapse";
+import { Sidebar, useRail } from "./components/Sidebar";
+import { AppearanceProvider } from "./design/appearance";
+import { isSidebarToggle, readPref, usePref } from "./components/collapse";
 import { RecoveryView } from "./components/RecoveryView";
 import { dropReportFeedback } from "./features/drop/Drop";
 import { UpdateBanner } from "./features/updates/UpdateBanner";
@@ -68,7 +65,7 @@ function ScreenFailed() {
 
 function Shell() {
   const notif = useNotifications();
-  const { status, scene, b, globalPaused, jobs, tourRequest, toast, setHover, startupError, retryStartup, ready, recovery } = useSy();
+  const { status, scene, b, globalPaused, refresh, tourRequest, toast, setHover, startupError, retryStartup, ready, recovery } = useSy();
   const [screen, setScreen] = useState<ScreenId>(() => {
     const s = readPref("sy.screen", "home");
     return PAGES.some((p) => p.id === s) ? s : "home";
@@ -85,17 +82,26 @@ function Shell() {
   const [paletteQuery, setPaletteQuery] = useState("");
   const L = useT();
   const t = L.t;
-  const MOD = modKey();
-  const [ascii, setAscii] = useState<boolean>(() => readPref("sy.ascii", true));
-  const [liquidGlass, setLiquidGlassState] = useState<boolean>(() => readLiquidGlass());
-  const setLiquidGlass = useCallback((v: boolean) => {
-    setLiquidGlassState(v);
-    writeLiquidGlass(v);
-    applyLiquidGlass(v);
-  }, []);
-  useEffect(() => {
-    applyLiquidGlass(liquidGlass);
-  }, [liquidGlass]);
+  const [ascii, setAscii] = usePref("sy.ascii", true);
+  const [notes, setNotes] = useState<CortexGraphData["vaults"]>([]);
+  const [vault, setVault] = usePref<string | null>("sy.vaults.sel", null);
+  const [adding, setAdding] = useState(false);
+  const [pausing, setPausing] = useState(false);
+  const pendingPause = useRef(false);
+  const togglePause = useCallback(async () => {
+    if (!b || pendingPause.current) return;
+    pendingPause.current = true;
+    setPausing(true);
+    try {
+      await b.setPause({ scope: "global" }, !globalPaused);
+      await refresh();
+    } catch (error) {
+      toast(String(error), "error");
+    } finally {
+      pendingPause.current = false;
+      setPausing(false);
+    }
+  }, [b, globalPaused, refresh, toast]);
   const [tour, setTour] = useState<tourEngine.TourState>(tourEngine.idle);
   const hadFirstRun = useRef(false);
   useEffect(() => {
@@ -109,25 +115,7 @@ function Shell() {
   const tourNext = useCallback(() => (tour.index >= totalTour - 1 ? endTour("done") : setTour((t) => tourEngine.next(t, totalTour))), [tour.index, totalTour, endTour]);
   const tourPrev = useCallback(() => setTour((t) => tourEngine.prev(t)), []);
   const tourSkip = useCallback(() => endTour("skipped"), [endTour]);
-  // barre latérale réduite en icônes (⌘B / ⌘\) et sections repliées : mémorisées
-  const [collapsed, setCollapsed] = usePref<boolean>("sy.side.collapsed", false);
-  const [folded, setFolded] = usePref<string[]>("sy.nav.folded", []);
-  const [opening, setOpening] = useState<string | null>(null);
-  const [sideAnim, setSideAnim] = useState(false);
-  const animTimer = useRef<number | undefined>(undefined);
-  const toggleSide = useCallback(() => {
-    setCollapsed((c) => !c);
-    setSideAnim(true);
-    window.clearTimeout(animTimer.current);
-    animTimer.current = window.setTimeout(() => setSideAnim(false), 260);
-  }, [setCollapsed]);
-  const toggleSection = (id: string) => {
-    setOpening(folded.includes(id) ? id : null);
-    setFolded((f) => toggleIn(f, id));
-  };
-
-  useEffect(() => installSpotlight(), []);
-
+  const { collapsed, toggleSide } = useRail();
   const screenRef = useRef(screen);
   screenRef.current = screen;
   const clearFocusJob = useCallback(() => setFocusJobId(null), []);
@@ -145,6 +133,7 @@ function Shell() {
       } else if (s === "howto") {
         setHowtoReturn(null);
       }
+      if (s !== "vaults") setAdding(false);
       setScreen(s);
       if (s === "home") setMountedHome(true);
       if (s === "search") setMountedSearch(true);
@@ -169,15 +158,16 @@ function Shell() {
     };
   }, [go]);
 
+  const dropEnabled = ready && !recovery && Boolean(status?.vaults.length);
   // Glisser-déposer global Tauri : actif sur tous les écrans (hors `Drop` qui gère son ciblage coffre).
   useEffect(() => {
-    if (!isTauri() || !b) return;
+    if (!isTauri() || !b || !dropEnabled) return;
     let un: (() => void) | undefined;
     let gone = false;
     import("@tauri-apps/api/webview").then(({ getCurrentWebview }) =>
       getCurrentWebview()
         .onDragDropEvent((e) => {
-          if (screenRef.current === "drop") return;
+          if (gone || screenRef.current === "drop") return;
           const p = e.payload;
           if (p.type === "enter" || p.type === "over") {
             setGlobalDrag(true);
@@ -203,23 +193,32 @@ function Shell() {
       gone = true;
       un?.();
       setGlobalDrag(false);
+      setHover(false);
     };
-  }, [b, setHover, toast]);
+  }, [b, dropEnabled, setHover, toast, t]);
 
   useEffect(() => {
     try {
       localStorage.setItem("sy.screen", JSON.stringify(screen));
-      localStorage.setItem("sy.ascii", JSON.stringify(ascii));
     } catch {
       /* stockage indisponible : préférence non mémorisée */
     }
-  }, [screen, ascii]);
+  }, [screen]);
 
+  const firstRun = status !== null && status.vaults.length === 0;
   const { centerOpen, openCenter, closeCenter } = notif;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.metaKey || e.ctrlKey;
       const inField = e.target instanceof HTMLElement && ["INPUT", "TEXTAREA", "SELECT"].includes(e.target.tagName);
+      if (firstRun || e.defaultPrevented || e.isComposing) return;
+      const dialog = document.querySelector('[aria-modal="true"]');
+      if (dialog?.matches(".palette:not(.palette-confirm)") && e.key === "Escape") {
+        setPalette(false);
+        return;
+      }
+      if (dialog && !(mod && e.key.toLowerCase() === "k" && dialog.matches(".palette:not(.palette-confirm)"))
+        && !(mod && e.shiftKey && e.key.toLowerCase() === "n" && dialog.matches(".nc"))) return;
       if (isSidebarToggle(e)) {
         e.preventDefault();
         toggleSide();
@@ -238,7 +237,7 @@ function Shell() {
         else openCenter();
       } else if (mod && e.shiftKey && e.key.toLowerCase() === "p") {
         e.preventDefault();
-        b?.setPause({ scope: "global" }, !globalPaused);
+        void togglePause();
       } else if (mod && !e.shiftKey && !e.altKey) {
         const key = e.key.toLowerCase();
         // Laisse ⌘F natif libre dans les champs de saisie (sauf hors champ).
@@ -252,21 +251,14 @@ function Shell() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [b, globalPaused, go, centerOpen, openCenter, closeCenter, toggleSide, L]);
+  }, [firstRun, go, centerOpen, openCenter, closeCenter, toggleSide, togglePause, L]);
 
-  const tokensToday = status?.providers.reduce((a, p) => a + p.tokens_today, 0) ?? 0;
-  const costToday = status?.providers.reduce((a, p) => a + p.cost_today, 0) ?? 0;
-  const review = status ? (status.counts.needs_review ?? 0) : jobs.filter((j) => j.state === "needs_review").length;
-  const running = status
-    ? (status.counts.running ?? 0) + (status.counts.queued ?? 0)
-    : jobs.filter((j) => j.state === "running" || j.state === "queued").length;
   const { page, section } = findPage(screen);
   const Current = page.C;
   // un onglet (Machine, Sécurité) allume son parent dans le menu
   const menuId = page.parent ?? page.id;
   const tabs = tabsOf(page.id);
   const head = tabs[0] ?? page;
-  const firstRun = status !== null && status.vaults.length === 0;
   useEffect(() => {
     if (firstRun) {
       hadFirstRun.current = true;
@@ -295,57 +287,10 @@ function Shell() {
     if (page.id === "search") setMountedSearch(true);
     if (contentRef.current) contentRef.current.scrollTop = 0;
   }, [page.id]);
-  const counts: Record<string, number> = { review, queue: running };
-
-  // le surlignage de l'élément actif glisse d'une entrée à l'autre (au lieu de sauter)
-  const sideScroll = useRef<HTMLDivElement>(null);
-  const [glide, setGlide] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
-  useLayoutEffect(() => {
-    const box = sideScroll.current;
-    const el = box?.querySelector<HTMLElement>(".nav.active");
-    setGlide(el ? { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight } : null);
-  }, [menuId, collapsed, folded]);
-
-  const renderSection = (s: Section) => {
-    const isFolded = folded.includes(s.id);
-    const pages = visiblePages(s.pages, isFolded, menuId, collapsed);
-    const listId = `nav-${s.id}`;
-    return (
-      <div key={s.id} className="nav-section" role="group" aria-label={L.section(s) || L.t(s.foot ? "shell.settingsGroup" : "section.start")}>
-        {s.label && (
-          <button className="nav-head" aria-expanded={!isFolded} aria-controls={listId} onClick={() => toggleSection(s.id)} title={L.t(isFolded ? "shell.unfoldSection" : "shell.foldSection")}>
-            {L.section(s)}
-            <Icon name="chevron" size={12} className="chev" />
-          </button>
-        )}
-        <div id={listId} className={`nav-pages${opening === s.id ? " opening" : ""}`} onAnimationEnd={() => setOpening(null)}>
-          {pages.map((p) => (
-            <button
-              key={p.id}
-              className={`nav ${menuId === p.id ? "active" : ""}`}
-              data-page={p.id}
-              onClick={() => go(p.id)}
-              aria-current={menuId === p.id ? "page" : undefined}
-              aria-label={collapsed ? `${L.page(p)}${counts[p.id] ? ` (${counts[p.id]})` : ""}` : undefined}
-              title={p.key && !collapsed ? `${MOD}${p.key.toUpperCase()}` : undefined}
-            >
-              <Icon name={p.icon} size={16} className="glyph" />
-              <span className="label">{L.page(p)}</span>
-              {!!counts[p.id] && <span className="badge">{counts[p.id]}</span>}
-              {collapsed && (
-                <span className="nav-tip" aria-hidden="true">
-                  {L.page(p)}
-                  {!!counts[p.id] && <span className="badge">{counts[p.id]}</span>}
-                  {p.key && <span className="kbd">{MOD}{p.key.toUpperCase()}</span>}
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      </div>
-    );
+  const selectVault = (id: string) => {
+    setAdding(id === "+");
+    if (id !== "+") setVault(id);
   };
-
   const fullCanvasScreen = screen === "home" || screen === "search";
 
   if (recovery) {
@@ -358,78 +303,14 @@ function Shell() {
   }
 
   return (
-    <>
+    <AppearanceProvider enabled={ascii}>
       <AsciiBackground state={scene} enabled={ascii} suspended={fullCanvasScreen} />
-      {liquidGlass && !fullCanvasScreen && <Grain />}
-      <div className={`shell${collapsed ? " side-collapsed" : ""}${sideAnim ? " side-anim" : ""}${tour.status === "active" ? " tour-active" : ""}`}>
-        <header className="topbar" data-tauri-drag-region>
-          <div className="topbar-left" data-tauri-drag-region>
-            <button type="button" className="brand" onClick={() => go("home")} title={t("shell.brandTitle")}>
-              <Logo size={20} />
-              <span className="brand-word">Synapse</span>
-            </button>
-            <button
-              type="button"
-              className="side-toggle"
-              onClick={toggleSide}
-              aria-pressed={collapsed}
-              aria-label={L.t(collapsed ? "shell.expandSidebar" : "shell.collapseSidebar")}
-              title={L.t("shell.sidebarTitle", { action: L.t(collapsed ? "shell.expand" : "shell.collapse"), mod: MOD })}
-            >
-              <Icon name="sidebar" size={16} />
-            </button>
-          </div>
-          <div className="top-dock" role="toolbar" aria-label={L.t("shell.tools")}>
-            <div className="top-stats" aria-live="polite">
-              <span className={running ? "live" : ""} title={L.t("shell.pendingTitle")}>
-                <i className="live-dot" aria-hidden="true" />
-                {status ? L.t("shell.pending", { n: status.pending_jobs, tokens: fmtTokens(status.pending_tokens) }) : "…"}
-              </span>
-            </div>
-            <span className="dock-sep" aria-hidden="true" />
-            <Bell />
-            <button type="button" className="btn btn-ghost search-btn" data-tour="palette" onClick={() => {
-              setPaletteQuery("");
-              setPalette(true);
-            }} title={L.t("shell.paletteTitle", { mod: MOD })}>
-              <Icon name="search" size={14} />
-              {L.t("shell.commands")} <span className="kbd">⌘K</span>
-            </button>
-            <button
-              type="button"
-              className={`btn pause-btn ${globalPaused ? "btn-warn" : ""}`}
-              onClick={() => b?.setPause({ scope: "global" }, !globalPaused)}
-              title={t("shell.pauseTitle")}
-            >
-              <Icon name={globalPaused ? "play" : "pause"} size={14} />
-              {globalPaused ? "Reprendre" : "Pause"}
-            </button>
-          </div>
-        </header>
-
-        <nav className="sidebar" aria-label={t("shell.screensNav")} data-tour="nav">
-          <div className={`side-scroll${glide ? " gliding" : ""}`} ref={sideScroll}>
-            <span
-              className="nav-glider"
-              aria-hidden="true"
-              style={glide ? { width: glide.w, height: glide.h, transform: `translate(${glide.x}px, ${glide.y}px)` } : { opacity: 0 }}
-            />
-            {SECTIONS.filter((s) => !s.foot).map(renderSection)}
-          </div>
-          <div className="sidebar-foot">
-            <div className="usage-card" title={t("shell.usageTitle")} aria-hidden={collapsed}>
-              <div className="l">
-                <span>{t("shell.today")}</span>
-                <span>{fmtCost(costToday)}</span>
-              </div>
-              <div className="v">
-                {fmtTokens(tokensToday)} <small>tokens</small>
-              </div>
-            </div>
-            {SECTIONS.filter((s) => s.foot).map(renderSection)}
-          </div>
-        </nav>
-
+      <div className={`shell${collapsed ? " side-collapsed" : ""}${tour.status === "active" ? " tour-active" : ""}${firstRun ? " first-run" : ""}`}>
+        <div className="drag-region" data-tauri-drag-region />
+        {!firstRun && <Sidebar menuId={menuId} go={go} selected={vault} notes={notes}
+          select={(id) => { selectVault(id); go("vaults"); }}
+          collapsed={collapsed} toggleSide={toggleSide} pause={togglePause} pausing={pausing}
+          commands={() => { setPaletteQuery(""); setPalette(true); }} />}
         <main className="content" ref={contentRef}>
           <UpdateBanner b={b} toast={toast} />
           {startupError && (
@@ -439,16 +320,19 @@ function Shell() {
             </div>
           )}
           {status && status.profile_errors.length > 0 && (
-            <ul className="callout warn" role="alert">
-              {status.profile_errors.map((message, index) => <li key={index}>{message}</li>)}
-            </ul>
+            <div className="callout warn profile-alert" role="alert">
+              <details>
+                <summary>{t("shell.profileWarnings", { n: status.profile_errors.length })}</summary>
+                <ul>{status.profile_errors.map((message, index) => <li key={index}>{message}</li>)}</ul>
+              </details>
+            </div>
           )}
           {(!startupError || ready) && (
             firstRun && screen !== "onboarding" ? (
               <ScreenBoundary key="onboarding">
                 <Suspense fallback={<LoadingBlock label={t("shell.loadingOnboarding")} rows={3} />}>
                   <div className="page" data-screen-ready="onboarding">
-                    <Onboarding go={go} ascii={ascii} setAscii={setAscii} liquidGlass={liquidGlass} setLiquidGlass={setLiquidGlass} />
+                    <Onboarding go={go} ascii={ascii} setAscii={setAscii} />
                   </div>
                 </Suspense>
               </ScreenBoundary>
@@ -456,7 +340,7 @@ function Shell() {
               <>
                 {mountedHome && (
                   <div
-                    className="page page-canvas"
+                    className="page page-home"
                     hidden={page.id !== "home"}
                     aria-hidden={page.id !== "home" || undefined}
                     data-screen-ready={page.id === "home" ? "home" : undefined}
@@ -466,8 +350,7 @@ function Shell() {
                         go={go}
                         ascii={ascii}
                         setAscii={setAscii}
-                        liquidGlass={liquidGlass}
-                        setLiquidGlass={setLiquidGlass}
+                        onVaultCounts={setNotes}
                         active={page.id === "home"}
                         visitKey={visitKeys.home}
                       />
@@ -486,8 +369,6 @@ function Shell() {
                         go={go}
                         ascii={ascii}
                         setAscii={setAscii}
-                        liquidGlass={liquidGlass}
-                        setLiquidGlass={setLiquidGlass}
                         active={page.id === "search"}
                         visitKey={visitKeys.search}
                       />
@@ -507,12 +388,11 @@ function Shell() {
                           <h1>
                             <Decode text={L.page(head)} />
                           </h1>
-                          <p>{L.blurb(page)}</p>
                         </div>
                         {tabs.length > 0 && (
-                          <div className="page-tabs" role="tablist" aria-label={L.t("shell.tabsOf", { page: L.page(head) })}>
+                          <div className="page-tabs" role="tablist" onKeyDown={navigateTabs} aria-label={L.t("shell.tabsOf", { page: L.page(head) })}>
                             {tabs.map((t) => (
-                              <button key={t.id} role="tab" aria-selected={t.id === page.id} className={`page-tab${t.id === page.id ? " on" : ""}`} onClick={() => go(t.id)}>
+                              <button key={t.id} role="tab" tabIndex={t.id === page.id ? 0 : -1} aria-selected={t.id === page.id} className={`page-tab${t.id === page.id ? " on" : ""}`} onClick={() => go(t.id)}>
                                 {L.tab(t)}
                               </button>
                             ))}
@@ -527,8 +407,8 @@ function Shell() {
                             go={go}
                             ascii={ascii}
                             setAscii={setAscii}
-                            liquidGlass={liquidGlass}
-                            setLiquidGlass={setLiquidGlass}
+                            activeVault={adding ? "+" : vault}
+                            selectVault={selectVault}
                             focusJobId={focusJobId}
                             clearFocusJob={clearFocusJob}
                             howtoStep={howtoStep}
@@ -542,8 +422,7 @@ function Shell() {
             )
           )}
         </main>
-        <div className="frame-marks" aria-hidden="true" />
-        <Ticker />
+        {!firstRun && <Ticker />}
       </div>
       {howtoReturn && page.id !== "howto" && !firstRun && tour.status !== "active" && (
         <div className="howto-return" role="region" aria-label={t("shell.howtoReturnRegion")}>
@@ -576,9 +455,9 @@ function Shell() {
       )}
       <Toasts />
       <NotificationCenter go={go} />
-      {palette && <Palette onClose={() => setPalette(false)} go={go} initialQuery={paletteQuery} liquidGlass={liquidGlass} setLiquidGlass={setLiquidGlass} />}
+      {palette && <Palette onClose={() => setPalette(false)} go={go} initialQuery={paletteQuery} toggleSide={toggleSide} showNotifications={openCenter} togglePause={togglePause} />}
       {tour.status === "active" && <Tour index={tour.index} onNext={tourNext} onPrev={tourPrev} onSkip={tourSkip} go={go} />}
       <Splash />
-    </>
+    </AppearanceProvider>
   );
 }
