@@ -22,6 +22,10 @@ ui:
 captures *args:
     sh scripts/capture-screenshots.sh {{args}}
 
+# Contrôle les interfaces en Chromium headless, sur des données de démonstration. Voir just audit-ui --help.
+audit-ui *args:
+    node scripts/audit-ui.mjs {{args}}
+
 # Toute la batterie : Rust (unitaires, sécurité, bout en bout, zéro réseau) + UI.
 test:
     mkdir -p {{ui}}/dist
@@ -35,6 +39,7 @@ ci-local *args:
 
 # Lints + garde-fous de frontières.
 lint:
+    node scripts/design-tokens.mjs --check
     mkdir -p {{ui}}/dist
     cargo fmt --all --check
     cargo clippy --workspace --all-targets -- -D warnings
