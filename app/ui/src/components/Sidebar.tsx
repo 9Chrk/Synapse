@@ -178,7 +178,7 @@ export function Sidebar(props: SidebarProps) {
       </div>
       <VaultPicker {...props} />
       <button className="command-box" data-tour="palette" onClick={commands} title={t("palette.label")} aria-label={t("palette.label")}>
-        <Icon name="search" size={18} /><span>{t("shell.quickFind")}</span><kbd className="kbd">{modKey()}K</kbd>
+        <Icon name={collapsed ? "command" : "search"} size={18} /><span>{t("shell.quickFind")}</span><kbd className="kbd">{modKey()}K</kbd>
       </button>
       <div className="side-scroll">
         {SECTIONS.filter((s) => !s.foot).map(render)}

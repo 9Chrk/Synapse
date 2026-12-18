@@ -16,11 +16,11 @@ const dir = resolve(process.env.SY_UI_OUT || join(tmpdir(), session));
 const report = [];
 const images = args.has("--screenshots") || args.has("--capture");
 const modes = ["--quick", "--stress", "--capture", "--journeys"];
-if (modes.filter((arg) => args.has(arg)).length > 1 || [...args].some((arg) => ![...modes, "--help", "--screenshots"].includes(arg))) {
+if (modes.filter((arg) => args.has(arg)).length > 1 || [...args].some((arg) => ![...modes, "--help", "--screenshots", "--macos"].includes(arg))) {
   throw new Error("Choisis un seul mode d’audit. Voir just audit-ui --help.");
 }
 if (args.has("--help")) {
-  console.log("node scripts/audit-ui.mjs [--quick|--stress|--capture|--journeys] [--screenshots]\n--quick  Deux formats   --stress  Volumes et erreurs   --capture  Images dans les deux thèmes   --journeys  Parcours interactifs\nSY_UI_OUT définit le dossier des résultats. Par défaut, la matrice complète est vérifiée.");
+  console.log("node scripts/audit-ui.mjs [--quick|--stress|--capture|--journeys] [--screenshots] [--macos]\n--macos  Simuler la zone de titre native de la fenêtre Tauri.\n--quick  Deux formats   --stress  Volumes et erreurs   --capture  Images dans les deux thèmes   --journeys  Parcours interactifs\nSY_UI_OUT définit le dossier des résultats. Par défaut, la matrice complète est vérifiée.");
   process.exit(0);
 }
 
@@ -67,6 +67,7 @@ async function inspect(url, id, { scenario, size: [width, height], theme, reduce
     ["open", url + "?scenario=" + sample + "&check=" + file],
     ["wait", "--fn", `document.fonts.status === 'loaded' && !document.querySelector('.splash') && !!document.querySelector('[data-screen-ready="${screen}"]')`],
   ];
+  if (args.has("--macos")) commands.push(["eval", "document.documentElement.classList.add('platform-macos')"]);
   if (screen === "onboarding") commands.push(["wait", ".onb"]);
   if (screen === "home" && scenario === "showcase") commands.push(["wait", ".review-summary .diff"]);
   if (overlay) commands.push(["click", `[data-tour="${id}"]`], ["wait", '[role="dialog"]']);

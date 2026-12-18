@@ -6,6 +6,15 @@ export function measureScreen() {
   const root = modal || page;
   const problems = [];
   if (!root || !content) throw new Error("Écran absent");
+  const rail = document.querySelector(".side-collapsed .side-scroll");
+  if (rail && rail.scrollHeight > rail.clientHeight + 1) problems.push("Menu compact tronqué de " + (rail.scrollHeight - rail.clientHeight));
+  const drag = document.querySelector(".platform-macos .drag-region")?.getBoundingClientRect();
+  if (drag && !modal) {
+    for (const button of document.querySelectorAll(".sidebar button, .content button, .content input")) {
+      const rect = button.getBoundingClientRect();
+      if (rect.height && rect.top < drag.bottom && rect.bottom > drag.top) problems.push("Commande sous la barre de titre");
+    }
+  }
   const bounds = root.getBoundingClientRect();
   if (bounds.left < -1 || bounds.right > innerWidth + 1) problems.push("Cadre hors fenêtre");
   if (content.scrollWidth > content.clientWidth + 1) problems.push("Débordement de " + (content.scrollWidth - content.clientWidth));

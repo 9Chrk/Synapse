@@ -163,4 +163,11 @@
 @media (max-height: 640px) {
   .sidebar { gap: var(--space-1); }
   .sidebar .brand-row { min-height: var(--size-control-sm); }
+  .side-collapsed .sidebar :is(.nav, .vault-current, .command-box) { height: var(--size-control-sm); }
+  .side-collapsed .nav-section + .nav-section { margin-top: var(--space-1); padding-top: var(--space-1); }
+  .side-collapsed .session-controls { padding-bottom: 0; gap: 0; }
+  .side-collapsed .sidebar-foot { padding-top: var(--space-1); }
+}
+@media (max-height: 560px) {
+  .platform-macos .side-collapsed .side-scroll .nav { height: var(--space-6); }
 }
