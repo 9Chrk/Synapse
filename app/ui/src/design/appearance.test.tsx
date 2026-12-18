@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it } from "vitest";
-import { AppearanceProvider, initAppearance, normalizeAppearance, useAppearance } from "./appearance";
+import { AppearanceProvider, asciiEnabled, initAppearance, normalizeAppearance, useAppearance } from "./appearance";
 import { ditherRow } from "../ascii/Dither";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -21,6 +21,14 @@ afterEach(() => {
 });
 
 describe("Apparence", () => {
+  it("respecte le profil tant que l’utilisateur ne choisit pas son réglage sur ce poste", () => {
+    expect(asciiEnabled(null)).toBe(true);
+    expect(asciiEnabled(null, false)).toBe(false);
+    expect(asciiEnabled("invalide", false)).toBe(false);
+    expect(asciiEnabled(false, true)).toBe(false);
+    expect(asciiEnabled(true, false)).toBe(true);
+  });
+
   it("borne les densités et tolère les préférences corrompues", () => {
     expect(normalizeAppearance({ theme: "?", dither: 500, grain: -20 })).toEqual({ theme: "dark", dither: 100, grain: 0 });
     expect(normalizeAppearance(null)).toEqual(normalizeAppearance({ grain: Infinity, dither: "0" }));

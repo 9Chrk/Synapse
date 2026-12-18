@@ -5,6 +5,11 @@ export type Theme = "dark" | "light";
 const DEFAULTS = { theme: "dark" as Theme, grain: 30, dither: 80 };
 type Settings = typeof DEFAULTS;
 
+/** Un choix explicite sur ce poste prime sur la valeur initiale du profil. */
+export function asciiEnabled(local: unknown, profile?: boolean): boolean {
+  return typeof local === "boolean" ? local : profile ?? true;
+}
+
 /** Empêche une ancienne préférence invalide de masquer ou saturer l’interface. */
 export function normalizeAppearance(value: unknown): Settings {
   const saved = value as Partial<Settings> | null;

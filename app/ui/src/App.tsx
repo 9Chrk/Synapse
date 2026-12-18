@@ -21,7 +21,7 @@ import * as tourEngine from "./features/tour/tourEngine";
 import { NotificationsProvider, useNotifications } from "./features/notifications/NotificationsProvider";
 import { NotificationCenter } from "./features/notifications/NotificationCenter";
 import { Sidebar, useRail } from "./components/Sidebar";
-import { AppearanceProvider } from "./design/appearance";
+import { AppearanceProvider, asciiEnabled } from "./design/appearance";
 import { isSidebarToggle, readPref, usePref } from "./components/collapse";
 import { RecoveryView } from "./components/RecoveryView";
 import { dropReportFeedback } from "./features/drop/Drop";
@@ -65,7 +65,7 @@ function ScreenFailed() {
 
 function Shell() {
   const notif = useNotifications();
-  const { status, scene, b, globalPaused, refresh, tourRequest, toast, setHover, startupError, retryStartup, ready, recovery } = useSy();
+  const { status, scene, b, profile, globalPaused, refresh, tourRequest, toast, setHover, startupError, retryStartup, ready, recovery } = useSy();
   const [screen, setScreen] = useState<ScreenId>(() => {
     const s = readPref("sy.screen", "home");
     return PAGES.some((p) => p.id === s) ? s : "home";
@@ -82,7 +82,8 @@ function Shell() {
   const [paletteQuery, setPaletteQuery] = useState("");
   const L = useT();
   const t = L.t;
-  const [ascii, setAscii] = usePref("sy.ascii", true);
+  const [localAscii, setAscii] = usePref<boolean | null>("sy.ascii", null);
+  const ascii = asciiEnabled(localAscii, profile?.app?.ascii_background);
   const [notes, setNotes] = useState<CortexGraphData["vaults"]>([]);
   const [vault, setVault] = usePref<string | null>("sy.vaults.sel", null);
   const [adding, setAdding] = useState(false);
