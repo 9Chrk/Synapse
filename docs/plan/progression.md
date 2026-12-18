@@ -1,5 +1,14 @@
 # Progression — Synapse
 
+## 2026-12-18 · T-018, refonte prête pour revue
+
+La navigation, le premier démarrage, l’accueil, la revue, la recherche et les réglages partagent les mêmes composants et jetons. L’emblème mauve de Synapse est conservé. Les captures du guide proviennent de la démo et les polices sont locales. Le contrôle de Vite 8.3.7 est isolé dans la PR #33.
+
+- `just ci` vérifie le moteur, le front, les frontières et la concordance des types. La suite Rust a exécuté 728 tests sur macOS. Le dernier passage d’interface compte 446 tests. Le build Vite ne produit aucun avertissement.
+- `just audit-ui --screenshots` vérifie 17 vues dans quatre formats, deux thèmes et deux réglages d’animation. `just audit-ui --stress --macos` ajoute les erreurs, les écrans vides, les grands volumes et les textes longs. `just audit-ui --journeys` vérifie 102 étapes interactives, de l’assistant bilingue à la validation d’un plan.
+- `just audit` ne signale plus de vulnérabilité npm. Rust signale neuf avertissements autorisés par la configuration du dépôt.
+- Prochaine étape sur une branche d’intégration dédiée, réunir T-023 et la préparation de T-024, puis tester le paquet local sur un profil vierge. La publication et la signature ne sont pas acquises.
+
 ## 2026-12-10 · `T-025` (i18n de tous les écrans)
 
 - **Fait** : chaque écran lit ses textes via `useT()` ; dictionnaires par écran dans `app/ui/src/i18n/screens/` ; tables de libellés stockées en clés (`Key`) et traduites à l'affichage ; aides pures avec paramètre `t: TFn = frT` ; contenus longs en double fichier (`glossary.en.ts`, `empty.en.ts`, `tour/steps.en.ts`, `howto/steps.en.ts`) avec tests de parité ; heures et nombres dans la locale de l'interface ; toasts du store suivant la langue. Contenu fourni par le moteur marqué `data-i18n-data`.
@@ -44,4 +53,3 @@
 - **Vérifié** : `./scripts/check-boundaries.sh`, `npm --prefix app/ui run typecheck`, `npm --prefix app/ui test -- --run` (63 fichiers / 350 tests verts) et `npm --prefix app/ui run build` verts.
 - **Constats** : C-001 résolu (31 fichiers UI commités dans la même PR) ; ouverts : C-002 (`presets/` manquant en release CLI), C-003 (pull distant sauté sans commit local dans `backup.rs`), C-004 (`Accueil ULB` dans `courses.rs` et `INSTALL.md` legacy).
 - **Suite** : exécuter `T-001` à `T-011` en branches/PR dédiées (agents cloud).
-- 2026-12-18 14:21 · prise : T-018 · Décliner la DA 1.4 sur tous les écrans et vérifier les parcours de bout en bout (branche `9chrk/feat/t-018-synapse-ui`)
