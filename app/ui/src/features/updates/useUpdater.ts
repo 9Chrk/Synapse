@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import type { Backend, UpdateInfo } from "../../ipc/api";
 
 /** Événement Tauri émis par la vérification automatique (`app/src-tauri/src/updates.rs`). */
@@ -23,27 +23,31 @@ export function useUpdater(b: Backend | null, onInstalled?: (path: string) => vo
   const [info, setInfo] = useState<UpdateInfo | null>(null);
   const [busy, setBusy] = useState<"check" | "install" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false);
   const supported = !!b?.checkForUpdate && !!b.installUpdate;
 
   const check = useCallback(() => {
-    if (!b?.checkForUpdate) return;
+    if (!b?.checkForUpdate || inFlight.current) return;
+    inFlight.current = true;
+    setInfo(null);
     setBusy("check");
     setError(null);
     b.checkForUpdate(true)
       .then(setInfo)
       .catch((e) => setError(String(e)))
-      .finally(() => setBusy(null));
+      .finally(() => { inFlight.current = false; setBusy(null); });
   }, [b]);
 
   const install = useCallback(() => {
-    if (!b?.installUpdate) return;
+    if (!b?.installUpdate || inFlight.current || !info?.can_install) return;
+    inFlight.current = true;
     setBusy("install");
     setError(null);
     b.installUpdate()
       .then((path) => onInstalled?.(path))
       .catch((e) => setError(String(e)))
-      .finally(() => setBusy(null));
-  }, [b, onInstalled]);
+      .finally(() => { inFlight.current = false; setBusy(null); });
+  }, [b, onInstalled, info]);
 
   return { supported, info, busy, error, check, install, receive: setInfo };
 }

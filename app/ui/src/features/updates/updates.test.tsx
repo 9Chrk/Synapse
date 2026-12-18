@@ -84,6 +84,31 @@ describe("Mises à jour (T-003)", () => {
     }
   });
 
+  it("redemande un réglage illisible et ne propose plus un ancien installeur après un échec", async () => {
+    const b = {
+      profileJson: vi.fn().mockRejectedValueOnce(new Error("lecture")).mockResolvedValue({ app: { updates: true } }),
+      checkForUpdate: vi.fn().mockResolvedValueOnce(available).mockRejectedValueOnce(new Error("hors ligne")),
+      setAutoUpdates: vi.fn(),
+      installUpdate: vi.fn(),
+    } as unknown as Backend;
+    const { host, done } = await mount(<UpdatesPanel b={b} toast={vi.fn()} />);
+    try {
+      expect(host.querySelector('[role="switch"]')).toBeNull();
+      await act(async () => button(host, "Réessayer")!.click());
+      expect(host.querySelector('[role="switch"]')?.getAttribute("aria-checked")).toBe("true");
+      expect(b.setAutoUpdates).not.toHaveBeenCalled();
+      await act(async () => {
+        button(host, "Vérifier maintenant")!.click();
+        button(host, "Vérifier maintenant")!.click();
+      });
+      expect(b.checkForUpdate).toHaveBeenCalledTimes(1);
+      expect(button(host, "Mettre à jour et relancer")).toBeTruthy();
+      await act(async () => button(host, "Vérifier maintenant")!.click());
+      expect(host.textContent).toContain("hors ligne");
+      expect(button(host, "Mettre à jour et relancer")).toBeUndefined();
+    } finally { done(); }
+  });
+
   it("rien sur un backend simulé sans mises à jour", async () => {
     const { host, done } = await mount(<UpdatesPanel b={{} as Backend} toast={vi.fn()} />);
     try {
