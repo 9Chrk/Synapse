@@ -4,6 +4,7 @@
 
 **Invariants**
 - Une décision de l’interface reprend la révision de `review_snapshot`. `batch_review_checked` isole les révisions absentes ou périmées, même pour les refus. Une écriture n’est confirmée que dans l’état `Applied`.
+- `review_target` résume les destinations d’un lot sans renvoyer le contenu ni le prompt. Un refus ne lit pas le coffre. Pour un plan édité, `preview_edited_snapshot` renvoie les empreintes du diff. `approve_review` les compare avant de réserver le traitement et le coffre les vérifie à nouveau sous verrou.
 - Ne fait ni réseau ni écriture directe (délègue).
 - En pause globale, l'ingestion s'arrête **après `Redact`** (gratuit) ; rien ne consomme de tokens.
 - Les dossiers `secret` ne sont jamais proposés à un LLM non local ; un contenu `secret` n'y part pas.

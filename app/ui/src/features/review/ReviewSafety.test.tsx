@@ -37,6 +37,9 @@ async function mount(summary = false, overrides: Record<string, unknown> = {}) {
   const b = {
     profileJson: async () => ({ vaults: [] }),
     reviewSnapshot: vi.fn(async (id: string) => snapshot(id)),
+    reviewTarget: async (id: string) => ({
+      job_id: id, revision: "rev-" + id, vault: "cours", paths: snapshot(id)[0].map((p) => p.path), confidence: 0.9,
+    }),
     approve: vi.fn(conflict), sendToInbox: vi.fn(conflict), reject: vi.fn(), undoJob: vi.fn(), ...overrides,
   };
   const store = { jobs, refresh: vi.fn(), toast: vi.fn(), b };
@@ -86,5 +89,21 @@ describe("décisions de revue", () => {
     expect(b.approve).toHaveBeenCalledTimes(2);
     expect(toast.mock.calls.at(-1)).toEqual(["2 conflits de révision", "warn"]);
     expect(host.querySelectorAll("input:checked")).toHaveLength(2);
+  });
+
+  it("permet le refus sans ouvrir le coffre et exclut une révision devenue indisponible", async () => {
+    const reviewTarget = vi.fn(async (id: string) => {
+      if (id === "b") throw new Error("hors revue");
+      return { job_id: id, revision: "rev-" + id, vault: "cours", paths: [], confidence: 0.6 };
+    });
+    const { b } = await mount(false, {
+      reviewSnapshot: async () => { throw new Error("coffre démonté"); }, reviewTarget,
+    });
+    await click(".review-select-bar button");
+    await click(".review-bulk .btn-danger");
+    expect(reviewTarget).toHaveBeenCalledWith("a", "reject");
+    expect(document.querySelector(".review-targets")?.textContent).toContain("Indisponible");
+    await click(".confirm-dialog .btn-danger");
+    expect(b.reject).toHaveBeenCalledExactlyOnceWith("a", "rev-a");
   });
 });

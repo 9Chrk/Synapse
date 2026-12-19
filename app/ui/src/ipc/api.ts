@@ -40,7 +40,10 @@ import type { PluginsOverview } from "./generated/PluginsOverview";
 import type { BatchReviewItemError } from "./generated/BatchReviewItemError";
 import type { BatchReviewReport } from "./generated/BatchReviewReport";
 import type { ReviewAction } from "./generated/ReviewAction";
+import type { ReviewTarget } from "./generated/ReviewTarget";
+import type { EditedReview } from "./generated/EditedReview";
 
+export type { EditedReview, ReviewTarget };
 export type { PluginInfo, PluginTestResult, PluginsOverview, BatchReviewItemError, BatchReviewReport, ReviewAction };
 import type { CortexGraphData } from "./generated/CortexGraphData";
 import type { CortexVaultInfo } from "./generated/CortexVaultInfo";
@@ -325,10 +328,11 @@ export interface Backend {
   planOf(job: string): Promise<WritePlan | null>;
   promptOf(job: string): Promise<string | null>;
   reviewSnapshot(job: string): Promise<ReviewSnapshot>;
+  reviewTarget(job: string, action: ReviewAction): Promise<ReviewTarget>;
   approve(job: string, plan: WritePlan | undefined, expectedRevision: string): Promise<Job>;
   reject(job: string, expectedRevision: string): Promise<void>;
   sendToInbox(job: string, expectedRevision: string): Promise<Job>;
-  previewEdited(job: string, plan: WritePlan): Promise<OpPreview[]>;
+  previewEdited(job: string, plan: WritePlan, expectedRevision: string): Promise<EditedReview>;
   batchReview(jobIds: string[], action: ReviewAction, revisions: Record<string, string>): Promise<BatchReviewReport>;
   retry(job: string): Promise<void>;
   /** Relance tous les jobs échoués (et ignorés faute d'outil local) ; renvoie leur nombre. */
@@ -466,10 +470,11 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     planOf: (job) => invoke("plan_of", { job }),
     promptOf: (job) => invoke("prompt_of", { job }),
     reviewSnapshot: (job) => invoke("review_snapshot", { job }),
+    reviewTarget: (job, action) => invoke("review_target", { job, action }),
     approve: (job, plan, expectedRevision) => invoke("approve", { job, plan: plan ?? null, expectedRevision }),
     reject: (job, expectedRevision) => invoke("reject", { job, expectedRevision }),
     sendToInbox: (job, expectedRevision) => invoke("send_to_inbox", { job, expectedRevision }),
-    previewEdited: (job, plan) => invoke("preview_edited", { job, plan }),
+    previewEdited: (job, plan, expectedRevision) => invoke("preview_edited", { job, plan, expectedRevision }),
     batchReview: (jobIds, action, revisions) => invoke("batch_review", { jobIds, action, revisions }),
     retry: (job) => invoke("retry", { job }),
     retryFailed: () => invoke("retry_failed"),

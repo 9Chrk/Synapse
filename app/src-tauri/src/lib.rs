@@ -376,6 +376,14 @@ async fn review_snapshot(s: State<'_, ManagedState>, job: String) -> R<sy_engine
     tauri::async_runtime::spawn_blocking(move || eng.review_snapshot(&job)).await.map_err(e)?.map_err(e)
 }
 
+/// Renvoie uniquement les métadonnées nécessaires au dialogue d’action groupée.
+#[tauri::command]
+async fn review_target(s: State<'_, ManagedState>, job: String, action: sy_types::ReviewAction) -> R<sy_engine::ReviewTarget> {
+    let eng = ready_engine(&s)?.engine;
+    tauri::async_runtime::spawn_blocking(move || eng.review_target(&job, action)).await.map_err(e)?.map_err(e)
+}
+
+/// N’accepte que la révision relue par l’interface et ses éventuelles destinations éditées.
 #[tauri::command]
 async fn approve(s: State<'_, ManagedState>, job: String, plan: Option<WritePlan>, expected_revision: String) -> R<Job> {
     let eng = ready_engine(&s)?.engine;
@@ -394,10 +402,14 @@ async fn send_to_inbox(s: State<'_, ManagedState>, job: String, expected_revisio
     tauri::async_runtime::spawn_blocking(move || eng.send_review_to_inbox(&job, Some(&expected_revision))).await.map_err(e)?.map_err(e)
 }
 
+/// Prévisualise une édition et renvoie la base nécessaire à l’approbation.
 #[tauri::command]
-async fn preview_edited(s: State<'_, ManagedState>, job: String, plan: WritePlan) -> R<Vec<sy_types::OpPreview>> {
+async fn preview_edited(s: State<'_, ManagedState>, job: String, plan: WritePlan, expected_revision: String) -> R<sy_engine::EditedReview> {
     let eng = ready_engine(&s)?.engine;
-    tauri::async_runtime::spawn_blocking(move || eng.preview_edited(&job, plan)).await.map_err(e)?.map_err(e)
+    tauri::async_runtime::spawn_blocking(move || eng.preview_edited_snapshot(&job, plan, Some(&expected_revision)))
+        .await
+        .map_err(e)?
+        .map_err(e)
 }
 
 /// Exécute seulement les décisions dont la révision a été confirmée dans le récapitulatif.
@@ -1205,6 +1217,7 @@ pub fn run() {
             plan_of,
             prompt_of,
             review_snapshot,
+            review_target,
             approve,
             reject,
             send_to_inbox,

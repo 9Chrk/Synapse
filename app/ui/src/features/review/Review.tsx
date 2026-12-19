@@ -5,7 +5,7 @@ import { Pager } from "../../components/Pager";
 import { useJobLink } from "../../components/useJobLink";
 import { REVIEW_PAGE, REVIEW_STATES, usePendingJobs } from "./usePendingJobs";
 import { Help } from "../../components/Help";
-import type { BatchReviewReport, Job, OpPreview, ProfileJson, ReviewAction, WritePlan } from "../../ipc/api";
+import type { BatchReviewReport, EditedReview, OpPreview, ProfileJson, ReviewAction, WritePlan, Job } from "../../ipc/api";
 import { useSy } from "../../store";
 import { Empty, LoadingBlock, Panel, Pre } from "../../components/ui";
 import { MarkdownView } from "../../components/MarkdownView";
@@ -69,8 +69,9 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
   const [lastAppliedJobId, setLastAppliedJobId] = useState<string | null>(null);
   const [showPrompt, setShowPrompt] = useState(false);
   const [tab, setTab] = useState<ViewTab>("diff");
-  const [edits, setEdits] = useState<Record<number, OpEdit>>({});
-  const [editedPreview, setEditedPreview] = useState<{ key: string; preview: OpPreview[] } | null>(null);
+  const [draft, setDraft] = useState<{ job: string; key: string; edits: Record<number, OpEdit> } | null>(null);
+  const [editedPreview, setEditedPreview] = useState<(EditedReview & { key: string }) | null>(null);
+  const [editAttempt, setEditAttempt] = useState(0);
   const [validationError, setValidationError] = useState<{ key: string; message: string } | null>(null);
   const [validating, setValidating] = useState(false);
   const [intent, setIntent] = useState<BatchIntent | null>(null);
@@ -123,7 +124,11 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
     (selected && filteredPending.some((j) => j.id === selected) ? selected : null) ?? filteredPending[0]?.id ?? null;
 
   const currentJob = filteredPending.find((j) => j.id === current) ?? null;
-  const reviewKey = JSON.stringify([current, currentJob?.updated_at, currentJob?.last_error, loadAttempt]);
+  // Une notification de la file ne remplace jamais la révision sur laquelle on édite.
+  const editing = draft?.job === current ? draft : null;
+  const hasEdits = editing !== null;
+  const edits = editing?.edits;
+  const reviewKey = editing?.key ?? JSON.stringify([current, currentJob?.updated_at, currentJob?.last_error, loadAttempt]);
   const selectedLoad = loaded?.key === reviewKey ? loaded : null;
   const loadError = selectedLoad && "error" in selectedLoad ? selectedLoad.error : null;
   const preview = selectedLoad && "preview" in selectedLoad ? selectedLoad : null;
@@ -145,7 +150,6 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
     setLoaded(null);
     setConflictError(null);
     setShowPrompt(false);
-    setEdits({});
     setEditedPreview(null);
     setValidationError(null);
     setValidating(false);
@@ -163,11 +167,10 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
     return () => { cancelled = true; };
   }, [b, current, reviewKey]);
 
-  const hasEdits = Object.keys(edits).length > 0;
-  const editKey = JSON.stringify([reviewKey, edits]);
+  const editKey = JSON.stringify([reviewKey, edits, editAttempt]);
 
   const currentEditedPlan = useMemo<WritePlan | undefined>(() => {
-    if (!plan || !hasEdits) return undefined;
+    if (!plan || !edits) return undefined;
     const ops: WriteOp[] = plan.ops.map((o, idx) => {
       const ed = edits[idx];
       if (!ed) return o;
@@ -210,10 +213,10 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
       return o;
     });
     return { ...plan, ops };
-  }, [plan, edits, hasEdits]);
+  }, [plan, edits]);
 
   useEffect(() => {
-    if (!hasEdits || !current || !currentEditedPlan || typeof b?.previewEdited !== "function") {
+    if (!hasEdits || !current || !preview || !currentEditedPlan || typeof b?.previewEdited !== "function") {
       setValidating(false);
       setValidationError(null);
       setEditedPreview(null);
@@ -222,10 +225,11 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
     let cancelled = false;
     setValidating(true);
     const timer = window.setTimeout(() => {
-      b.previewEdited(current, currentEditedPlan)
-        .then((nextPv) => {
+      b.previewEdited(current, currentEditedPlan, preview.revision)
+        .then((next) => {
           if (cancelled) return;
-          setEditedPreview({ key: editKey, preview: nextPv });
+          setEditedPreview({ key: editKey, ...next });
+          setConflictError(null);
           setValidationError(null);
           setValidating(false);
         })
@@ -240,13 +244,20 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [b, current, currentEditedPlan, editKey, hasEdits]);
+  }, [b, current, currentEditedPlan, editKey, hasEdits, preview]);
 
   const hasRustPreview = hasEdits && editedPreview?.key === editKey;
   const effectivePv = hasRustPreview ? editedPreview.preview : pv;
   const activeValidationError = hasEdits && validationError?.key === editKey ? validationError.message : null;
   const isValidatingEdits = hasEdits && typeof b?.previewEdited === "function" && validating;
-  const canApprove = Boolean(preview) && !isValidatingEdits && !activeValidationError;
+  const canApprove = !!preview?.revision && (!hasEdits || (hasRustPreview && conflictError?.jobId !== current))
+    && !isValidatingEdits && !activeValidationError;
+
+  /** Une destination modifiée se relit sans effacer le titre et le texte du brouillon. */
+  const reloadPlan = useCallback(() => {
+    if (hasEdits) setEditAttempt((n) => n + 1);
+    else setLoadAttempt((n) => n + 1);
+  }, [hasEdits]);
 
   const runUndo = useCallback(
     async (undoJobId: string, clearLast: boolean) => {
@@ -269,10 +280,11 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
 
   const act = useCallback(
     async (action: ReviewAction) => {
-      if (!b || !current || !preview || decisionLock.current || batchBusy || (action === "approve" && !canApprove)) return;
+      if (!b || !current || !preview || decisionLock.current || batchBusy || (action === "approve" ? !canApprove : hasEdits)) return;
       const undoJobId = action === "reject" ? undefined : current;
       const msg = t(action === "approve" ? "review.applied" : action === "reject" ? "review.rejected" : "review.inboxed");
-      const decision = { id: current, action, revision: preview.revision, plan: currentEditedPlan };
+      const edited = currentEditedPlan && hasRustPreview ? { ...currentEditedPlan, base: editedPreview.base } : undefined;
+      const decision = { id: current, action, revision: preview.revision, plan: edited };
       decisionLock.current = true;
       setDecisionBusy(true);
       try {
@@ -295,6 +307,7 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
             : undefined,
           undoJobId,
         );
+        setDraft((d) => d?.job === current ? null : d);
         setSel(null);
       } catch (e) {
         const message = errorText(e);
@@ -302,7 +315,7 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
           setConflictError({ jobId: current, message });
           toast(message, "warn", {
             label: t("review.reloadPlan"),
-            run: () => setLoadAttempt((n) => n + 1),
+            run: reloadPlan,
           });
         } else {
           toast(message, "error");
@@ -315,7 +328,7 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
         setDecisionBusy(false);
       }
     },
-    [b, current, preview, currentEditedPlan, canApprove, reload, refresh, runUndo, toast, batchBusy, t],
+    [b, current, preview, currentEditedPlan, canApprove, hasEdits, hasRustPreview, editedPreview, reloadPlan, reload, refresh, runUndo, toast, batchBusy, t],
   );
 
   /** Sépare la vérification des plans de la décision, sans inclure les arrivées postérieures. */
@@ -427,10 +440,10 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
       }
       if (!current) return;
       const idx = filteredPending.findIndex((j) => j.id === current);
-      if (key === "j" && idx >= 0 && idx < filteredPending.length - 1) {
+      if (key === "j" && !hasEdits && idx >= 0 && idx < filteredPending.length - 1) {
         e.preventDefault();
         setSel(filteredPending[idx + 1].id);
-      } else if (key === "k" && idx > 0) {
+      } else if (key === "k" && !hasEdits && idx > 0) {
         e.preventDefault();
         setSel(filteredPending[idx - 1].id);
       } else if (key === "a" && preview && canApprove) {
@@ -449,10 +462,17 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, current, b, failed, link.notice, filteredPending, act, plan, preview, canApprove, lastAppliedJobId, runUndo]);
+  }, [active, current, b, failed, link.notice, filteredPending, act, plan, preview, canApprove, hasEdits, lastAppliedJobId, runUndo]);
 
-  const setEdit = (idx: number, patch: Partial<OpEdit>) =>
-    setEdits((prev) => ({ ...prev, [idx]: { ...prev[idx], ...patch } }));
+  /** Épingle la sélection dès la première frappe, même si la file reçoit une nouvelle tête. */
+  const setEdit = (idx: number, patch: Partial<OpEdit>) => {
+    if (!current || decisionLock.current || batchBusy) return;
+    setSel(current);
+    setDraft((prev) => {
+      const currentEdits = prev?.job === current ? prev.edits : {};
+      return { job: current, key: reviewKey, edits: { ...currentEdits, [idx]: { ...currentEdits[idx], ...patch } } };
+    });
+  };
 
   if (link.notice || failed || !ready) return (
     <Panel title={t("review.pending")} help="revue">
@@ -498,7 +518,7 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
         {(page > 0 || hasNext) && <p className="muted">{t("review.pageScope")}</p>}
         {(vaultOptions.length > 0 || originOptions.length > 0) && (
           <div className="review-filters">
-            <select aria-label={t("review.filterVault")} value={vaultFilter} onChange={(e) => setVaultFilter(e.target.value)}>
+            <select disabled={hasEdits} aria-label={t("review.filterVault")} value={vaultFilter} onChange={(e) => setVaultFilter(e.target.value)}>
               <option value="">{t("review.allVaults")}</option>
               {vaultOptions.map((v) => (
                 <option key={v} value={v}>
@@ -506,7 +526,7 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
                 </option>
               ))}
             </select>
-            <select aria-label={t("review.filterOrigin")} value={originFilter} onChange={(e) => setOriginFilter(e.target.value)}>
+            <select disabled={hasEdits} aria-label={t("review.filterOrigin")} value={originFilter} onChange={(e) => setOriginFilter(e.target.value)}>
               <option value="">{t("review.allOrigins")}</option>
               {originOptions.map((o) => (
                 <option key={o} value={o}>
@@ -577,7 +597,7 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
               <li
                 key={j.id}
                 className={`review-item-row ${j.id === current ? "sel" : ""}`}
-                onClick={() => setSel(j.id)}
+                onClick={() => { if (!hasEdits) setSel(j.id); }}
               >
                 <input
                   type="checkbox"
@@ -586,14 +606,14 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
                   onClick={(e) => e.stopPropagation()}
                   onChange={() => toggleSelection(j.id)}
                 />
-                <button type="button" className="review-item-label" ref={focusJobId === j.id ? link.anchor : undefined} aria-pressed={j.id === current} title={j.source.name} onClick={() => setSel(j.id)} data-i18n-data>{j.source.name}</button>
+                <button type="button" className="review-item-label" disabled={hasEdits && j.id !== current} ref={focusJobId === j.id ? link.anchor : undefined} aria-pressed={j.id === current} title={j.source.name} data-i18n-data>{j.source.name}</button>
                 {j.vault && <span className="review-item-meta">{j.vault}</span>}
               </li>
             ))}
           </ul>
         )}
-        <Pager page={page} pageSize={REVIEW_PAGE} count={pending.length} hasNext={hasNext}
-          label={t("review.pending")} onPage={setPage} />
+        {!hasEdits && <Pager page={page} pageSize={REVIEW_PAGE} count={pending.length} hasNext={hasNext}
+          label={t("review.pending")} onPage={setPage} />}
       </Panel>
       <Panel
         title={t("review.writePlan")}
@@ -628,6 +648,8 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
           approve={() => { if (preview && canApprove) void act("approve"); }}
           reject={() => { if (preview) void act("reject"); }}
           inbox={() => { if (preview) void act("send_to_inbox"); }} />}
+        {hasEdits && <button type="button" className="btn btn-sm" disabled={decisionBusy || batchBusy}
+          onClick={() => { setDraft(null); setLoadAttempt((n) => n + 1); }}>{t("review.discardEdits")}</button>}
         {current && !selectedLoad && <LoadingBlock label={t("review.loadingPlan")} rows={2} />}
         {loadError && (
           <div className="callout warn" role="alert">
@@ -638,7 +660,7 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
         {activeConflict && (
           <div className="callout warn" role="alert">
             <p>{t("review.conflict")} {activeConflict}</p>
-            <button type="button" className="btn btn-sm" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>
+            <button type="button" className="btn btn-sm" onClick={reloadPlan}>
               {t("review.reloadPlan")}
             </button>
           </div>
@@ -670,7 +692,7 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
             archive_section: t("review.opArchive"),
           };
           const op = plan?.ops[i];
-          const ed = edits[i] ?? {};
+          const ed = edits?.[i] ?? {};
           const previewContent = hasRustPreview
             ? p.after
             : op?.op === "create_note" && (ed.body !== undefined || ed.title !== undefined || ed.tags !== undefined)

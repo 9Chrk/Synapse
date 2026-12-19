@@ -23,15 +23,17 @@ export type CheckedPlan = {
 async function inspect(b: Backend, intent: BatchIntent, job: Job): Promise<CheckedPlan> {
   const base = { id: job.id, source: job.source.name, vault: job.vault ?? "", paths: [], revision: "", confidence: 0 };
   try {
-    const [preview, plan, , revision] = await b.reviewSnapshot(job.id);
-    if (!revision || plan.job_id !== job.id || !Number.isFinite(plan.confidence) || plan.confidence < 0 || plan.confidence > 1) {
+    const action = intent.action === "threshold" ? "approve" : intent.action;
+    const plan = await b.reviewTarget(job.id, action);
+    const { revision, paths } = plan;
+    if (!revision || plan.job_id !== job.id || !Number.isFinite(plan.confidence) || plan.confidence < 0 || plan.confidence > 1
+      || (action !== "reject" && !paths.length)) {
       return { ...base, status: "error" };
     }
     const changed = intent.viewed?.id === job.id && intent.viewed.revision !== revision;
     const below = intent.action === "threshold" && plan.confidence < 0.85;
     return {
-      ...base, vault: plan.vault, confidence: plan.confidence, revision,
-      paths: intent.action === "approve" || intent.action === "threshold" ? [...new Set(preview.map((p) => p.path))] : [],
+      ...base, vault: plan.vault, confidence: plan.confidence, revision, paths,
       status: changed ? "changed" : below ? "below" : "ready",
     };
   } catch {

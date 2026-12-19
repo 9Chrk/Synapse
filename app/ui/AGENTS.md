@@ -14,7 +14,7 @@
 
 **Identité et apparence** — L’emblème mauve à facettes de `src/brand/Logo.tsx` suit les icônes historiques, y compris au premier lancement. La maquette illustre l’organisation. Le mode, la trame des zones actives et le grain global se règlent dans Apparence. Tester le mode clair, le mode sombre et la réduction des animations avec `just audit-ui`, les contenus extrêmes avec `just audit-ui --stress --macos` et les parcours avec `just audit-ui --journeys`. Toutes ces commandes utilisent une démo locale isolée.
 
-**Édition** — Préserver les brouillons quand le profil arrive en retard. Sauvegarder le TOML avec sa base via `saveProfile`. Une revue engage le plan affiché et doit vérifier sa révision avant validation.
+**Édition** — Préserver les brouillons quand le profil arrive en retard. Sauvegarder le TOML avec sa base via `saveProfile`. En revue, conserver la révision d’origine, rattacher à l’approbation la base du dernier aperçu Rust et préserver le brouillon en cas de conflit. Une action qui ignore les modifications exige de les abandonner d’abord.
 
 **Décisions** — `features/review/decision.ts` vérifie le traitement retourné avant d’annoncer un succès ou de proposer une annulation. Le dialogue de lot fige la sélection de la page, signale les exclusions et ne transmet que les révisions confirmées. Utiliser `ConfirmDialog` pour les actions sensibles. Échap rend le focus au déclencheur.
 

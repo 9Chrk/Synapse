@@ -1,6 +1,7 @@
 // Backend simulé : développement de l'UI dans un navigateur et tests.
 // Aucune donnée réelle, aucun réseau.
 
+import { demoEdit, demoTarget } from "./mockReview";
 import type { Backend, PricingFile, ProfileJson, Question, RouteDecision, UsageBreakdown, VaultCandidate, VaultCfg, VaultDetection } from "./api";
 import { refsOf } from "../features/vaults/model";
 import { locateDemoJob } from "./locateDemoJob";
@@ -270,58 +271,8 @@ export function mockBackend(): Backend {
       j.state = "cancelled";
     },
     sendToInbox: async (id, revision) => b.approve(id, undefined, revision),
-    previewEdited: async (id, plan) => {
-      if (!plan.ops.length) throw new Error("Le plan édité ne contient aucune opération.");
-      const j = jobs.find((x) => x.id === id);
-      const vault = profile.vaults.find((v) => v.id === (plan.vault || j?.vault));
-      const allowed = new Set([...Object.keys(vault?.folders ?? {}), vault?.inbox_dir ?? "00-Inbox"]);
-      return plan.ops.map((op) => {
-        if ("path" in op) {
-          const norm = op.path.trim().replace(/\\/g, "/");
-          if (!norm || norm.startsWith("/") || norm.split("/").some((s) => !s || s === "." || s === "..")) {
-            throw new Error(`Chemin interdit hors du coffre : ${op.path}`);
-          }
-          const top = norm.split("/")[0];
-          if (vault && allowed.size > 0 && !allowed.has(top)) {
-            throw new Error(`Dossier non autorisé pour ce coffre : ${top}`);
-          }
-          const stem = norm.split("/").pop()?.replace(/\.md$/i, "").trim() ?? "";
-          if (!stem) throw new Error("Le nom de la note ne peut pas être vide.");
-        }
-        if (op.op === "create_note") {
-          const titleEntry = op.frontmatter.find(([k]) => k === "title");
-          if (titleEntry && !titleEntry[1].trim()) {
-            throw new Error("Le titre de la note ne peut pas être vide.");
-          }
-          const fm = op.frontmatter.map(([k, v]) => `${k}: ${v}`).join("\n");
-          return {
-            op: "create_note",
-            path: op.path,
-            before: null,
-            after: `---\n${fm}\n---\n\n${op.body}`,
-          };
-        }
-        if (op.op === "append_section") {
-          return { op: "append_section", path: op.path, before: null, after: `## ${op.heading}\n\n${op.body}` };
-        }
-        if (op.op === "append_bullet") {
-          return { op: "append_bullet", path: op.path, before: null, after: `## ${op.section}\n- ${op.bullet}` };
-        }
-        if (op.op === "add_link") {
-          return { op: "add_link", path: op.from, before: null, after: `[[${op.to}|${op.label}]]` };
-        }
-        if (op.op === "replace_marked_block") {
-          return { op: "replace_marked_block", path: op.path, before: null, after: `${op.start_marker}\n${op.body}\n${op.end_marker}` };
-        }
-        if (op.op === "prune_bullets") {
-          return { op: "prune_bullets", path: op.path, before: op.bullets.map((x) => `- ${x}`).join("\n"), after: "" };
-        }
-        if (op.op === "archive_section") {
-          return { op: "archive_section", path: op.path, before: `## ${op.heading}`, after: `→ ${op.archive_path}` };
-        }
-        return { op: `move_to_inbox (${op.reason})`, path: `${vault?.inbox_dir ?? "00-Inbox"}/${op.path.split("/").pop() ?? "note.md"}`, before: null, after: "" };
-      });
-    },
+    reviewTarget: async (id, action) => demoTarget(b, jobs.find((j) => j.id === id), action, profile),
+    previewEdited: async (id, plan, revision) => demoEdit(await b.planOf(id), plan, revision, profile),
     batchReview: async (jobIds, action, revisions) => {
       const seen = new Set<string>();
       const succeeded: string[] = [];

@@ -7,6 +7,9 @@ use std::sync::Mutex as StdMutex;
 use sy_types::actions::ActionKind;
 use sy_types::provider::Caps;
 
+#[path = "review_tests.rs"]
+mod review_tests;
+
 /// Fournisseur simulé : enregistre chaque requête et renvoie `reply`.
 pub struct Mock {
     pub id: String,

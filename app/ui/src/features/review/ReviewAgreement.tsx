@@ -50,8 +50,8 @@ export function ReviewAgreement({ name, vault, previews, disabled, canApprove = 
     </dl>
     <div className="review-agreement-actions">
       <button className="btn btn-primary" disabled={disabled || busy || !canApprove} onClick={approve}>{edited ? t("review.acceptEdited") : t("review.apply")}</button>
-      <button className="btn" disabled={disabled || busy} onClick={reject}>{t("review.refuse")}</button>
-      {inbox && <button className="btn btn-sm" disabled={disabled || busy} onClick={inbox} title={t("review.inboxTitle")}>{t("review.sendInbox")}</button>}
+      <button className="btn" disabled={disabled || busy || edited} onClick={reject}>{t("review.refuse")}</button>
+      {inbox && <button className="btn btn-sm" disabled={disabled || busy || edited} onClick={inbox} title={t("review.inboxTitle")}>{t("review.sendInbox")}</button>}
     </div>
   </section>;
 }

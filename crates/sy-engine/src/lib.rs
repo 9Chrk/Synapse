@@ -18,6 +18,7 @@ pub mod mcp;
 mod ocr;
 pub mod pipeline;
 pub mod prompts;
+mod review;
 pub mod search;
 pub mod thermal;
 pub mod tray;
@@ -40,6 +41,7 @@ use sy_vault::Vault;
 pub use courses::SyncReport;
 pub use graph::{CortexGraphData, CortexNoteEdge, CortexNoteNode, CortexVaultInfo};
 pub use pipeline::{PipelineCfg, PipelineOutput};
+pub use review::{EditedReview, ReviewTarget};
 
 const MAX_LOG_BYTES: u64 = 2 * 1024 * 1024;
 const SECRET_PRESENCE_TTL: Duration = Duration::from_secs(5);
@@ -1517,8 +1519,23 @@ impl Engine {
         self.approve_review(job, edited, None)
     }
 
-    pub fn approve_review(&self, job: &str, edited: Option<WritePlan>, revision: Option<&str>) -> SyResult<Job> {
+    /// Vérifie la proposition d’origine et, après édition, les cibles présentées à l’écran.
+    pub fn approve_review(&self, job: &str, mut edited: Option<WritePlan>, revision: Option<&str>) -> SyResult<Job> {
         let original = self.review_plan_bytes(job, revision)?;
+        if let Some(plan) = edited.as_mut() {
+            let orig: WritePlan = serde_json::from_slice(&original).map_err(|e| SyError::Other(e.to_string()))?;
+            let expected = std::mem::take(&mut plan.base);
+            plan.job_id.clone_from(&orig.job_id);
+            plan.vault.clone_from(&orig.vault);
+            if revision.is_some() {
+                sy_plan::follow_renames(&orig, plan);
+            }
+            let vault = self.open_vault(&orig.vault)?;
+            sy_plan::rebase_preserving(plan, &orig.base, &vault)?;
+            if revision.is_some() && plan.base != expected {
+                return Err(SyError::Conflict("la destination a changé depuis l’aperçu, relire le plan édité".into()));
+            }
+        }
         self.approve_revision(job, &original, edited)
     }
 
@@ -1530,16 +1547,9 @@ impl Engine {
         Ok(bytes)
     }
 
-    fn approve_revision(&self, job: &str, original: &[u8], mut edited: Option<WritePlan>) -> SyResult<Job> {
+    /// Réserve le plan sans recalculer les empreintes acceptées. Le coffre les contrôle sous verrou.
+    fn approve_revision(&self, job: &str, original: &[u8], edited: Option<WritePlan>) -> SyResult<Job> {
         let _owner = sy_vault::lock_shared(&self.lock_dir.join("jobs.lock"))?;
-        if let Some(p) = edited.as_mut() {
-            // Un plan édité garde le job, le coffre et les empreintes `base` des notes déjà visées.
-            let orig: WritePlan = serde_json::from_slice(original).map_err(|e| SyError::Other(e.to_string()))?;
-            p.job_id = orig.job_id;
-            p.vault = orig.vault;
-            let v = self.open_vault(&p.vault)?;
-            sy_plan::rebase_preserving(p, &orig.base, &v)?;
-        }
         let (j, run_id) = self.queue.claim_for_apply_with_run(job, original, edited.as_ref())?;
         self.emit_job(&j);
         let id = j.id.clone();
@@ -1573,12 +1583,18 @@ impl Engine {
     }
 
     /// Valide et prévisualise un `WritePlan` édité en revue (jail, dossiers autorisés, verrous, rebase) sans écrire dans le coffre.
-    pub fn preview_edited(&self, job: &str, mut plan: WritePlan) -> SyResult<Vec<OpPreview>> {
-        let orig_bytes = self.review_plan_bytes(job, None)?;
+    pub fn preview_edited(&self, job: &str, plan: WritePlan) -> SyResult<Vec<OpPreview>> {
+        Ok(self.preview_edited_snapshot(job, plan, None)?.preview)
+    }
+
+    /// Lie le diff et les empreintes des destinations à la révision du plan en cours d’édition.
+    pub fn preview_edited_snapshot(&self, job: &str, mut plan: WritePlan, revision: Option<&str>) -> SyResult<EditedReview> {
+        let orig_bytes = self.review_plan_bytes(job, revision)?;
         let orig: WritePlan = serde_json::from_slice(&orig_bytes).map_err(|e| SyError::Other(e.to_string()))?;
         if plan.vault != orig.vault {
             return Err(SyError::Config(format!("le plan édité cible le coffre '{}' au lieu de '{}'", plan.vault, orig.vault)));
         }
+        sy_plan::follow_renames(&orig, &mut plan);
         if plan.ops.is_empty() {
             return Err(SyError::Other("le plan édité ne contient aucune opération".into()));
         }
@@ -1597,8 +1613,9 @@ impl Engine {
             }
         }
         let vault = self.open_vault(&orig.vault)?;
-        sy_plan::rebase_preserving(&mut plan, &orig.base, &vault)?;
-        vault.preview(&plan, &today())
+        let preview = vault.preview(&plan, &today())?;
+        sy_plan::bind_preview(&mut plan, &orig, &preview)?;
+        Ok(EditedReview { preview, base: plan.base })
     }
 
     /// Applique une action de revue (`Approve`, `Reject`, `SendToInbox`) à un lot de jobs
