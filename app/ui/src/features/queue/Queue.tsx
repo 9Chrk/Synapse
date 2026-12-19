@@ -1,9 +1,10 @@
 import { navigateTabs } from "../../components/tabs";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { STATE_LABEL, fmtTokens, type Job, type JobState } from "../../ipc/api";
 import { useSy } from "../../store";
 import { isPurged, purgeMessage } from "./purge";
 import { Empty, LoadingBlock, Panel, StageBar, StateTag } from "../../components/ui";
+import { useJobLink } from "../../components/useJobLink";
 import { Pager } from "../../components/Pager";
 import { Icon } from "../../components/Icon";
 import type { ScreenProps } from "../../nav";
@@ -30,11 +31,15 @@ const STAGE_LABEL: Record<Job["stage"], Key> = {
 };
 
 /** En cours : jobs actifs, estimation tokens, réessayer / annuler / prioriser. Une fonction, un seul écran. */
-export function Queue({ go }: ScreenProps) {
+export function Queue({ go, focusJobId, clearFocusJob }: ScreenProps) {
   const { t } = useT();
   const { b, jobs, status, lastSyncedAt, toast, refresh } = useSy();
   const [f, setF] = useState<JobState | "all">("all");
   const [page, setPage] = useState(0);
+  const [loadedPage, setLoadedPage] = useState<number | null>(null);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const acting = useRef(false);
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [scopedJobs, setScopedJobs] = useState<Job[] | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
@@ -46,7 +51,13 @@ export function Queue({ go }: ScreenProps) {
 
   useEffect(() => {
     setPage(0);
+    setConfirmId(null);
+    setHighlight(null);
   }, [f]);
+
+  useEffect(() => {
+    if (focusJobId) setF("all");
+  }, [focusJobId]);
 
   useEffect(() => {
     if (!b || !hasByStates) return;
@@ -55,7 +66,7 @@ export function Queue({ go }: ScreenProps) {
     setLoadError(null);
     b.listJobsByStates(scope, PAGE, page * PAGE)
       .then((rows) => {
-        if (!cancelled) { setScopedJobs(rows); setLoading(false); }
+        if (!cancelled) { setScopedJobs(rows); setLoadedPage(page); setLoading(false); }
       })
       .catch((e) => {
         if (!cancelled) { setLoadError(String(e)); setLoading(false); }
@@ -92,6 +103,12 @@ export function Queue({ go }: ScreenProps) {
   const list = hasByStates && scopedJobs !== null ? scopedJobs : fallbackList;
   const usingServerPage = hasByStates && scopedJobs !== null && scopedJobs.length <= PAGE;
   const shown = usingServerPage ? list : list.slice(page * PAGE, (page + 1) * PAGE);
+  const link = useJobLink({
+    b, go, focusJobId, clearFocusJob, page, setPage, pageSize: PAGE, states: ACTIVE,
+    ready: f === "all" && (!hasByStates || (loadedPage === page && !loading)),
+    failed: !!loadError, found: shown.some((j) => j.id === focusJobId),
+    select: setHighlight, reload: () => setReloadTick((n) => n + 1),
+  });
   const totalActive = status ? ACTIVE.reduce((acc, s) => acc + (status.counts[s] ?? 0), 0) : jobs.filter((j) => ACTIVE.includes(j.state)).length;
   const totalForScope = status ? scope.reduce((acc, s) => acc + (status.counts[s] ?? 0), 0) : list.length;
   const toReview = status ? (status.counts.needs_review ?? 0) : jobs.filter((j) => j.state === "needs_review").length;
@@ -105,43 +122,47 @@ export function Queue({ go }: ScreenProps) {
     return () => window.removeEventListener("keydown", onEsc);
   }, [confirmId]);
 
-  const act = async (p: Promise<unknown>, msg: string) => {
-    try {
-      await p;
-      toast(msg, "ok");
-      setReloadTick((n) => n + 1);
-      void refresh();
-    } catch (e) {
-      toast(String(e), "error");
-    }
-  };
-  const doPurge = async (id: string) => {
+  /** Sérialise les actions avant l'appel IPC, y compris les doubles clics dans un même rendu. */
+  const commit = async (action: () => Promise<void>) => {
+    if (!b || acting.current) return;
+    acting.current = true;
+    setBusy(true);
     setConfirmId(null);
     try {
-      const r = await b!.purge(id);
-      toast(purgeMessage(r, t), r.errors.length > 0 ? "warn" : "ok");
+      await action();
       setReloadTick((n) => n + 1);
       void refresh();
     } catch (e) {
       toast(String(e), "error");
+    } finally {
+      acting.current = false;
+      setBusy(false);
     }
   };
+
+  /** Accuse réception uniquement après la réponse du moteur. */
+  const act = (action: () => Promise<unknown>, msg: string) => commit(async () => {
+    await action();
+    toast(msg, "ok");
+  });
+  /** Distingue la purge complète d'une copie conservée. */
+  const doPurge = (id: string) => commit(async () => {
+    const r = await b!.purge(id);
+    toast(purgeMessage(r, t), r.errors.length > 0 ? "warn" : "ok");
+  });
   const failedCount = status?.counts.failed ?? 0;
-  const doRetryFailed = async () => {
-    try {
-      const n = await b!.retryFailed();
-      toast(t("queue.nRetried", { n }), "ok");
-      setReloadTick((n) => n + 1);
-      void refresh();
-    } catch (e) {
-      toast(String(e), "error");
-    }
-  };
+  /** Relance les échecs et rapporte le nombre réellement accepté. */
+  const doRetryFailed = () => commit(async () => {
+    const n = await b!.retryFailed();
+    toast(t("queue.nRetried", { n }), "ok");
+  });
+
   const hasNext = usingServerPage
     ? totalForScope > 0
       ? (page + 1) * PAGE < totalForScope
       : list.length >= PAGE
     : (page + 1) * PAGE < list.length;
+  if (link.notice) return <Panel title={t("queue.running")}>{link.notice}</Panel>;
   return (
     <div className="queue-screen" data-tour="queue"><Panel
       plain
@@ -161,7 +182,7 @@ export function Queue({ go }: ScreenProps) {
           </div>
           <div className="row">
             {failedCount > 0 && (
-              <button className="btn btn-sm" onClick={doRetryFailed}>
+              <button className="btn btn-sm" disabled={busy} onClick={doRetryFailed}>
                 {t("queue.retryFailed", { n: failedCount })}
               </button>
             )}
@@ -199,7 +220,8 @@ export function Queue({ go }: ScreenProps) {
               </thead>
               <tbody>
                 {shown.map((j) => (
-                  <tr key={j.id} className="queue-task">
+                  <tr key={j.id} className="queue-task" tabIndex={-1} aria-current={highlight === j.id ? "true" : undefined}
+                    ref={focusJobId === j.id ? link.anchor : undefined}>
                     <td className="queue-source" title={j.source.path ?? ""}>
                       <span data-i18n-data>{j.source.name}</span>
                       {j.vault && <span className="queue-vault" data-i18n-data>{j.vault}</span>}
@@ -218,19 +240,19 @@ export function Queue({ go }: ScreenProps) {
                     <td className="queue-number" data-label={t("queue.prio")}>{j.priority}</td>
                     <td className="queue-task-actions">
                       {["failed", "cancelled", "waiting_budget", "paused"].includes(j.state) && (
-                        <button className="btn btn-sm" onClick={() => act(b!.retry(j.id), t("queue.retried"))}>
+                        <button className="btn btn-sm" disabled={busy} onClick={() => act(() => b!.retry(j.id), t("queue.retried"))}>
                           {t("common.retry")}
                         </button>
                       )}
                       {["queued", "paused", "waiting_budget"].includes(j.state) && (
-                        <button className="btn btn-sm" onClick={() => act(b!.setPriority(j.id, j.priority + 10), t("queue.prioritized"))} title={t("queue.jumpQueue")} aria-label={t("queue.prioritize")}>
+                        <button className="btn btn-sm" disabled={busy} onClick={() => act(() => b!.setPriority(j.id, j.priority + 10), t("queue.prioritized"))} title={t("queue.jumpQueue")} aria-label={t("queue.prioritize")}>
                           <Icon name="send" size={16} />{t("queue.prioritize")}
                         </button>
                       )}
                       {["queued", "running", "paused", "waiting_budget"].includes(j.state) && (
                         <button
                           className="btn btn-sm"
-                          onClick={() => act(b!.cancel(j.id), t("queue.cancelled"))}
+                          disabled={busy} onClick={() => act(() => b!.cancel(j.id), t("queue.cancelled"))}
                           title={t("queue.cancelHint")}
                         >
                           {t("common.cancel")}
@@ -242,7 +264,7 @@ export function Queue({ go }: ScreenProps) {
                             <span className="muted">
                               {t("queue.deleteHint")}
                             </span>
-                            <button className="btn btn-sm btn-danger" onClick={() => doPurge(j.id)}>
+                            <button className="btn btn-sm btn-danger" disabled={busy} onClick={() => doPurge(j.id)}>
                               {t("history.confirmPurge")}
                             </button>
                             <button className="btn btn-sm" onClick={() => setConfirmId(null)}>
@@ -252,7 +274,7 @@ export function Queue({ go }: ScreenProps) {
                         ) : (
                           <button
                             className="btn btn-sm btn-danger"
-                            onClick={() => setConfirmId(j.id)}
+                            disabled={busy} onClick={() => setConfirmId(j.id)}
                             title={t("queue.purgeHint")}
                           >
                             {t("queue.purgeArchive")}

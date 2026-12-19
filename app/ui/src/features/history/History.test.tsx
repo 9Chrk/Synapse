@@ -26,6 +26,23 @@ const multiVaultEntry: HistoryEntry = {
 };
 
 describe("History (SY-17 & SY-10)", () => {
+  it("ouvre le bon traitement sur une page plus ancienne, y compris un fichier ignoré", async () => {
+    const rows = Array.from({ length: 72 }, (_, i) => ({
+      ...multiVaultEntry, job_id: "h-" + i, source_name: "note-" + i + ".md", state: "skipped", files: [],
+    }));
+    const history = vi.fn(async (n: number, offset: number) => rows.slice(offset, offset + n));
+    const jobLocation = vi.fn(async () => ["skipped", 64]);
+    state.store = { jobs: [], b: { history, jobLocation }, toast: vi.fn(), refresh: vi.fn() };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<History go={vi.fn()} ascii={false} setAscii={vi.fn()} focusJobId="h-64" />));
+      expect(jobLocation).toHaveBeenCalledWith("h-64", ["applied", "failed", "cancelled", "skipped"]);
+      expect(history).toHaveBeenLastCalledWith(50, 50);
+      expect(host.querySelector(".hist-row[aria-expanded=true]")?.textContent).toContain("note-64.md");
+    } finally { act(() => root.unmount()); }
+  });
+
   it("distingue deux fichiers au même chemin relatif dans deux coffres, passe f.vault à historyDiff/openInObsidian et différencie supprimé vs modifié", async () => {
     const historyDiff = vi.fn(async (_job: string, path: string, vault?: string): Promise<HistoryDiff> => {
       if (vault === "etude") {

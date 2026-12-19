@@ -1,6 +1,9 @@
 import { navigateTabs } from "../../components/tabs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ScreenProps } from "../../nav";
+import { Pager } from "../../components/Pager";
+import { useJobLink } from "../../components/useJobLink";
+import { REVIEW_PAGE, REVIEW_STATES, usePendingJobs } from "./usePendingJobs";
 import { Help } from "../../components/Help";
 import type { BatchReviewReport, Job, OpPreview, ProfileJson, ReviewAction, WritePlan } from "../../ipc/api";
 import { useSy } from "../../store";
@@ -67,10 +70,8 @@ function originLabel(kind: Job["source"]["origin"]["kind"], t: TFn): string {
 /** Revue des WritePlan : filtres, sélection par lots, diff temps réel, édition complète et triage clavier. */
 export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenProps) {
   const { t } = useT();
-  const { b, jobs, lastSyncedAt, toast, refresh } = useSy();
+  const { b, toast, refresh } = useSy();
   const [profile, setProfile] = useState<ProfileJson | null>(null);
-  const [fetchedPending, setFetchedPending] = useState<Job[] | null>(null);
-  const [listReload, setListReload] = useState(0);
   const [vaultFilter, setVaultFilter] = useState("");
   const [originFilter, setOriginFilter] = useState("");
   const [sel, setSel] = useState<string | null>(focusJobId ?? null);
@@ -89,47 +90,12 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
   const [decisionBusy, setDecisionBusy] = useState(false);
   const decisionLock = useRef(false);
 
-  const hasByStates = typeof b?.listJobsByStates === "function";
-
+  const { page, setPage, hasNext, pending, reload, ready, failed } = usePendingJobs(focusJobId);
   useEffect(() => {
-    if (!b || !hasByStates) return;
-    let cancelled = false;
-    b.listJobsByStates(["needs_review"], 200, 0)
-      .then((list) => {
-        if (!cancelled) setFetchedPending(list);
-      })
-      .catch((err) => {
-        if (!cancelled) toast(errorText(err), "error");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [b, hasByStates, lastSyncedAt, listReload, toast]);
-
-  useEffect(() => {
-    if (!b || !hasByStates || typeof b.onEvent !== "function") return;
-    let un: (() => void) | undefined;
-    let cancelled = false;
-    b.onEvent((e) => {
-      if (e.type === "job_updated") {
-        setListReload((n) => n + 1);
-      }
-    })
-      .then((detach) => {
-        if (cancelled) detach();
-        else un = detach;
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-      un?.();
-    };
-  }, [b, hasByStates]);
-
-  const pending = useMemo(
-    () => (hasByStates && fetchedPending !== null ? fetchedPending : jobs.filter((j) => j.state === "needs_review")),
-    [hasByStates, fetchedPending, jobs],
-  );
+    setSelectedIds(new Set());
+    setVaultFilter("");
+    setOriginFilter("");
+  }, [page, focusJobId]);
 
   const vaultOptions = useMemo(
     () => Array.from(new Set(pending.map((j) => j.vault).filter((v): v is string => Boolean(v)))).sort(),
@@ -159,16 +125,15 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
     b.profileJson().then(setProfile).catch(() => {});
   }, [b]);
 
-  useEffect(() => {
-    if (focusJobId && pending.some((j) => j.id === focusJobId)) {
-      setSel(focusJobId);
-      setVaultFilter("");
-      setOriginFilter("");
-      clearFocusJob?.();
-    }
-  }, [focusJobId, pending, clearFocusJob]);
+  const link = useJobLink({
+    b, go, focusJobId, clearFocusJob, page, setPage, pageSize: REVIEW_PAGE, states: REVIEW_STATES,
+    ready, failed, found: filteredPending.some((j) => j.id === focusJobId), reload, select: setSel,
+  });
+  // Un lien périmé ne doit jamais ouvrir ou valider le premier autre plan de la liste.
+  const selected = focusJobId ?? sel;
+  const current = link.notice || failed ? null :
+    (selected && filteredPending.some((j) => j.id === selected) ? selected : null) ?? filteredPending[0]?.id ?? null;
 
-  const current = (sel && filteredPending.some((j) => j.id === sel) ? sel : null) ?? filteredPending[0]?.id ?? null;
   const currentJob = filteredPending.find((j) => j.id === current) ?? null;
   const reviewKey = JSON.stringify([current, currentJob?.updated_at, currentJob?.last_error, loadAttempt]);
   const selectedLoad = loaded?.key === reviewKey ? loaded : null;
@@ -307,7 +272,7 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
         if (clearLast && report.reverted > 0) {
           setLastAppliedJobId(null);
         }
-        setListReload((n) => n + 1);
+        reload();
         void refresh();
       } catch (err) {
         toast(errorText(err), "error");
@@ -339,7 +304,7 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
           undoJobId,
         );
         setSel(null);
-        setListReload((n) => n + 1);
+        reload();
         void refresh();
       } catch (e) {
         const message = errorText(e);
@@ -405,7 +370,7 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
       }
       setSel(null);
     } finally {
-      setListReload((n) => n + 1);
+      reload();
       void refresh();
       decisionLock.current = false;
       setBatchBusy(false);
@@ -470,7 +435,7 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
     } catch (err) {
       toast(errorText(err), "error");
     } finally {
-      setListReload((n) => n + 1);
+      reload();
       void refresh();
       decisionLock.current = false;
       setBatchBusy(false);
@@ -488,7 +453,7 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
 
   // Raccourcis clavier de triage : J/K navigation, A accepter, I inbox, R rejeter, E éditer, U annuler.
   useEffect(() => {
-    if (!active || !b || (!current && !lastAppliedJobId)) return;
+    if (!active || !b || failed || link.notice || (!current && !lastAppliedJobId)) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.isComposing || document.querySelector('[aria-modal="true"]')) return;
       const target = e.target as HTMLElement | null;
@@ -527,12 +492,23 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [active, current, b, filteredPending, act, editedPlan, plan, preview, canApprove, lastAppliedJobId, runUndo]);
+  }, [active, current, b, failed, link.notice, filteredPending, act, editedPlan, plan, preview, canApprove, lastAppliedJobId, runUndo]);
 
   const setEdit = (idx: number, patch: Partial<OpEdit>) =>
     setEdits((prev) => ({ ...prev, [idx]: { ...prev[idx], ...patch } }));
 
-  if (pending.length === 0)
+  if (link.notice || failed || !ready) return (
+    <Panel title={t("review.pending")} help="revue">
+      {link.notice ?? (failed ? (
+        <div className="callout warn" role="alert">
+          <p>{t("review.listFailed")}</p>
+          <button type="button" className="btn btn-sm" onClick={reload}>{t("common.retry")}</button>
+        </div>
+      ) : <LoadingBlock label={t("common.loading")} rows={3} />)}
+    </Panel>
+  );
+
+  if (pending.length === 0 && page === 0)
     return (
       <Panel title={t("review.pending")} help="revue">
         <Empty kind="review" go={go} />
@@ -559,6 +535,7 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
           )
         }
       >
+        {(page > 0 || hasNext) && <p className="muted">{t("review.pageScope")}</p>}
         {(vaultOptions.length > 0 || originOptions.length > 0) && (
           <div className="review-filters">
             <select aria-label={t("review.filterVault")} value={vaultFilter} onChange={(e) => setVaultFilter(e.target.value)}>
@@ -631,12 +608,14 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
                   onClick={(e) => e.stopPropagation()}
                   onChange={() => toggleSelection(j.id)}
                 />
-                <button type="button" className="review-item-label" aria-pressed={j.id === current} title={j.source.name} onClick={() => setSel(j.id)} data-i18n-data>{j.source.name}</button>
+                <button type="button" className="review-item-label" ref={focusJobId === j.id ? link.anchor : undefined} aria-pressed={j.id === current} title={j.source.name} onClick={() => setSel(j.id)} data-i18n-data>{j.source.name}</button>
                 {j.vault && <span className="review-item-meta">{j.vault}</span>}
               </li>
             ))}
           </ul>
         )}
+        <Pager page={page} pageSize={REVIEW_PAGE} count={pending.length} hasNext={hasNext}
+          label={t("review.pending")} onPage={setPage} />
       </Panel>
       <Panel
         title={t("review.writePlan")}

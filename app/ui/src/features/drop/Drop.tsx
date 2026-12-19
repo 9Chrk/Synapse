@@ -4,6 +4,7 @@ import { isTauri, type DropReport } from "../../ipc/api";
 import { useSy } from "../../store";
 import { Empty, Panel, StageBar, StateTag } from "../../components/ui";
 import { Icon, type IconName } from "../../components/Icon";
+import { jobDestination } from "../../components/useJobLink";
 import type { ScreenProps } from "../../nav";
 import { Logo } from "../../brand/Logo";
 import { Dither } from "../../ascii/Dither";
@@ -538,7 +539,7 @@ export function Drop({ go }: ScreenProps) {
           ) : (
             <ul className="dp-feed">
               {recent.map((j) => {
-                const targetScreen = j.state === "needs_review" ? "review" : j.state === "applied" || j.state === "failed" ? "history" : "queue";
+                const targetScreen = jobDestination(j.state);
                 return (
                   <li key={j.id} className="dp-item">
                     <button

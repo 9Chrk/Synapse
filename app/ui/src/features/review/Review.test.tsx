@@ -212,6 +212,48 @@ describe("revue d’un plan", () => {
     }
   });
 
+  it("atteint la cinquième page sans jamais prévisualiser le premier autre fichier", async () => {
+    const rows = Array.from({ length: 283 }, (_, i) => job("r-" + i));
+    const listJobsByStates = vi.fn(async (_: string[], n: number, offset: number) => rows.slice(offset, offset + n));
+    const reviewSnapshot = vi.fn(async (id: string) => [[], plan(id), null, "revision"]);
+    const jobLocation = vi.fn(async () => ["needs_review", 214]);
+    state.store = {
+      jobs: [], toast: vi.fn(), refresh: vi.fn(),
+      b: { listJobsByStates, reviewSnapshot, jobLocation, profileJson: async () => ({ vaults: [] }) },
+    };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<Review go={vi.fn()} ascii={false} setAscii={vi.fn()} focusJobId="r-214" />));
+      expect(listJobsByStates).toHaveBeenLastCalledWith(["needs_review"], 51, 200);
+      expect(reviewSnapshot).toHaveBeenCalledExactlyOnceWith("r-214");
+      expect(host.querySelectorAll(".review-item-row")).toHaveLength(50);
+      expect(host.querySelector(".review-item-label[aria-pressed=true]")?.textContent).toBe("r-214.txt");
+    } finally { act(() => root.unmount()); }
+  });
+
+  it("ne donne aucune action de revue à un raccourci visant un fichier déjà traité", async () => {
+    const reviewSnapshot = vi.fn();
+    const approve = vi.fn();
+    state.store = {
+      jobs: [job("autre")], toast: vi.fn(), refresh: vi.fn(),
+      b: {
+        listJobsByStates: vi.fn(async () => [job("autre")]), reviewSnapshot, approve,
+        jobLocation: vi.fn(async () => ["applied", null]), profileJson: async () => ({ vaults: [] }),
+      },
+    };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<Review go={vi.fn()} ascii={false} setAscii={vi.fn()} focusJobId="deja-traite" />));
+      await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" })); });
+      expect(host.textContent).toContain("changé d’état");
+      expect(reviewSnapshot).not.toHaveBeenCalled();
+      expect(approve).not.toHaveBeenCalled();
+      expect(host.querySelector(".review-agreement")).toBeNull();
+    } finally { act(() => root.unmount()); }
+  });
+
   it("SY-72 : affiche un ancien job needs_review via listJobsByStates même si store.jobs est saturé par 300 jobs applied", async () => {
     const applied300 = Array.from({ length: 300 }, (_, i) => ({ ...job(`done-${i}`), state: "applied" as const }));
     const oldReview = job("old-review-301");
@@ -233,7 +275,7 @@ describe("revue d’un plan", () => {
 
     try {
       await act(async () => { root.render(<Review go={vi.fn()} ascii={false} setAscii={vi.fn()} />); });
-      expect(listJobsByStates).toHaveBeenCalledWith(["needs_review"], 200, 0);
+      expect(listJobsByStates).toHaveBeenCalledWith(["needs_review"], 51, 0);
       expect(host.textContent).toContain("old-review-301.txt");
     } finally {
       act(() => root.unmount());

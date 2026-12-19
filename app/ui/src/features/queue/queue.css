@@ -2,6 +2,7 @@
 .queue-screen { min-width: 0; }
 .queue-screen .panel-actions { flex-wrap: wrap; }
 .queue-screen .chips { flex-wrap: wrap; }
+.queue-task[aria-current="true"] { background: var(--surface-raised); box-shadow: inset var(--border-width-indicator) 0 var(--accent); }
 .queue-table-scroll { width: 100%; overflow-x: auto; }
 .queue-table { width: 100%; table-layout: fixed; }
 .queue-table th { font-size: var(--font-size-xs); color: var(--text-muted); font-weight: 500; }

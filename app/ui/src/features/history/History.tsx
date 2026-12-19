@@ -1,9 +1,10 @@
 import { navigateTabs } from "../../components/tabs";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { STATE_LABEL, type HistoryDiff, type HistoryEntry } from "../../ipc/api";
+import { STATE_LABEL, type HistoryDiff, type HistoryEntry, type JobState } from "../../ipc/api";
 import { useSy } from "../../store";
 import type { ScreenProps } from "../../nav";
 import { Empty, LoadingBlock, Panel } from "../../components/ui";
+import { useJobLink } from "../../components/useJobLink";
 import { Pager } from "../../components/Pager";
 import { Icon } from "../../components/Icon";
 import { NoteDrawer, type NoteTarget } from "../../components/NoteDrawer";
@@ -14,6 +15,7 @@ import { useT } from "../../i18n";
 import "./history.css";
 
 const PAGE = 50;
+const HISTORY_STATES: JobState[] = ["applied", "failed", "cancelled", "skipped"];
 
 const WINDOWS = [
   { h: 1, label: "1 h" },
@@ -63,6 +65,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
   const [vaultFilter, setVaultFilter] = useState<string>("");
   const [searchQ, setSearchQ] = useState("");
   const [page, setPage] = useState(0);
+  const [loadedPage, setLoadedPage] = useState<number | null>(null);
   const [open, setOpen] = useState<string | null>(focusJobId ?? null);
   const [sel, setSel] = useState<{ job: string; path: string; vault: string } | null>(null);
   const [diff, setDiff] = useState<HistoryDiff | null>(null);
@@ -73,10 +76,11 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
 
   useEffect(() => {
     if (focusJobId) {
-      setOpen(focusJobId);
-      clearFocusJob?.();
+      setStateFilter("all");
+      setSearchQ("");
+      setVaultFilter("");
     }
-  }, [focusJobId, clearFocusJob]);
+  }, [focusJobId]);
 
   const qNorm = searchQ.trim().toLowerCase();
   const hasClientFilter = stateFilter !== "all" || !!vaultFilter || !!qNorm;
@@ -88,7 +92,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
     setLoadError(null);
     const req = hasClientFilter ? b.history(500, 0) : b.history(PAGE, page * PAGE);
     req.then((next) => {
-      if (version === loadVersion.current) { setItems(next); setLoading(false); }
+      if (version === loadVersion.current) { setItems(next); setLoadedPage(page); setLoading(false); }
     }).catch((e: unknown) => {
       if (version === loadVersion.current) { setLoadError(String(e)); setLoading(false); }
     });
@@ -178,6 +182,13 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
   );
   const serverPaged = !hasClientFilter && items.length <= PAGE;
   const visible = serverPaged ? filtered : filtered.slice(page * PAGE, (page + 1) * PAGE);
+  const link = useJobLink({
+    b, go, focusJobId, clearFocusJob, page, setPage, pageSize: PAGE, states: HISTORY_STATES,
+    ready: loadedPage === page && !hasClientFilter && !loading,
+    failed: !!loadError, found: visible.some((entry) => entry.job_id === focusJobId),
+    select: setOpen, reload: load,
+  });
+  if (link.notice) return <div className="history-screen">{link.notice}</div>;
   const hasNext = serverPaged ? items.length >= PAGE : (page + 1) * PAGE < filtered.length;
 
   return (
@@ -265,7 +276,7 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
                 const multiVault = distinctVaults.size > 1;
                 return (
                   <li key={e.job_id} className={open === e.job_id ? "open" : ""}>
-                    <button className="hist-row" aria-expanded={open === e.job_id} onClick={() => setOpen(open === e.job_id ? null : e.job_id)}>
+                    <button className="hist-row" ref={focusJobId === e.job_id ? link.anchor : undefined} aria-expanded={open === e.job_id} onClick={() => setOpen(open === e.job_id ? null : e.job_id)}>
                       <Icon name="chevron" size={13} className="chev" />
                       <span data-i18n-data className="hist-name" title={e.source_name}>
                         {e.source_name}
