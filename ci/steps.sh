@@ -20,10 +20,16 @@ job_lint() {
   cargo fmt --all --check
   cargo clippy --locked --workspace --all-targets -- -D warnings
   ./scripts/check-boundaries.sh
+  sh scripts/test-release-scripts.sh
 }
 
 # job_test_core : tests du cœur (unitaires, sécurité, bout en bout, zéro réseau).
-job_test_core() { cargo test --locked --workspace --exclude synapse-app; }
+job_test_core() {
+  cargo test --locked --workspace --exclude synapse-app
+  cargo test --locked -p sy-llm --example verify_release
+  cargo build --locked -p sy-cli
+  node scripts/test-bundled-cli.mjs "$CARGO_TARGET_DIR/debug/sy"
+}
 
 # job_ui : tests, typecheck et build de l'interface.
 job_ui() {
@@ -33,8 +39,8 @@ job_ui() {
   npm --prefix "$UI" run build
 }
 
-# job_tauri_check : compilation de l'app Tauri.
-job_tauri_check() { mkdir -p "$UI/dist"; cargo check --locked -p synapse-app; }
+# job_tauri_check : compilation et tests de l'app Tauri.
+job_tauri_check() { mkdir -p "$UI/dist"; cargo test --locked -p synapse-app; }
 
 # job_bindings : les types TypeScript générés depuis Rust sont à jour.
 job_bindings() {

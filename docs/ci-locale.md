@@ -1,9 +1,8 @@
 # CI locale (sans GitHub Actions)
 
-GitHub Actions dépend d'un quota : quand il est épuisé ou que la facturation bloque, tous les
-jobs passent au rouge sans avoir tourné. La vérification de référence est donc **locale** :
-`scripts/ci-local.sh` rejoue les mêmes jobs que les workflows, sur le poste et dans un
-conteneur Linux, puis peut publier le résultat comme statut de commit sur la PR.
+Lancer en premier le workflow manuel `synapse-ci.yml` sur la branche à vérifier. Il exécute les tests dans les environnements natifs Ubuntu, Windows et macOS. Exécuter également `just ci` sur le poste avant de conclure.
+
+Quand le quota GitHub Actions est épuisé ou que la facturation bloque les jobs, `scripts/ci-local.sh` rejoue les contrôles sur le poste et dans un conteneur Linux. Le résultat peut être publié comme statut de commit sur la PR. Le contrôle Windows croisé valide la compilation du cœur et laisse l’exécution native à confirmer.
 
 ```mermaid
 flowchart LR

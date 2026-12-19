@@ -54,19 +54,19 @@ TESTED=$SHA
 
 # prepare_source DEST : clone local propre du commit testé (et des modifications suivies si --worktree).
 prepare_source() {
-  rm -rf "$1"
-  git clone -q --no-hardlinks "$ROOT" "$1"
+  git clone -q --no-hardlinks "$ROOT" "$1" || return 1
   # Même origin qu'un checkout de CI : certains comportements dépendent de l'URL du dépôt.
   _ps_url=$(git -C "$ROOT" remote get-url origin 2>/dev/null || true)
-  [ -z "$_ps_url" ] || git -C "$1" remote set-url origin "$_ps_url"
+  [ -z "$_ps_url" ] || git -C "$1" remote set-url origin "$_ps_url" || return 1
   if [ "$WORKTREE" = 1 ]; then
-    _ps_w=$(git -C "$ROOT" stash create || true)
+    _ps_w=$(git -C "$ROOT" stash create) || return 1
     if [ -n "$_ps_w" ]; then
-      git -C "$ROOT" push -q "$1" "$_ps_w:refs/ci-local/worktree"
+      git -C "$ROOT" push -q "$1" "$_ps_w:refs/ci-local/worktree" || return 1
       TESTED=$_ps_w
     fi
   fi
-  git -C "$1" checkout -q --detach "$TESTED"
+  git -C "$1" checkout -q --detach "$TESTED" || return 1
+  [ "$(git -C "$1" rev-parse HEAD)" = "$TESTED" ]
 }
 
 # report STATE CIBLE DESCRIPTION : publie un statut de commit GitHub si --report.
@@ -95,8 +95,9 @@ image_tag() {
 
 # run_host LOG : exécute les jobs hôte dans un clone propre.
 run_host() {
-  _rh_src="$CACHE/src-host"
-  prepare_source "$_rh_src"
+  _rh_src=$(mktemp -d "$CACHE/src-host.XXXXXXXX") || return 1
+  prepare_source "$_rh_src" || return 1
+  [ "$KEEP" = 0 ] || printf 'Clone de diagnostic conservé dans %s\n' "$_rh_src"
   mkdir -p "$CACHE/host"
   (cd "$_rh_src" && CI_LOCAL=host CI_CACHE="$CACHE/host" sh ci/steps.sh $CI_HOST_JOBS) >"$1" 2>&1
   _rh_rc=$?
@@ -112,8 +113,9 @@ run_linux() {
     printf "▶ construction de l'image %s\n" "$_rl_img" >"$1"
     docker build -q -t "$_rl_img" -f "$ROOT/ci/Dockerfile" "$ROOT/ci" >>"$1" 2>&1 || return 1
   fi
-  _rl_src="$CACHE/src-linux"
-  prepare_source "$_rl_src"
+  _rl_src=$(mktemp -d "$CACHE/src-linux.XXXXXXXX") || return 1
+  prepare_source "$_rl_src" || return 1
+  [ "$KEEP" = 0 ] || printf 'Clone de diagnostic conservé dans %s\n' "$_rl_src"
   docker run --rm -v "$_rl_src:/src" -v "ci-local-$CI_NAME-cache:/cache" -w /src \
     -e CI_LOCAL=linux -e CI_CACHE=/cache "$_rl_img" sh ci/steps.sh $CI_LINUX_JOBS >>"$1" 2>&1
   _rl_rc=$?
