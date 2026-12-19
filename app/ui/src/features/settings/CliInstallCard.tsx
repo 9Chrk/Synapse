@@ -13,6 +13,7 @@ interface Props {
 /** Libellé court de l'état de la CLI (pastille). */
 export function cliLabel(st: CliInstallStatus, t: TFn = (key, vars) => translate("fr", key, vars)): string {
   if (!st.bundled_path) return t(st.installed ? "settings.cliOutside" : "settings.cliNotBundled");
+  if (!st.up_to_date && !st.can_install) return t("settings.cliBlocked");
   if (!st.installed) return t("settings.cliNotInstalled");
   if (!st.up_to_date) return t("settings.cliUpdate");
   return t(st.in_path ? "settings.cliInPath" : "settings.cliOutPath");
@@ -52,27 +53,31 @@ export function CliInstallCard({ b, toast }: Props) {
       .catch((e) => toast(String(e), "error"))
       .finally(() => setBusy(false));
   };
-  const canInstall = !!st.bundled_path && !st.up_to_date && !st.detail.includes("autre sy");
+  const blocked = !!st.bundled_path && !st.up_to_date && !st.can_install;
+  const windows = st.target_path.toLowerCase().endsWith(".exe");
 
   return (
     <Panel title="CLI sy" help="cli-sy" tour="cli-sy">
       <p className="hint">
-        {t("settings.cliIntro1")} <code>sy</code> {t("settings.cliIntro2")} <code>{st.target_path}</code> {t("settings.cliIntro3")} <code>sy mcp</code> <Help term="mcp" />.
+        {t("settings.cliIntro1")} <code>sy</code> {t("settings.cliIntro2")} <code>sy mcp</code> <Help term="mcp" />.
       </p>
+      <p className="hint"><code data-i18n-data>{st.target_path}</code></p>
       <div className="row">
         <span className={`badge${st.up_to_date && st.in_path ? " ok" : ""}`} role="status">
           {cliLabel(st, t)}
         </span>
-        {canInstall && (
+        {st.can_install && !st.up_to_date && st.bundled_path && (
           <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={install}>
             {st.installed ? t("settings.cliUpdateBtn") : t("settings.cliInstallBtn")}
           </button>
         )}
       </div>
-      <p className="hint">{st.detail}</p>
-      {st.path_hint && st.installed && (
+      {st.bundled_path && <p className="hint">
+        {t(blocked ? "settings.cliForeign" : st.uses_copy ? "settings.cliCopy" : "settings.cliLink")}
+      </p>}
+      {st.path_hint && st.up_to_date && (
         <p className="hint">
-          {t("settings.cliAddPath")} <code>{st.path_hint}</code>
+          {t(windows ? "settings.cliWindowsPath" : "settings.cliAddPath")} <code data-i18n-data>{st.path_hint}</code>
         </p>
       )}
     </Panel>

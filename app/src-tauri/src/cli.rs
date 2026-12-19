@@ -17,15 +17,23 @@ fn target() -> Result<PathBuf, String> {
 
 /// État de la CLI : installée, à jour, dans le `PATH`.
 #[tauri::command]
-pub fn cli_status() -> Result<CliInstallStatus, String> {
-    let path = std::env::var_os("PATH");
-    Ok(cli_install::cli_status(bundled().as_deref(), &target()?, path.as_deref()))
+pub async fn cli_status() -> Result<CliInstallStatus, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let path = std::env::var_os("PATH");
+        Ok(cli_install::cli_status(bundled().as_deref(), &target()?, path.as_deref()))
+    })
+    .await
+    .map_err(|x| x.to_string())?
 }
 
 /// Installe ou met à jour `~/.local/bin/sy` depuis le binaire embarqué.
 #[tauri::command]
-pub fn install_cli() -> Result<CliInstallStatus, String> {
-    let src = bundled().ok_or("ce build de l'app n'embarque pas la CLI sy (développement : just cli)")?;
-    let path = std::env::var_os("PATH");
-    cli_install::install_cli(&src, &target()?, path.as_deref()).map_err(|x| x.to_string())
+pub async fn install_cli() -> Result<CliInstallStatus, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        let src = bundled().ok_or("ce build de l'app n'embarque pas la CLI sy (développement : just cli)")?;
+        let path = std::env::var_os("PATH");
+        cli_install::install_cli(&src, &target()?, path.as_deref()).map_err(|x| x.to_string())
+    })
+    .await
+    .map_err(|x| x.to_string())?
 }

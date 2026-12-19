@@ -1,5 +1,7 @@
 # sy-types
 
+`CliInstallStatus` distingue le mode copie (`uses_copy`) et la possibilité d’installer (`can_install`). Le texte explicatif n’est jamais un critère d’autorisation.
+
 **Rôle** : types de domaine partagés par tous les crates et par l'UI (via ts-rs) : `Job`, `Stage`, `WritePlan`, `WriteOp`, `Usage`, `Event`, `PauseScope`, `EgressRecord`, `Sensitivity`, `DistillOutput`, trait `Provider`, `CancelToken`, `OllamaProbe` / `DetectedAgent` / `LlmDetection` (détection LLM), `BrainImportPreview` / `BrainVaultPreview` / `BrainVaultRole` (pont `agent-brain`).
 
 **Invariants**

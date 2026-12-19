@@ -18,6 +18,8 @@ async function mount(node: React.ReactNode) {
 
 const base: CliInstallStatus = {
   installed: false,
+  can_install: true,
+  uses_copy: false,
   up_to_date: false,
   in_path: false,
   target_path: "/home/u/.local/bin/sy",
@@ -55,15 +57,31 @@ describe("CliInstallCard (T-002)", () => {
   });
 
   it("ne propose pas de remplacer un sy installé ailleurs", async () => {
-    const foreign = { ...base, installed: true, detail: "un autre sy est déjà installé à cet emplacement (laissé tel quel)" };
+    const foreign = { ...base, installed: true, can_install: false, detail: "Foreign binary" };
     const b = { cliStatus: vi.fn(async () => foreign), installCli: vi.fn() } as unknown as Backend;
     const { host, done } = await mount(<CliInstallCard b={b} toast={vi.fn()} />);
     try {
       expect(host.querySelector("button.btn-primary")).toBeNull();
       expect(host.textContent).toContain("laissé tel quel");
+      expect(host.textContent).not.toContain("Mise à jour disponible");
+      expect(host.textContent).not.toContain("export PATH=");
     } finally {
       done();
     }
+  });
+
+  it("guide Windows vers le Path utilisateur sans écraser ses autres dossiers", async () => {
+    const folder = "C:\\Users\\Test\\.local\\bin";
+    const installed = { ...base, installed: true, up_to_date: true, uses_copy: true, can_install: false,
+      path_hint: folder, target_path: folder + "\\sy.exe" };
+    const b = { cliStatus: vi.fn(async () => installed), installCli: vi.fn() } as unknown as Backend;
+    const { host, done } = await mount(<CliInstallCard b={b} toast={vi.fn()} />);
+    try {
+      expect(host.textContent).toContain("variables d’environnement de ton compte");
+      expect(host.textContent).toContain("reste disponible après la fermeture");
+      expect(host.textContent).toContain(folder);
+      expect(host.textContent).not.toContain("setx");
+    } finally { done(); }
   });
 
   it("libellés selon l'état", () => {

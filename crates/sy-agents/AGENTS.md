@@ -1,5 +1,7 @@
 # sy-agents — SEULS sous-process
 
+**Installation locale** — `cli_install` crée un lien depuis un paquet stable et une copie sous Windows ou depuis un montage temporaire. `cli_install/managed.rs` vérifie l’empreinte du lien ou de la copie avant toute mise à jour. Un emplacement étranger est conservé. `installer::stage_installer` réserve un nom libre dans le dossier des téléchargements.
+
 > **Nom trompeur, à lire d'abord.** Ce crate ne configure pas tes agents de code (Claude Code,
 > Codex) : ça, c'est le dépôt séparé `agent-brain`. Ici, Synapse **lance** des
 > binaires externes dans un bac à sable : des agents CLI utilisés comme **moteurs LLM** (au même

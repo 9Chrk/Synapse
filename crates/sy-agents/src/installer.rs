@@ -31,22 +31,29 @@ pub fn download_dir() -> SyResult<PathBuf> {
     Ok(if dl.is_dir() { dl } else { home })
 }
 
-/// Écrit l'installeur de façon atomique (temporaire puis `rename`) et le rend exécutable si besoin.
+/// Publie le téléchargement vérifié sans écraser un fichier ou un lien existant.
 pub fn stage_installer(dir: &Path, name: &str, bytes: &[u8]) -> SyResult<PathBuf> {
+    use std::io::Write;
     let name = safe_installer_name(name)?;
-    let target = dir.join(name);
-    let tmp = dir.join(format!(".{name}.part-{}", std::process::id()));
-    std::fs::write(&tmp, bytes).map_err(|e| SyError::Other(format!("écriture {} : {e}", tmp.display())))?;
+    let (stem, ext) = name.rsplit_once('.').ok_or_else(|| SyError::Other("extension absente".into()))?;
+    let failure = |e| SyError::Other(format!("dépôt de {name} dans {} : {e}", dir.display()));
+    let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(failure)?;
+    tmp.write_all(bytes).map_err(failure)?;
     #[cfg(unix)]
     if name.ends_with(".AppImage") {
         use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o755));
+        tmp.as_file().set_permissions(std::fs::Permissions::from_mode(0o755)).map_err(failure)?;
     }
-    std::fs::rename(&tmp, &target).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        SyError::Other(format!("installation {} : {e}", target.display()))
-    })?;
-    Ok(target)
+    tmp.as_file().sync_all().map_err(failure)?;
+    for index in 0..1000 {
+        let target = if index == 0 { dir.join(name) } else { dir.join(format!("{stem}-{index}.{ext}")) };
+        match tmp.persist_noclobber(&target) {
+            Ok(_) => return Ok(target),
+            Err(e) if e.error.kind() == std::io::ErrorKind::AlreadyExists => tmp = e.file,
+            Err(e) => return Err(failure(e.error)),
+        }
+    }
+    Err(SyError::Other("aucun nom libre dans le dossier des téléchargements".into()))
 }
 
 /// Programme d'ouverture standard de l'OS.
@@ -104,5 +111,17 @@ mod tests {
         let names: Vec<_> = std::fs::read_dir(dir.path()).unwrap().map(|e| e.unwrap().file_name()).collect();
         assert_eq!(names.len(), 1);
         assert!(stage_installer(dir.path(), "../evil.dmg", b"x").is_err());
+    }
+
+    /// Le dossier de téléchargements peut déjà contenir un fichier homonyme.
+    #[test]
+    fn staging_never_overwrites_an_existing_download() {
+        let dir = tempfile::tempdir().unwrap();
+        let old = dir.path().join("Synapse.dmg");
+        std::fs::write(&old, b"archive personnelle").unwrap();
+        let new = stage_installer(dir.path(), "Synapse.dmg", b"v2").unwrap();
+        assert_ne!(old, new);
+        assert_eq!(std::fs::read(old).unwrap(), b"archive personnelle");
+        assert_eq!(std::fs::read(new).unwrap(), b"v2");
     }
 }
