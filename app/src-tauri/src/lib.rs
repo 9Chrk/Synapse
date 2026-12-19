@@ -267,6 +267,13 @@ fn list_jobs_by_states(s: State<'_, ManagedState>, states: Vec<JobState>, limit:
     ready_engine(&s)?.engine.queue.list_states_paged(&states, limit.unwrap_or(200), offset.unwrap_or(0)).map_err(e)
 }
 
+/// Retrouve la page d'un traitement sans transmettre toutes les pages précédentes.
+#[tauri::command]
+async fn job_location(s: State<'_, ManagedState>, job: String, states: Vec<JobState>) -> R<Option<(JobState, Option<usize>)>> {
+    let eng = ready_engine(&s)?.engine;
+    tauri::async_runtime::spawn_blocking(move || eng.queue.job_location(&job, &states).map_err(e)).await.map_err(e)?
+}
+
 #[tauri::command]
 async fn submit_paths(s: State<'_, ManagedState>, paths: Vec<String>, vault: Option<String>) -> R<DropReport> {
     let eng = ready_engine(&s)?.engine;
@@ -1181,6 +1188,7 @@ pub fn run() {
             status,
             list_jobs,
             list_jobs_by_states,
+            job_location,
             submit_paths,
             pick_files,
             pick_folder,

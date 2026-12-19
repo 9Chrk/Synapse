@@ -1686,6 +1686,30 @@ impl Queue {
         rows.collect::<Result<Vec<_>, _>>().map_err(e)
     }
 
+    /// État et position d'un traitement dans le même ordre que `list_states_paged`.
+    /// Une lecture unique évite de mélanger l'état et le rang de deux instantanés.
+    /// Un rang absent indique que le traitement est sorti du filtre.
+    pub fn job_location(&self, id: &str, states: &[JobState]) -> SyResult<Option<(JobState, Option<usize>)>> {
+        let names = states.iter().map(|state| state.as_str()).collect::<std::collections::BTreeSet<_>>();
+        let marks = (2..=names.len() + 1).map(|i| format!("?{i}")).collect::<Vec<_>>().join(",");
+        let sql = format!(
+            "SELECT j.state, CASE WHEN j.state IN ({marks}) THEN (
+                SELECT count(*) FROM jobs newer
+                WHERE newer.state IN ({marks}) AND (newer.updated_at, newer.rowid) > (j.updated_at, j.rowid)
+             ) END FROM jobs j WHERE j.id=?1"
+        );
+        let args = std::iter::once(id).chain(names);
+        self.c()
+            .query_row(&sql, rusqlite::params_from_iter(args), |row| {
+                let state: String = row.get(0)?;
+                let state = JobState::parse(&state)
+                    .ok_or_else(|| rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, state.into()))?;
+                Ok((state, row.get::<_, Option<i64>>(1)?.map(|rank| rank as usize)))
+            })
+            .optional()
+            .map_err(e)
+    }
+
     /// Entrées non annulées appliquées depuis un horodatage ISO.
     pub fn undo_since(&self, since_iso: &str) -> SyResult<Vec<(i64, String, String)>> {
         self.undo_query("SELECT id,vault,entry FROM undo WHERE applied_at>=?1 AND reverted=0 ORDER BY id DESC", since_iso)
@@ -2490,6 +2514,24 @@ mod tests {
         let p4 = q.list_states_paged(&[JobState::Queued], 2, 10).unwrap();
         assert_eq!((p1.len(), p2.len(), p3.len(), p4.len()), (2, 2, 1, 0));
         assert_ne!(p1[0].id, p2[0].id);
+    }
+
+    /// Un changement de page, une égalité de dates ou un changement d'état conserve le bon identifiant.
+    #[test]
+    fn location_tracks_paged_jobs_and_state_changes() {
+        let q = Queue::open_in_memory().unwrap();
+        let states = [JobState::Queued, JobState::Paused];
+        for i in 0..65 {
+            q.enqueue(JobKind::Ingest, src(&format!("page-{i}")), "p", None, 0, 1).unwrap();
+        }
+        q.c().execute("UPDATE jobs SET updated_at='2026-12-01T10:00:00Z'", []).unwrap();
+        let id = &q.list_states_paged(&states, 1, 53).unwrap()[0].id;
+        assert_eq!(q.job_location(id, &states).unwrap(), Some((JobState::Queued, Some(53))));
+        assert_eq!(q.job_location(id, &[]).unwrap(), Some((JobState::Queued, None)));
+        assert_eq!(q.job_location("' OR 1 = 1", &states).unwrap(), None);
+        q.set_state(id, JobState::Applied, None).unwrap();
+        assert_eq!(q.job_location(id, &states).unwrap(), Some((JobState::Applied, None)));
+        assert_eq!(q.job_location(id, &[JobState::Applied; 2]).unwrap(), Some((JobState::Applied, Some(0))));
     }
 
     #[test]

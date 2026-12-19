@@ -21,7 +21,7 @@ production (import dynamique derrière une constante figée par Vite). Dans Taur
 | `normal` (défaut) | 3 coffres (`etude`, `perso`, `travail`), ~300 notes, ~1350 tâches dans tous les états (900 en file ≈ 15 M de tokens, 90 en cours, 24 en revue, 200 en échec…), historique, usage, audit réseau |
 | `empty` | 3 coffres vides, aucune tâche, aucun historique. `&vaults=0` : aucun coffre (onboarding) |
 | `long` | Noms de fichiers de 120 caractères, chemins profonds, erreurs de 2000 caractères, titres de notes longs |
-| `many` | 3000 notes, 1500 tâches, 500 entrées d'historique |
+| `many` | 3000 notes, 1500 tâches, 650 entrées d’historique dont 500 applications |
 | `avalanche` | Base `normal` (≈ 900 en file, 90 en cours, 210 en échec) avec une rafale de 17 échecs récents en tête de `listJobs` (Cours1…15.pdf, TP8.pdf, Séance_4_tp_3.pdf, messages Leptonica / « PDF illisible » complets), moteur en pause globale, un nouvel échec émis toutes les ~2 s (journal « Échec : … ») même en pause. Reproduit le fil Activité saturé d'échecs de l'Accueil |
 | `errors` | Méthodes qui rejettent, fournisseurs injoignables, coffre `travail` introuvable, thermique critique |
 

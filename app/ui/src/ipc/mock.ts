@@ -3,6 +3,7 @@
 
 import type { Backend, PricingFile, ProfileJson, Question, RouteDecision, UsageBreakdown, VaultCandidate, VaultCfg, VaultDetection } from "./api";
 import { refsOf } from "../features/vaults/model";
+import { locateDemoJob } from "./locateDemoJob";
 import { MOCK_QUESTIONNAIRE } from "./mock-questionnaire";
 import type { Event } from "./generated/Event";
 import type { HistoryEntry } from "./generated/HistoryEntry";
@@ -218,6 +219,7 @@ export function mockBackend(): Backend {
   const b: Backend = {
     status: async () => status(),
     listJobs: async (state, limit) => jobs.filter((j) => !state || j.state === state).slice(0, limit),
+    jobLocation: async (id, states) => locateDemoJob(id, states, jobs, MOCK_HISTORY),
     listJobsByStates: async (states, limit = 200, offset = 0) => {
       const set = new Set(states);
       return jobs.filter((j) => set.has(j.state)).slice(offset, offset + limit);

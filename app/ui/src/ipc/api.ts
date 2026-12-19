@@ -317,6 +317,8 @@ export interface Backend {
   status(): Promise<Status>;
   listJobs(state?: JobState, limit?: number): Promise<Job[]>;
   listJobsByStates(states: JobState[], limit?: number, offset?: number): Promise<Job[]>;
+  /** État actuel et position du traitement dans la liste demandée. Rang nul si son état a changé. */
+  jobLocation(job: string, states: JobState[]): Promise<[JobState, number | null] | null>;
   submitPaths(paths: string[], vault?: string): Promise<DropReport>;
   submitText(title: string, text: string, vault?: string): Promise<Job>;
   preview(job: string): Promise<OpPreview[]>;
@@ -457,6 +459,7 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     status: () => invoke("status"),
     listJobs: (state, limit = 200) => invoke("list_jobs", { state: state ?? null, limit }),
     listJobsByStates: (states, limit = 200, offset = 0) => invoke("list_jobs_by_states", { states, limit, offset }),
+    jobLocation: (job, states) => invoke("job_location", { job, states }),
     submitPaths: (paths, vault) => invoke("submit_paths", { paths, vault: vault ?? null }),
     submitText: (title, text, vault) => invoke("submit_text", { title, text, vault: vault ?? null }),
     preview: (job) => invoke("preview", { job }),

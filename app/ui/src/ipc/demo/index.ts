@@ -2,6 +2,7 @@
 // Activé par `VITE_SY_MOCK=1` hors Tauri (voir `api.ts`) ; scénarios documentés dans `scenarios.ts`.
 // Les mutations (approuver, rejeter, réessayer, pause, purge, coffres…) modifient l'état et émettent
 // les événements correspondants ; un petit moteur simulé fait avancer les tâches en cours.
+import { locateDemoJob } from "../locateDemoJob";
 import type { Backend, LintReport, PricingFile, ProfileJson, Question, RouteDecision, SearchHit, UsageBreakdown, VaultCandidate, VaultDetection } from "../api";
 import { firstRun } from "./firstRun";
 import { refsOf } from "../../features/vaults/model";
@@ -23,7 +24,7 @@ import type { Throttle } from "../generated/Throttle";
 import type { Usage } from "../generated/Usage";
 import type { WritePlan } from "../generated/WritePlan";
 import { COURSES, PROMPT_TEXT, failureFor } from "./text";
-import { PIPE_STAGES, applyOp, buildWorld, existingContent, historyEntryFor, opKind, opPath, planFor, renderNote, type DemoNote, type World } from "./data";
+import { PIPE_STAGES, applyOp, buildWorld, existingContent, historyEntryFor, historyRows, opKind, opPath, planFor, renderNote, type DemoNote, type World } from "./data";
 import { fakeSha, hashStr, hex, mulberry32 } from "./rng";
 import { SCENARIOS, scenarioFromSearch } from "./scenarios";
 import { toToml } from "./toml";
@@ -602,6 +603,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
   };
 
   const b: Backend = {
+    jobLocation: async (id, states) => locateDemoJob(id, states, w.jobs, states.includes("applied") ? historyRows(w) : [], true),
     status: async () => status(),
     listJobs: async (state?: JobState, limit = 200) =>
       w.jobs
@@ -797,7 +799,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       touch(j);
       return { reverted: Math.max(0, reverted - kept.length), kept, archive_removed: kept.length === 0, archive_note: kept.length ? "fichiers modifiés depuis : archive conservée" : null, errors: [] };
     },
-    history: async (limit = 50, offset = 0) => w.history.slice(offset, offset + limit).map((h) => ({ ...h, files: h.files.map((f) => ({ ...f })) })),
+    history: async (limit = 50, offset = 0) => historyRows(w).slice(offset, offset + limit).map((h) => ({ ...h, files: h.files.map((f) => ({ ...f })) })),
     historyDiff: async (id, path, vault): Promise<HistoryDiff> => {
       const h = w.history.find((x) => x.job_id === id);
       const f = h?.files.find((x) => x.path === path && (!vault || x.vault === vault));

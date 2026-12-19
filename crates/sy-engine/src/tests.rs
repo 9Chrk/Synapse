@@ -825,6 +825,19 @@ fn history_lists_applied_job_with_diff_and_obsidian_url() {
     assert!(env.e.obsidian_url_for("job-inconnu", "01-Cours/Sous-groupes.md").is_err());
 }
 
+/// Le filtre des fichiers ignorés repose sur les mêmes données que l'historique complet.
+#[test]
+fn history_includes_skipped_sources_without_inventing_writes() {
+    let env = env("review", "");
+    let (j, _) = env.e.submit_text("Annexe", "Contenu", None, None).unwrap();
+    env.e.queue.set_state(&j.id, JobState::Skipped, Some("ignoré par la règle")).unwrap();
+    let h = env.e.history(50).unwrap();
+    assert_eq!(h[0].job_id, j.id);
+    assert_eq!(h[0].state, JobState::Skipped);
+    assert_eq!(h[0].last_error.as_deref(), Some("ignoré par la règle"));
+    assert!(h[0].files.is_empty());
+}
+
 #[test]
 fn history_paged_returns_disjoint_slices() {
     let env = env("review", "");

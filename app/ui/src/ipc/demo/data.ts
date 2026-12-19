@@ -554,6 +554,23 @@ export function historyEntryFor(w: World, job: Job, plan: WritePlan, r: Rng): Hi
   return { job_id: job.id, source_name: job.source.name, state: "applied", updated_at: job.updated_at, vault_id: plan.vault, vault_name: vaultName, last_error: null, files };
 }
 
+/** L'historique montre aussi les fins sans écriture, sans leur attribuer de faux fichiers. */
+export function historyRows(w: World): HistoryEntry[] {
+  const applied = new Map(w.history.map((entry) => [entry.job_id, entry]));
+  return w.jobs.filter((job) => ["applied", "skipped", "failed", "cancelled"].includes(job.state))
+    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    .map((job) => {
+      const entry = applied.get(job.id);
+      if (job.state === "applied" && entry) return { ...entry, updated_at: job.updated_at };
+      const path = w.profile.vaults.find((v) => v.id === job.vault)?.path;
+      return {
+        job_id: job.id, source_name: job.source.name, state: job.state, updated_at: job.updated_at,
+        vault_id: job.vault, vault_name: path?.split("/").pop() ?? job.vault, last_error: job.last_error, files: [],
+      };
+    });
+}
+
+/** Crée les pièces justificatives des écritures de démonstration. */
 export function buildHistory(w: World): HistoryEntry[] {
   const r = mulberry32(777);
   return w.jobs

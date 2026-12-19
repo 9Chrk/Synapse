@@ -6,7 +6,7 @@ use super::*;
 use sy_vault::UndoEntry;
 
 /// Jobs listés dans l'historique.
-const HISTORY_STATES: [JobState; 3] = [JobState::Applied, JobState::Failed, JobState::Cancelled];
+const HISTORY_STATES: [JobState; 4] = [JobState::Applied, JobState::Failed, JobState::Cancelled, JobState::Skipped];
 
 /// Encodage pourcentage strict : seuls `A-Z a-z 0-9 - _ . ~` restent tels quels (`/` → `%2F`).
 pub fn percent_encode(s: &str) -> String {
@@ -67,7 +67,7 @@ impl Engine {
             .ok_or_else(|| SyError::Other("fichier étranger à ce job".into()))
     }
 
-    /// Jobs terminés (appliqués, échoués, annulés), plus récents d'abord, avec leurs fichiers écrits.
+    /// Jobs terminés (appliqués, échoués, annulés ou ignorés), plus récents d'abord, avec leurs fichiers écrits.
     pub fn history(&self, limit: usize) -> SyResult<Vec<HistoryEntry>> {
         self.history_paged(limit, 0)
     }

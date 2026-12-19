@@ -38,10 +38,14 @@ describe("backend de démo", () => {
     expect((await demoBackend("?scenario=empty&vaults=0").status()).vaults).toEqual([]);
   });
 
-  it("scénario many : 3000 notes, 1500 tâches, 500 entrées d'historique", async () => {
+  it("scénario many : 3000 notes, 1500 tâches, 650 entrées d'historique", async () => {
     const b = demoBackend("?scenario=many");
     expect((await b.listJobs(undefined, 5000)).length).toBe(1500);
-    expect((await b.history(1000)).length).toBe(500);
+    const rows = await b.history(1000);
+    expect(rows).toHaveLength(650);
+    expect(rows.filter((h) => h.state === "applied")).toHaveLength(500);
+    expect(rows.filter((h) => h.state === "skipped" && h.files.length === 0)).toHaveLength(40);
+    expect(await b.jobLocation(rows[72].job_id, ["applied", "failed", "cancelled", "skipped"])).toEqual([rows[72].state, 72]);
     const total = (await Promise.all(["etude", "perso", "travail"].map((v) => b.lint(v)))).reduce((n, l) => n + l.notes, 0);
     expect(total).toBeGreaterThanOrEqual(3000);
   });
