@@ -200,7 +200,6 @@
 
 @container (max-width: 64rem) {
   .vx-choice-row { grid-template-columns: 1fr; }
-  .vx-dirs-head, .vx-dir { grid-template-columns: var(--space-6) minmax(0, 1fr) var(--size-compact) var(--size-compact); }
 }
 @container (max-width: 52rem) {
   .vx { grid-template-columns: 1fr; }

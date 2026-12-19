@@ -882,7 +882,7 @@ function Folders({ v, set }: { v: VaultCfg; set: SetV }) {
         {Object.entries(v.folders).map(([name, f]) => (
           <li key={name} className="vx-dir">
             <label className="vx-color" style={{ background: f.color ?? "transparent" }} title={t("vaults.graphColor")}>
-              <input type="color" value={f.color ?? "#888888"} onChange={(e) => setF(name, "color", e.target.value)} aria-label={`Couleur ${name}`} />
+              <input type="color" value={f.color ?? "#888888"} onChange={(e) => setF(name, "color", e.target.value)} aria-label={t("vaults.colorOf", { name })} />
             </label>
             <code>
               {name}

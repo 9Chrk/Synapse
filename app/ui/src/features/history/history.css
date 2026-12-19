@@ -1,7 +1,8 @@
 /* Historique : l’écriture, sa destination et ses actions partagent une grille stable. */
 .history-screen { min-width: 0; container-type: inline-size; }
-.history-screen .toolbar-left, .history-screen .toolbar-right { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
-.history-screen .toolbar-left input { width: var(--size-drop-body); max-width: 100%; }
+.history-screen .history-filters { justify-content: flex-start; gap: var(--space-2); }
+.history-filters input { flex: 1 1 18ch; max-width: 100%; }
+.history-filters select { max-width: 100%; }
 .history-screen .chips { flex-wrap: wrap; }
 .history-screen .undo-window { gap: var(--space-1); flex-wrap: wrap; }
 .history-screen .danger-text { color: var(--danger); }

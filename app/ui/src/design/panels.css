@@ -105,7 +105,9 @@
 .toolbar-left { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .toolbar-right { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; margin-left: auto; }
 .toolbar .grow { flex: 1; }
-.toolbar > .help { margin-left: 0; }
+.toolbar-heading { display: flex; align-items: center; gap: var(--space-2); }
+.toolbar-heading h2 { font-size: var(--font-size-md); line-height: var(--line-height-md); }
+.toolbar-heading .help { margin-left: 0; }
 
 /* cartes */
 .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--size-menu), 1fr)); gap: var(--space-3); }

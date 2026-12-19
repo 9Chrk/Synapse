@@ -43,7 +43,7 @@ export function Panel({ title, actions, children, id, collapsible = true, defaul
       <section className="panel-plain" aria-label={title} data-tour={tour}>
         {(actions || help) && (
           <div className="toolbar">
-            {help && <Help term={help} />}
+            {help && <div className="toolbar-heading"><h2>{title}</h2><Help term={help} /></div>}
             {actions}
           </div>
         )}

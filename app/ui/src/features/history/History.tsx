@@ -187,72 +187,69 @@ export function History({ go, focusJobId, clearFocusJob }: ScreenProps) {
         title={t("history.writes")}
         help="annulation"
         actions={
-          <>
-            <div className="toolbar-left">
-              <input
-                type="search"
-                className="input-sm"
-                placeholder={t("history.filterFile")}
-                aria-label={t("history.filterFileLabel")}
-                value={searchQ}
-                onChange={(e) => {
-                  setSearchQ(e.target.value);
-                  setPage(0);
-                }}
-
-              />
-              <div className="chips" role="tablist" onKeyDown={navigateTabs} aria-label={t("history.filterState")}>
-                {(
-                  [
-                    ["all", t("common.all")],
-                    ["applied", t("history.applied")],
-                    ["failed", t("history.failed")],
-                    ["skipped", t("history.skipped")],
-                    ["cancelled", t("history.undone")],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    role="tab"
-                    tabIndex={stateFilter === id ? 0 : -1} aria-selected={stateFilter === id}
-                    className={`chip ${stateFilter === id ? "on" : ""}`}
-                    onClick={() => {
-                      setStateFilter(id);
-                      setPage(0);
-                    }}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              {vaults.length > 1 && (
-                <select
-                  aria-label={t("history.filterVault")}
-                  value={vaultFilter}
-                  onChange={(e) => {
-                    setVaultFilter(e.target.value);
-                    setPage(0);
-                  }}
-                >
-                  <option value="">{t("search.allVaults")}</option>
-                  {vaults.map((v) => (
-                    <option key={v} value={v}>
-                      {v}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </div>
-            <div className="toolbar-right">
-              <UndoWindow busy={busy} undo={undo} />
-              <button className="btn btn-sm btn-ghost" onClick={load}>
-                <Icon name="refresh" size={14} />
-                {t("common.refresh")}
-              </button>
-            </div>
-          </>
+          <div className="toolbar-right">
+            <UndoWindow busy={busy} undo={undo} />
+            <button className="btn btn-sm btn-ghost" onClick={load}>
+              <Icon name="refresh" size={14} />
+              {t("common.refresh")}
+            </button>
+          </div>
         }
       >
+        <div className="toolbar history-filters">
+          <input
+            type="search"
+            className="input-sm"
+            placeholder={t("history.filterFile")}
+            aria-label={t("history.filterFileLabel")}
+            value={searchQ}
+            onChange={(e) => {
+              setSearchQ(e.target.value);
+              setPage(0);
+            }}
+          />
+          <div className="chips" role="tablist" onKeyDown={navigateTabs} aria-label={t("history.filterState")}>
+            {(
+              [
+                ["all", t("common.all")],
+                ["applied", t("history.applied")],
+                ["failed", t("history.failed")],
+                ["skipped", t("history.skipped")],
+                ["cancelled", t("history.undone")],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                role="tab"
+                tabIndex={stateFilter === id ? 0 : -1} aria-selected={stateFilter === id}
+                className={`chip ${stateFilter === id ? "on" : ""}`}
+                onClick={() => {
+                  setStateFilter(id);
+                  setPage(0);
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {vaults.length > 1 && (
+            <select
+              aria-label={t("history.filterVault")}
+              value={vaultFilter}
+              onChange={(e) => {
+                setVaultFilter(e.target.value);
+                setPage(0);
+              }}
+            >
+              <option value="">{t("search.allVaults")}</option>
+              {vaults.map((v) => (
+                <option key={v} value={v}>
+                  {v}
+                </option>
+              ))}
+            </select>
+          )}
+        </div>
         {loadError && <div className="callout warn" role="alert"><p>{loadError}</p><button className="btn btn-sm" onClick={load}>{t("common.retry")}</button></div>}
         {loading && items.length === 0 ? <LoadingBlock label={t("history.loading")} rows={3} /> : visible.length === 0 ? (
           items.length === 0 ? (
