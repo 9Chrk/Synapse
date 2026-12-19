@@ -1,5 +1,5 @@
-import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { STATE_LABEL, fmtTokens, type CortexGraphData } from "../../ipc/api";
+import { lazy, Suspense, useCallback, useMemo, useRef, useState } from "react";
+import { STATE_LABEL, fmtTokens } from "../../ipc/api";
 import { useSy } from "../../store";
 import { useNotifications } from "../notifications/NotificationsProvider";
 import { headline, summarize } from "../notifications/group";
@@ -16,10 +16,11 @@ import { activityOrder, isInProgress, toneOf } from "./activity";
 import { Dither } from "../../ascii/Dither";
 import { ReviewSummary } from "../review/ReviewSummary";
 import { Ingestion } from "./Ingestion";
+import { useCortexGraph } from "./useCortexGraph";
 import "./dashboard.css";
 import { useT } from "../../i18n";
 
-// three.js (~600 Ko) n'est chargé qu'à l'ouverture de l'Accueil, pas au démarrage de l'app.
+// Le moteur 3D est chargé seulement lorsqu'il y a des notes à afficher.
 const Cortex = lazy(() => import("./cortex/Cortex").then((m) => ({ default: m.Cortex })));
 
 /** Heure courte « 14:05 » dans la locale de l'interface. */
@@ -31,7 +32,6 @@ export function Dashboard({ go, active = true, visitKey, onVaultCounts }: Screen
   const { b, jobs, feed, globalPaused, status, thermal, toast, refresh } = useSy();
   const { failures, failureGroups, openCenter } = useNotifications();
   const [inspecting, setInspecting] = useState(false);
-  const [graphResult, setGraphResult] = useState<{ vaults: string; data: CortexGraphData | null; stale: boolean } | null>(null);
   const [previewNote, setPreviewNote] = useState<NoteTarget | null>(null);
   const onInspector = useCallback((open: boolean) => setInspecting(open), []);
   const cx = useRef<CortexHandle | null>(null);
@@ -57,79 +57,13 @@ export function Dashboard({ go, active = true, visitKey, onVaultCounts }: Screen
   const thermalRegime = thermalInfo?.regime;
   const thermalThrottled = thermalRegime === "paused" || thermalRegime === "minimal" || thermalRegime === "reduced";
 
-  const vaults = status?.vaults;
-  const vaultSig = JSON.stringify(vaults ?? []);
-  const requestGraph = useRef<((vaults: string) => void) | null>(null);
-
-  useEffect(() => {
-    if (!b) return;
-    let stopped = false;
-    let inFlight = false;
-    let first = true;
-    let timer: number | undefined;
-    let queuedVaults: string | undefined;
-
-    const load = async () => {
-      const requestedVaults = queuedVaults;
-      timer = undefined;
-      if (requestedVaults === undefined || stopped) return;
-      queuedVaults = undefined;
-      inFlight = true;
-      try {
-        const data = await b.cortexGraph(260);
-        if (!stopped) {
-          setGraphResult((old) => {
-            if (old?.vaults === requestedVaults && JSON.stringify(old.data) === JSON.stringify(data)) {
-              return old.stale ? { ...old, stale: false } : old;
-            }
-            return { vaults: requestedVaults, data, stale: false };
-          });
-        }
-      } catch {
-        if (!stopped) {
-          setGraphResult((old) => ({
-            vaults: requestedVaults,
-            data: old?.vaults === requestedVaults ? old.data : null,
-            stale: true,
-          }));
-        }
-      } finally {
-        inFlight = false;
-        if (!stopped && queuedVaults !== undefined) timer = window.setTimeout(load, 1200);
-      }
-    };
-
-    // Une seule lecture à la fois. Une rafale est fusionnée dans le prochain cycle,
-    // sans repousser l'échéance à chaque job appliqué.
-    requestGraph.current = (requestedVaults) => {
-      queuedVaults = requestedVaults;
-      if (inFlight || timer !== undefined) return;
-      if (first) {
-        first = false;
-        void load();
-      } else timer = window.setTimeout(load, 1200);
-    };
-    return () => {
-      stopped = true;
-      requestGraph.current = null;
-      window.clearTimeout(timer);
-    };
-  }, [b]);
-
-  useEffect(() => {
-    requestGraph.current?.(vaultSig);
-  }, [b, vaultSig, appliedTotal]);
-
-  // Un changement de profil ne doit pas remettre à l'écran les notes d'un coffre retiré.
-  const matchingGraph = graphResult?.vaults === vaultSig ? graphResult : null;
-  const realGraph = matchingGraph?.data ?? null;
-  useEffect(() => {
-    if (realGraph) onVaultCounts?.(realGraph.vaults);
-  }, [realGraph, onVaultCounts]);
-  // En l'absence de graphe, aucun nœud ni compteur de notes n'est extrapolé des jobs.
+  const graph = useCortexGraph(b, status?.vaults, appliedTotal, onVaultCounts);
+  const realGraph = graph.data;
+  const hasNodes = !!realGraph?.nodes.length;
+  // Les jobs ne sont jamais utilisés pour inventer des nœuds ou des compteurs.
   const cortex = useMemo(() => cortexFromVaults([], []), []);
-  const vaultCount = realGraph?.vaults.length ?? vaults?.length ?? 0;
-  const noteCount = realGraph?.total_notes ?? null;
+  const vaultCount = realGraph?.vaults.length ?? status?.vaults.length ?? 0;
+  const noteCount = realGraph?.total_notes;
 
   const onOpenNote = useCallback(
     (vault: string, path: string) => {
@@ -141,17 +75,7 @@ export function Dashboard({ go, active = true, visitKey, onVaultCounts }: Screen
     setPreviewNote({ vault, path, title });
   }, []);
   const onReviewJob = useCallback((jobId: string) => go("review", { jobId }), [go]);
-  const onRetryJob = useCallback(
-    (jobId: string) => {
-      b?.retry(jobId)
-        .then(() => {
-          toast(t("home.retried"), "ok");
-          refresh();
-        })
-        .catch((e) => toast(String(e), "error"));
-    },
-    [b, toast, refresh],
-  );
+  const onQueueJob = useCallback((jobId: string) => go("queue", { jobId }), [go]);
 
   const state = workerError
     ? t("home.stateError")
@@ -177,7 +101,7 @@ export function Dashboard({ go, active = true, visitKey, onVaultCounts }: Screen
 
 
   return (
-    <div className={`hm${inspecting ? " inspecting" : ""}`}>
+    <div className={`hm${inspecting && hasNodes ? " inspecting" : ""}`}>
 
       <header className="hm-intro">
         <div>
@@ -197,35 +121,60 @@ export function Dashboard({ go, active = true, visitKey, onVaultCounts }: Screen
       <section className="hm-cortex-section" aria-labelledby="hm-cortex-title">
         <div className="hm-cortex-heading">
           <h2 id="hm-cortex-title" className="hm-section-title">{t("home.cortex")}</h2>
-        <p>
-          {t(vaultCount > 1 ? "home.notesVaultsMany" : "home.notesVaultsOne", { notes: noteCount ?? "…", vaults: vaultCount })}
-
-        </p>
-        {matchingGraph?.stale && (
-          <p role="status">{realGraph ? t("home.graphStale") : t("home.graphDown")}</p>
+          {noteCount !== undefined && (
+            <p data-cortex-count>
+              {t(noteCount === 1 ? "home.noteOne" : "home.notes", { n: noteCount.toLocaleString(locale) })}
+              {" · "}
+              {t(vaultCount === 1 ? "home.vaultOne" : "home.vaults", { n: vaultCount.toLocaleString(locale) })}
+            </p>
+          )}
+          {graph.stale && realGraph && (
+            <div className="hm-cortex-warning">
+              <p role="status">{t("home.graphStale")}</p>
+              <button className="btn btn-sm" disabled={graph.retrying} onClick={graph.retry}>{t("common.retry")}</button>
+            </div>
+          )}
+        </div>
+        {hasNodes ? (
+          <div className="hm-cortex-field">
+            <Suspense fallback={<div className="cx-wait" aria-busy="true" />}>
+              <Cortex
+                data={cortex}
+                realGraph={realGraph}
+                jobs={jobs}
+                active={active}
+                powerSave={cortexPower.paused}
+                powerReason={cortexPower.reason}
+                onInspector={onInspector}
+                onOpenNote={onOpenNote}
+                onPreviewNote={onPreviewNote}
+                onReviewJob={onReviewJob}
+                onQueueJob={onQueueJob}
+                reserveRight={0}
+                reserveLeft={0}
+                handle={cx}
+              />
+            </Suspense>
+          </div>
+        ) : !realGraph && !graph.stale ? (
+          <div className="cx-wait" aria-busy="true" aria-label={t("common.loading")} />
+        ) : (
+          <div className="hm-cortex-empty">
+            {!realGraph ? (
+              <>
+                <p role="status">{t("home.graphDown")}</p>
+                <button className="btn btn-sm" disabled={graph.retrying} onClick={graph.retry}>{t("common.retry")}</button>
+              </>
+            ) : (
+              <>
+                <p>{t(vaultCount ? "home.graphNoNotes" : "home.cortexEmpty")}</p>
+                <button className="btn btn-sm" onClick={() => go(vaultCount ? "drop" : "vaults")}>
+                  {t(vaultCount ? "home.dropFiles" : "home.manageVaults")}
+                </button>
+              </>
+            )}
+          </div>
         )}
-      </div>
-      <div className="hm-cortex-field">
-      <Suspense fallback={<div className="cx-wait" aria-busy="true" />}>
-        <Cortex
-          data={cortex}
-          realGraph={realGraph}
-          jobs={jobs}
-          active={active}
-          powerSave={cortexPower.paused}
-          powerReason={cortexPower.reason}
-          onInspector={onInspector}
-          onOpenNote={onOpenNote}
-          onPreviewNote={onPreviewNote}
-          onReviewJob={onReviewJob}
-          onRetryJob={onRetryJob}
-          reserveRight={0}
-          reserveLeft={0}
-          handle={cx}
-        />
-      </Suspense>
-
-      </div>
       </section>
 
       <nav className="hm-stats" aria-label={t("home.today")} data-ascii-mask data-tour="home-stats">
@@ -375,7 +324,7 @@ export function Dashboard({ go, active = true, visitKey, onVaultCounts }: Screen
             .
           </p>
         ) : (
-          // une ligne = un nœud du cortex : survol → onde sur sa note, clic → mise au point (ou revue si elle t'attend)
+          // Un traitement en cours n'a pas nécessairement de note. Le clic suit toujours son identifiant.
           <ol className="hm-trail">
             {recent.map((j) => {
               const tone = toneOf(j.state);
@@ -387,8 +336,8 @@ export function Dashboard({ go, active = true, visitKey, onVaultCounts }: Screen
                     tabIndex={0}
                     onMouseEnter={() => cx.current?.pulseJob(j)}
                     onFocus={() => cx.current?.pulseJob(j)}
-                    onClick={() => (isRev ? go("review", { jobId: j.id }) : cx.current?.focusJob(j))}
-                    title={isRev ? t("home.openReview") : t("home.seeInCortex")}
+                    onClick={() => go(isRev ? "review" : "queue", { jobId: j.id })}
+                    title={isRev ? t("home.openReview") : t("home.openQueueJob")}
                   >
                     <span className="hm-dot" aria-hidden="true" />
                     <span className="hm-node-main">

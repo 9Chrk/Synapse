@@ -129,6 +129,11 @@
 .sidebar .paused { color: var(--warning); }
 .side-collapsed .sidebar { align-items: center; padding-inline: var(--space-2); }
 .side-collapsed .brand-row { padding: 0; }
+.side-collapsed .side-toggle { display: grid; place-items: center; }
+.side-collapsed .side-toggle > svg { grid-area: 1 / 1; transition: opacity var(--motion-instant) var(--ease-out); }
+.side-collapsed .side-toggle > .ico { opacity: 0; }
+.side-collapsed .side-toggle:is(:focus-visible, :hover) > .ico { opacity: 1; }
+.side-collapsed .side-toggle:is(:focus-visible, :hover) > .logo { opacity: 0; }
 .side-collapsed :is(.brand, .label, .vault-caption, .vault-current > .ico, .command-box > span, .command-box > .kbd, .nbell-n) { display: none; }
 .side-collapsed :is(.nav, .command-box, .vault-current, .side-toggle) {
   justify-content: center;

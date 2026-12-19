@@ -446,18 +446,26 @@ export function sparks(prev: Map<string, string>, jobs: Pick<Job, "id" | "state"
 
 export const snapshot = (jobs: Pick<Job, "id" | "state" | "stage">[]) => new Map(jobs.map((j) => [j.id, `${j.state}:${j.stage}`]));
 
-/** Nœud d'un job : sa note quand elle existe dans le graphe (données réelles), sinon un nœud stable. */
-export function nodeForJob(g: CortexGraph, job: Pick<Job, "id" | "vault" | "pipeline" | "source">): number {
-  const stem = job.source.name.replace(/\.[^.]+$/, "").toLowerCase();
-  const label = `${job.pipeline}/${job.source.name}`;
-  const hit = g.nodes.find(
-    (n) =>
-      (!job.vault || n.domainId === job.vault) &&
-      (n.label === label ||
-        n.notePath?.toLowerCase().endsWith(stem) ||
-        n.short.toLowerCase() === stem),
-  );
-  return hit ? hit.index : jobNode(job.id, g.nodes.length);
+/** Rattache une source à une note non ambiguë du même coffre. Aucune action sur un nœud choisi par défaut. */
+export function nodeForJob(g: CortexGraph, job: Pick<Job, "id" | "vault" | "pipeline" | "source">): number | null {
+  if (!g.nodes.length) return null;
+  if (!g.nodes[0].real) {
+    // Les graphes illustratifs n'exposent pas de notes de l'utilisateur.
+    const label = job.pipeline + "/" + job.source.name;
+    return g.nodes.find((n) => n.domainId === job.vault && n.label === label)?.index ?? jobNode(job.id, g.nodes.length);
+  }
+  if (!job.vault) return null;
+  const stem = job.source.name.replace(/\.[^.]+$/, "").normalize("NFC").toLowerCase();
+  if (!stem) return null;
+  let index: number | null = null;
+  for (const node of g.nodes) {
+    if (node.isCluster || node.vaultId !== job.vault || !node.notePath) continue;
+    const name = node.notePath.split("/").pop()?.normalize("NFC").toLowerCase();
+    if (name !== stem) continue;
+    if (index !== null) return null;
+    index = node.index;
+  }
+  return index;
 }
 
 /** Courbe d'activité réelle sur 14 jours à partir des dates de modification des notes et des jobs. */

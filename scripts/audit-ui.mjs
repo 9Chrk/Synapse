@@ -69,7 +69,7 @@ async function inspect(url, id, { scenario, size: [width, height], theme, reduce
   ];
   if (args.has("--macos")) commands.push(["eval", "document.documentElement.classList.add('platform-macos')"]);
   if (screen === "onboarding") commands.push(["wait", ".onb"]);
-  if (screen === "home" && scenario === "showcase") commands.push(["wait", ".review-summary .diff"]);
+  if (screen === "home" && scenario === "showcase") commands.push(["wait", ".review-summary .diff"], ["wait", "[data-cortex-count]"]);
   if (screen === "search" && args.has("--capture")) {
     commands.push(["wait", "#search-q"], ["fill", "#search-q", "groupes"], ["press", "Enter"], ["wait", ".hit-open"]);
   }

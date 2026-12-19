@@ -173,6 +173,7 @@ export function Sidebar(props: SidebarProps) {
           <Logo size={26} /><span>Synapse</span>
         </button>
         <button className="icon-btn side-toggle" onClick={toggleSide} aria-expanded={!collapsed} aria-label={toggleLabel} title={toggleLabel}>
+          {collapsed && <Logo size={26} />}
           <Icon name="sidebar" size={18} />
         </button>
       </div>

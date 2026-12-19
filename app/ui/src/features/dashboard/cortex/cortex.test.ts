@@ -160,7 +160,7 @@ describe("données réelles", () => {
     expect(g.nodes.length).toBe(2 + 3);
     expect(g.nodes[g.focus].label).toBe("main/cours");
     const j = job("c", "ulb", "notes", "applied");
-    expect(g.nodes[nodeForJob(g, j)].label).toBe("notes/c.md");
+    expect(g.nodes[nodeForJob(g, j)!].label).toBe("notes/c.md");
     expect(nodeForJob(g, job("zz", "main", "autre", "running"))).toBeLessThan(g.nodes.length);
   });
   it("donne un pôle « Inbox » à un coffre vide", () => {
@@ -260,6 +260,13 @@ describe("graphe réel des coffres (Option A)", () => {
     const g = buildGraphFromReal(data, []);
     const english = buildGraphFromReal(data, [], { now: nowMs, t: (key, vars) => translate("en", key, vars) });
     const first = english.nodes.find((n) => n.notePath === "01-Cours/Algebre");
+    const source = (name: string, vault: string | null = "main") => ({ id: "ingest", vault, pipeline: "cours", source: { name } } as Job);
+    expect(nodeForJob(g, source("Algebre.pdf"))).toBe(first?.index);
+    expect(nodeForJob(g, source("gebre.pdf"))).toBeNull();
+    expect(nodeForJob(g, source("Algebre.pdf", "autre"))).toBeNull();
+    expect(nodeForJob(g, source("Algebre.pdf", null))).toBeNull();
+    const duplicate = { ...first!, index: g.nodes.length, notePath: "02-Projets/Algebre" };
+    expect(nodeForJob({ ...g, nodes: [...g.nodes, duplicate] }, source("Algebre.pdf"))).toBeNull();
     expect(first?.edits).toBe("420 words");
     expect(first?.sync).toBe("1 h ago");
     expect(first?.label).toBe("Algèbre linéaire");

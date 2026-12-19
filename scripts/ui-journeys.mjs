@@ -72,6 +72,9 @@ export async function runJourneys({ batch, url, images, dir, report }) {
     await check("note", [["click", ".hit-open"]], exists(".note-drawer"));
     await check("back", [["press", "Escape"]], "!document.querySelector('.note-drawer') && " + exists(".hit-open"));
     await visit("home", "showcase", true);
+    await check("brand", [], "[...document.querySelectorAll('.brand-row .logo-synapse:not(.logo-mono)')].some(el => el.getBoundingClientRect().width > 0)");
+    await check("track-file", [["click", ".hm-pipeline-head .hm-link"]], "document.querySelector('.queue-task[aria-current=true]')?.textContent.includes('Cours9.pdf')");
+    await visit("home", "showcase", true);
     await check("review-before", [], "document.querySelectorAll('.review-summary [aria-pressed]').length === 2 && " + exists(".review-agreement"));
     await check("approved", [["click", ".review-agreement .btn-primary"]], "document.querySelectorAll('.review-summary [aria-pressed]').length === 1 && document.querySelectorAll('.toast-ok').length === 1 && " + exists(".review-agreement"));
     await check("rejected", [["click", ".review-agreement .btn:not(.btn-primary)"]], "!document.querySelector('.review-agreement') && !document.querySelector('.review-summary [aria-pressed]')");

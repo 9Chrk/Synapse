@@ -21,8 +21,6 @@ const INSPECTOR_W = 348;
 export interface CortexHandle {
   /** Onde douce depuis la note d'un job (survol d'une ligne d'activité). */
   pulseJob(job: Job): void;
-  /** Met la note d'un job au point (clic sur une ligne d'activité). */
-  focusJob(job: Job): void;
 }
 
 /** Cerveau 3D des coffres (Option A : vraies notes, vrais wikilinks, inspecteur actionnable). */
@@ -38,7 +36,7 @@ export function Cortex({
   onOpenNote,
   onPreviewNote,
   onReviewJob,
-  onRetryJob,
+  onQueueJob,
   reserveRight = 0,
   reserveLeft = 0,
   handle,
@@ -55,7 +53,7 @@ export function Cortex({
   onOpenNote?: (vault: string, path: string) => void;
   onPreviewNote?: (vault: string, path: string, title: string) => void;
   onReviewJob?: (jobId: string) => void;
-  onRetryJob?: (jobId: string) => void;
+  onQueueJob?: (jobId: string) => void;
   /** largeurs occupées par les panneaux de l'hôte : le cerveau se cadre entre les deux */
   reserveRight?: number;
   reserveLeft?: number;
@@ -188,7 +186,8 @@ export function Cortex({
       const byId = new Map(jobs.map((j) => [j.id, j]));
       for (const s of sparks(prev.current, jobs).slice(0, 6)) {
         const j = byId.get(s.id);
-        if (j) e.impulse(nodeForJob(graph, j), s.kind !== "applied");
+        const index = j && nodeForJob(graph, j);
+        if (index != null) e.impulse(index, s.kind !== "applied");
       }
     }
     prev.current = snapshot(jobs);
@@ -211,11 +210,9 @@ export function Cortex({
   useEffect(() => {
     if (!handle) return;
     handle.current = {
-      pulseJob: (j) => engine.current?.impulse(nodeForJob(graph, j), true),
-      focusJob: (j) => {
+      pulseJob: (j) => {
         const i = nodeForJob(graph, j);
-        engine.current?.focus(i, true);
-        selectFocus(i);
+        if (i !== null) engine.current?.impulse(i, true);
       },
     };
     return () => {
@@ -317,16 +314,14 @@ export function Cortex({
 
       <aside className="cx-inspector cx-panel" data-ascii-mask aria-label={t("cortex.detail")} aria-hidden={!inspector} style={{ width: INSPECTOR_W }}>
         {inspector && node && (() => {
-          const matchesNode = (j: Job) =>
-            nodeForJob(graph, j) === node.index ||
-            (!!node.vaultId && j.vault === node.vaultId && !!node.notePath && j.source.name === node.notePath.split("/").pop());
+          const matchesNode = (j: Job) => nodeForJob(graph, j) === node.index;
           const reviewJob = jobs.find((j) => j.state === "needs_review" && matchesNode(j));
           const failedJob = jobs.find((j) => j.state === "failed" && matchesNode(j));
           const canOpen = Boolean(node.vaultId && node.notePath && !node.isCluster);
           const hasActions =
             (canOpen && (onPreviewNote || onOpenNote)) ||
             Boolean(reviewJob && onReviewJob) ||
-            Boolean(failedJob && onRetryJob);
+            Boolean(failedJob && onQueueJob);
           return (
             <>
               <header className="cx-insp-head">
@@ -374,14 +369,14 @@ export function Cortex({
                       {t("cortex.review")}
                     </button>
                   )}
-                  {failedJob && onRetryJob && (
+                  {failedJob && onQueueJob && (
                     <button
                       type="button"
                       className="cx-act warn"
                       tabIndex={inspector ? 0 : -1}
-                      onClick={() => onRetryJob(failedJob.id)}
+                      onClick={() => onQueueJob(failedJob.id)}
                     >
-                      {t("cortex.retry")}
+                      {t("cortex.showFailure")}
                     </button>
                   )}
                 </div>

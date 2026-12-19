@@ -28,6 +28,10 @@
 .hm-cortex-heading p { color: var(--text-muted); font: var(--font-size-sm)/var(--line-height-base) var(--font-mono); margin: 0; }
 .hm-cortex-field { height: clamp(calc(var(--space-16) * 5), 42vh, calc(var(--space-12) * 10)); border: var(--border-width-hairline) solid var(--border); border-radius: var(--radius-container); overflow: hidden; }
 .hm-cortex-field .cx { height: 100%; }
+.hm-cortex-empty, .hm-cortex-warning { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
+.hm-cortex-empty { justify-content: space-between; padding: var(--space-5); background: var(--surface); border-radius: var(--radius-container); border: var(--border-width-hairline) solid var(--border); }
+.hm-cortex-empty p { margin: 0; font-size: var(--font-size-sm); color: var(--text-muted); }
+.hm-cortex-section > .cx-wait { min-height: var(--space-16); border-radius: var(--radius-container); }
 .cx-wait { height: 100%; background: var(--surface); }
 .hm-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
 .hm-stat { display: grid; grid-template-columns: 1fr auto; gap: var(--space-2); width: 100%; border: 0; background: transparent; padding: var(--space-4); color: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-control); }
