@@ -10,6 +10,9 @@
 pub mod actions;
 pub mod capture;
 pub mod courses;
+mod edits;
+
+pub use edits::{bind_preview, follow_renames};
 
 use std::collections::{BTreeMap, BTreeSet};
 use sy_types::{today, DistillOutput, SyError, SyResult, Usage, WriteOp, WritePlan};
@@ -58,12 +61,9 @@ pub fn unique_note_path(vault: &Vault, folder: &str, title: &str) -> String {
     rel
 }
 
+/// Retire l’extension Markdown sans jamais couper un caractère UTF-8 d’un wikilien.
 fn strip_md(path: &str) -> &str {
-    if path.len() >= 3 && path[path.len() - 3..].eq_ignore_ascii_case(".md") {
-        &path[..path.len() - 3]
-    } else {
-        path
-    }
+    path.rsplit_once('.').filter(|(_, ext)| ext.eq_ignore_ascii_case("md")).map_or(path, |(stem, _)| stem)
 }
 
 /// Chemin de note unique dans le dossier, en réservant aussi les chemins déjà
@@ -199,13 +199,22 @@ pub fn rebase(plan: &mut WritePlan, vault: &Vault) -> SyResult<()> {
 /// Rafraîchit `base` pour les nouveaux chemins d'un plan édité tout en conservant
 /// les empreintes `orig_base` des notes déjà visées (détecte les conflits externes).
 pub fn rebase_preserving(plan: &mut WritePlan, orig_base: &[(String, Option<String>)], vault: &Vault) -> SyResult<()> {
+    update_base(plan, orig_base, |_, _, path| vault.fingerprint(path))
+}
+
+/// Une note apparaît une fois dans la base, même si plusieurs opérations s’y enchaînent.
+fn update_base(
+    plan: &mut WritePlan,
+    orig_base: &[(String, Option<String>)],
+    fingerprint: impl Fn(usize, &WriteOp, &str) -> SyResult<Option<String>>,
+) -> SyResult<()> {
     let mut base = vec![];
-    for op in &plan.ops {
+    for (index, op) in plan.ops.iter().enumerate() {
         let p = Vault::note_rel(op.target());
         if !base.iter().any(|(b, _)| b == &p) {
             let fp = match orig_base.iter().find(|(b, _)| Vault::note_rel(b) == p) {
                 Some((_, existing)) => existing.clone(),
-                None => vault.fingerprint(&p)?,
+                None => fingerprint(index, op, &p)?,
             };
             base.push((p, fp));
         }
@@ -342,6 +351,14 @@ mod tests {
     use crate::actions::{split, tasks, Common};
     use sy_types::actions::{AtomicNote, SplitOutput, TaskItem, TasksOutput};
     use sy_types::DistillLink;
+
+    /// La fin d’un wikilien sans extension peut contenir un caractère multioctet.
+    #[test]
+    fn rewrite_links_keeps_unicode_targets_and_anchors() {
+        let paths = BTreeMap::from([("Étude".to_owned(), "Cours/Algèbre".to_owned())]);
+        let input = "Voir [[Étude#Cours|ici]], [[été]] et [[éé]].";
+        assert_eq!(rewrite_wikilinks(input, &paths), "Voir [[Cours/Algèbre#Cours|ici]], [[été]] et [[éé]].");
+    }
 
     fn vault() -> (tempfile::TempDir, Vault) {
         let d = tempfile::tempdir().unwrap();

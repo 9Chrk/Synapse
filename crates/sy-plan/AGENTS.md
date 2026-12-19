@@ -4,6 +4,8 @@
 
 **Tests** : `cargo test -p sy-plan`
 
+**Revue** — `follow_renames` applique en une passe les changements de nom ou de dossier aux liens et ajouts du plan. Les cibles de maintenance restent inchangées. `bind_preview` garde les empreintes des notes d’origine et utilise le contenu avant la première opération pour les nouvelles cibles.
+
 **Invariant** : `from_distill` re-valide la sortie (stricte) ; l’artefact `distill` stocké par `sy-engine` est déjà normalisé (`DistillOutput::normalize`).
 
 **Actions (D4)** : `actions.rs` — `build_action(ActionInput)` (dispatcher) et un constructeur par action (`enrich`, `split`, `merge`, `tag_link`, `journal`, `tasks` ; `create` = `from_distill`). Jamais de suppression : enrichir/fusionner = `AppendSection`. `tasks` écrit de vraies cases `- [ ]` via `AppendSection` (`AppendBullet` produit `- date : …`). Tests golden : `tests/golden/<action>.{input,plan}.json` (`UPDATE_GOLDEN=1` pour régénérer) + application bout en bout par `sy-vault` (`tests/actions_golden.rs`). Recette : `docs/extending/add-action.md`.
