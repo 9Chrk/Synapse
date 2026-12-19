@@ -60,7 +60,8 @@ pub fn probe_ollama(base_url: &str, timeout: Duration) -> OllamaProbe {
         .resolver(LoopbackResolver)
         .build();
     let body = match agent.get(&url).call() {
-        Ok(r) => r.into_string().unwrap_or_default(),
+        Ok(r) if r.status() == 200 => r.into_string().unwrap_or_default(),
+        Ok(r) => return fail(base_url, format!("HTTP {}", r.status())),
         Err(ureq::Error::Status(st, _)) => return fail(base_url, format!("HTTP {st}")),
         Err(ureq::Error::Transport(t)) => return fail(base_url, format!("injoignable : {t}")),
     };
@@ -117,8 +118,9 @@ mod tests {
 
     #[test]
     fn probe_does_not_follow_redirects() {
-        let (url, _) =
-            serve("HTTP/1.1 302 Found\r\nlocation: http://example.com/\r\ncontent-length: 0\r\nconnection: close\r\n\r\n".into());
+        let (url, _) = serve(
+            "HTTP/1.1 302 Found\r\nlocation: http://example.com/\r\ncontent-length: 13\r\nconnection: close\r\n\r\n{\"models\":[]}".into(),
+        );
         let p = probe_ollama(&url, Duration::from_secs(2));
         assert!(!p.reachable);
     }

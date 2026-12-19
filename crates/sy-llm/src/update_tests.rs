@@ -68,6 +68,7 @@ fn only_https_github_hosts_are_allowed() {
     assert!(check_update_url("https://objects.githubusercontent.com/x").is_ok());
     for bad in [
         "http://github.com/x",
+        "https://github.com:8443/x",
         "https://evil.example/latest.json",
         "https://user:pw@github.com/x",
         "https://127.0.0.1/x",
@@ -77,15 +78,71 @@ fn only_https_github_hosts_are_allowed() {
     }
 }
 
+#[derive(Default)]
+struct Sink(std::sync::Mutex<Vec<EgressRecord>>);
+impl EgressSink for Sink {
+    fn record(&self, r: EgressRecord) {
+        self.0.lock().unwrap().push(r);
+    }
+}
+
+/// Réponse telle que renvoyée par ureq avec le suivi automatique désactivé.
+fn redirect(status: u16, location: &str) -> ureq::Response {
+    format!("HTTP/1.1 {status} Found\r\nLocation: {location}\r\n\r\nintermédiaire").parse().unwrap()
+}
+
+#[test]
+fn update_redirects_revalidate_relative_and_asset_hosts_before_reading_the_body() {
+    let sink = Arc::new(Sink::default());
+    let mut paths = Vec::new();
+    let body = fetch_with(sink.clone(), MANIFEST_URL, 4, |host, url| {
+        paths.push((host.host.clone(), url.path().to_string()));
+        Ok(match paths.len() {
+            1 => redirect(302, "/releases/download/latest.json"),
+            2 => redirect(307, "https://release-assets.githubusercontent.com/asset?temporary=example"),
+            3 => ureq::Response::new(200, "OK", "done").unwrap(),
+            _ => panic!("requête supplémentaire"),
+        })
+    })
+    .unwrap();
+    assert_eq!(body, b"done");
+    assert_eq!(paths[1].1, "/releases/download/latest.json");
+    assert_eq!(paths[2].0, "release-assets.githubusercontent.com");
+    let events = sink.0.lock().unwrap();
+    assert_eq!(events.iter().map(|e| e.reason.as_str()).collect::<Vec<_>>(), ["redirect 302", "redirect 307", "ok"]);
+    assert_eq!(events[2].bytes_in, 4);
+    assert!(!format!("{events:?}").contains("temporary"));
+}
+
+#[test]
+fn update_redirects_refuse_invalid_destinations_loops_and_incomplete_responses() {
+    for location in ["", "http://github.com/download", "https://example.org/download", MANIFEST_URL] {
+        let sink = Arc::new(Sink::default());
+        let mut calls = 0;
+        let result = fetch_with(sink.clone(), MANIFEST_URL, 1024, |_, _| {
+            calls += 1;
+            Ok(redirect(302, location))
+        });
+        assert!(result.is_err());
+        assert_eq!(calls, 1);
+        assert!(!sink.0.lock().unwrap().last().unwrap().allowed);
+    }
+    for status in [204, 206, 300, 302, 304, 500] {
+        let result =
+            fetch_with(Arc::new(Sink::default()), MANIFEST_URL, 1024, |_, _| Ok(ureq::Response::new(status, "Test", "incomplet").unwrap()));
+        assert!(result.is_err(), "HTTP {status}");
+    }
+    let mut hops = 0;
+    let result = fetch_with(Arc::new(Sink::default()), MANIFEST_URL, 1024, |_, _| {
+        hops += 1;
+        Ok(redirect(308, &format!("/redirect-{hops}")))
+    });
+    assert!(result.is_err());
+    assert_eq!(hops, MAX_REDIRECTS + 1);
+}
+
 #[test]
 fn refused_url_is_audited_without_network() {
-    #[derive(Default)]
-    struct Sink(std::sync::Mutex<Vec<EgressRecord>>);
-    impl EgressSink for Sink {
-        fn record(&self, r: EgressRecord) {
-            self.0.lock().unwrap().push(r);
-        }
-    }
     let sink = Arc::new(Sink::default());
     assert!(fetch_update_bytes(sink.clone(), "https://evil.example/x", 10).is_err());
     let recs = sink.0.lock().unwrap();

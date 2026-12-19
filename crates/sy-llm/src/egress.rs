@@ -2,7 +2,7 @@
 //! par [`GuardedHttp`] :
 //! * liste blanche d'hôtes dérivée des fournisseurs déclarés dans le profil ;
 //! * HTTPS obligatoire, sauf boucle locale (127.0.0.1 / ::1 / localhost) ;
-//! * redirections refusées (aucune) ;
+//! * aucune redirection automatique, chaque saut autorisé est contrôlé ;
 //! * résolution DNS filtrée : un hôte distant ne peut pas résoudre vers une
 //!   adresse privée/locale (anti DNS-rebinding) et un fournisseur local ne
 //!   peut résoudre que vers la boucle locale ;
@@ -18,6 +18,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use sy_config::{Profile, ProviderCfg};
 use sy_types::{now_iso, EgressRecord, ProviderKind, SyError, SyResult};
+use ureq::OrAnyStatus;
 use url::Url;
 
 pub trait EgressSink: Send + Sync {
@@ -133,6 +134,11 @@ pub(crate) fn validate_public_url(raw_url: &str) -> SyResult<(Url, AllowedHost)>
     let allowed_host =
         AllowedHost { provider: "web-clipper".into(), scheme: "https".into(), host: host.to_string(), port, loopback: false };
     Ok((u, allowed_host))
+}
+
+/// Seules les redirections de GET explicites donnent lieu à un nouveau contrôle de destination.
+pub(crate) fn is_redirect(status: u16) -> bool {
+    matches!(status, 301 | 302 | 303 | 307 | 308)
 }
 
 fn resolve_redirect_target(current: &Url, location: &str) -> SyResult<(Url, AllowedHost)> {
@@ -313,22 +319,15 @@ impl GuardedHttp {
         for (k, v) in headers {
             req = req.set(k, v);
         }
-        let res = req.send_string(&payload);
-        let (status, text, reason) = match res {
+        let (status, text, reason) = match req.send_string(&payload).or_any_status() {
+            Ok(r) if (300..400).contains(&r.status()) => (r.status(), String::new(), "redirection refusée".to_string()),
             Ok(r) => {
                 let st = r.status();
-                (st, r.into_string().unwrap_or_default(), "ok".to_string())
+                let reason = if (200..300).contains(&st) { "ok".to_string() } else { format!("HTTP {st}") };
+                (st, r.into_string().unwrap_or_default(), reason)
             }
-            Err(ureq::Error::Status(st, r)) => {
-                let t = r.into_string().unwrap_or_default();
-                if (300..400).contains(&st) {
-                    (st, String::new(), "redirection refusée".to_string())
-                } else {
-                    (st, t, format!("HTTP {st}"))
-                }
-            }
-            Err(ureq::Error::Transport(t)) => {
-                let msg = format!("transport : {t}");
+            Err(t) => {
+                let msg = format!("transport : {:?}", t.kind());
                 self.sink.record(EgressRecord {
                     at: now_iso(),
                     provider: provider.into(),
@@ -355,7 +354,7 @@ impl GuardedHttp {
             bytes_in: text.len() as u64,
             tokens: 0,
             payload_sha256: sha,
-            allowed: true,
+            allowed: !(300..400).contains(&status),
             reason: reason.clone(),
         });
         if (300..400).contains(&status) {
@@ -369,6 +368,24 @@ impl GuardedHttp {
     /// link-local/metadata/CGNAT/multicast/ULA), redirections validées à chaque saut (max 5),
     /// taille plafonnée à 5 Mio et timeout à 15 s. Retourne `(url_finale, corps)`.
     pub fn fetch_public_url_with_final(sink: Arc<dyn EgressSink>, url: &str) -> SyResult<(String, String)> {
+        let http = GuardedHttp::new(EgressGuard::default(), sink.clone());
+        Self::fetch_public_with(sink, url, |host, current| {
+            http.agent(host, WEB_CLIP_TIMEOUT)
+                .get(current.as_str())
+                .timeout(WEB_CLIP_TIMEOUT)
+                .set("user-agent", "Synapse/0.1 (local-note-clipper)")
+                .call()
+                .or_any_status()
+                .map_err(|t| t.kind())
+        })
+    }
+
+    /// Vérifie les réponses réelles et simulées avec les mêmes limites à chaque saut.
+    fn fetch_public_with(
+        sink: Arc<dyn EgressSink>,
+        url: &str,
+        mut request: impl FnMut(&AllowedHost, &Url) -> Result<ureq::Response, ureq::ErrorKind>,
+    ) -> SyResult<(String, String)> {
         let sha = hex::encode(Sha256::digest(url.as_bytes()));
         let (mut current_url, mut allowed_host) = match validate_public_url(url) {
             Ok(v) => v,
@@ -383,14 +400,8 @@ impl GuardedHttp {
         visited.insert(current_url.as_str().to_string());
 
         for hop in 0..=WEB_CLIP_MAX_REDIRECTS {
-            let guard = EgressGuard { allowed: vec![allowed_host.clone()] };
-            let http = GuardedHttp::new(guard, sink.clone());
-            let agent = http.agent(&allowed_host, WEB_CLIP_TIMEOUT);
-            let res =
-                agent.get(current_url.as_str()).timeout(WEB_CLIP_TIMEOUT).set("user-agent", "Synapse/0.1 (local-note-clipper)").call();
-
-            match res {
-                Ok(r) => {
+            match request(&allowed_host, &current_url) {
+                Ok(r) if r.status() == 200 => {
                     if let Some(cl) = r.header("content-length").and_then(|v| v.trim().parse::<usize>().ok()) {
                         if cl > WEB_CLIP_MAX_BYTES {
                             let msg = format!("capture web : réponse trop volumineuse ({cl} octets > {WEB_CLIP_MAX_BYTES})");
@@ -408,7 +419,8 @@ impl GuardedHttp {
                     record_web_clip(&sink, &allowed_host.host, body.len() as u64, &sha, true, "ok");
                     return Ok((current_url.to_string(), body));
                 }
-                Err(ureq::Error::Status(st, r)) if matches!(st, 301 | 302 | 303 | 307 | 308) => {
+                Ok(r) if is_redirect(r.status()) => {
+                    let st = r.status();
                     if hop == WEB_CLIP_MAX_REDIRECTS {
                         let msg = "capture web : trop de redirections".to_string();
                         record_web_clip(&sink, &allowed_host.host, 0, &sha, false, &msg);
@@ -440,13 +452,14 @@ impl GuardedHttp {
                     current_url = next_url;
                     allowed_host = next_host;
                 }
-                Err(ureq::Error::Status(st, _)) => {
+                Ok(r) => {
+                    let st = r.status();
                     let reason = format!("HTTP {st}");
                     record_web_clip(&sink, &allowed_host.host, 0, &sha, false, &reason);
                     return Err(SyError::Egress(format!("capture web refusée ({reason})")));
                 }
-                Err(ureq::Error::Transport(t)) => {
-                    let msg = format!("transport : {t}");
+                Err(t) => {
+                    let msg = format!("transport : {t:?}");
                     record_web_clip(&sink, &allowed_host.host, 0, &sha, false, &msg);
                     return Err(SyError::Other(msg));
                 }
@@ -702,6 +715,33 @@ command = "claude"
         fn record(&self, r: EgressRecord) {
             self.0.lock().unwrap().push(r);
         }
+    }
+
+    /// La capture rend le corps final et contrôle la nouvelle adresse avant tout second GET.
+    #[test]
+    fn web_clip_reads_only_the_checked_redirect_destination() {
+        let sink = Arc::new(RecordingSink(std::sync::Mutex::new(Vec::new())));
+        let (url, body) = GuardedHttp::fetch_public_with(sink.clone(), "https://example.org/a", |_, url| {
+            Ok(match url.path() {
+                "/a" => "HTTP/1.1 301 Moved\r\nLocation: /b\r\n\r\nredirection".parse().unwrap(),
+                "/b" => ureq::Response::new(200, "OK", "article").unwrap(),
+                _ => panic!("destination inattendue"),
+            })
+        })
+        .unwrap();
+        assert_eq!(url, "https://example.org/b");
+        assert_eq!(body, "article");
+        let mut calls = 0;
+        let refused = GuardedHttp::fetch_public_with(sink.clone(), "https://example.org/a", |_, _| {
+            calls += 1;
+            Ok("HTTP/1.1 302 Found\r\nLocation: https://localhost/b\r\n\r\n".parse().unwrap())
+        });
+        assert!(refused.is_err());
+        assert_eq!(calls, 1);
+        let events = sink.0.lock().unwrap();
+        assert_eq!(events[0].reason, "redirect 301");
+        assert_eq!(events[1].reason, "ok");
+        assert!(!events[2].allowed);
     }
 
     #[test]
