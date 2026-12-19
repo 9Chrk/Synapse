@@ -1547,8 +1547,15 @@ impl Engine {
         self.queue.get(&id)?.ok_or_else(|| SyError::Other("job disparu".into()))
     }
 
+    /// Rejette le plan courant depuis la CLI.
     pub fn reject(&self, job: &str) -> SyResult<()> {
-        self.emit_job(&self.queue.reject_review(job)?);
+        self.reject_revision(job, None)
+    }
+
+    /// Garde la révision présentée par l'interface jusqu'au changement d'état atomique.
+    pub fn reject_revision(&self, job: &str, revision: Option<&str>) -> SyResult<()> {
+        let expected = revision.map(|value| self.review_plan_bytes(job, Some(value))).transpose()?;
+        self.emit_job(&self.queue.reject_review_checked(job, expected.as_deref())?);
         Ok(())
     }
 
@@ -1597,6 +1604,16 @@ impl Engine {
     /// Applique une action de revue (`Approve`, `Reject`, `SendToInbox`) à un lot de jobs
     /// en dédupliquant les identifiants dans l'ordre et en classant succès, conflits et erreurs.
     pub fn batch_review(&self, job_ids: &[String], action: ReviewAction) -> SyResult<BatchReviewReport> {
+        self.batch_review_checked(job_ids, action, None)
+    }
+
+    /// Si le lot provient de l'interface, chaque élément doit porter la révision qui a été confirmée.
+    pub fn batch_review_checked(
+        &self,
+        job_ids: &[String],
+        action: ReviewAction,
+        revisions: Option<&BTreeMap<String, String>>,
+    ) -> SyResult<BatchReviewReport> {
         fn is_review_conflict(msg: &str) -> bool {
             let lower = msg.to_ascii_lowercase();
             lower.contains("conflit")
@@ -1635,10 +1652,15 @@ impl Engine {
                     }
                 }
             };
+            let revision = revisions.and_then(|values| values.get(id)).map(String::as_str);
+            if revisions.is_some() && revision.is_none() {
+                report.conflicts.push(id.clone());
+                continue;
+            }
             match action {
-                ReviewAction::Approve => record_job_outcome(self.approve(id, None), &mut report),
-                ReviewAction::SendToInbox => record_job_outcome(self.send_to_inbox(id), &mut report),
-                ReviewAction::Reject => match self.reject(id) {
+                ReviewAction::Approve => record_job_outcome(self.approve_review(id, None, revision), &mut report),
+                ReviewAction::SendToInbox => record_job_outcome(self.send_review_to_inbox(id, revision), &mut report),
+                ReviewAction::Reject => match self.reject_revision(id, revision) {
                     Ok(()) => report.succeeded.push(id.clone()),
                     Err(SyError::Conflict(_)) => report.conflicts.push(id.clone()),
                     Err(e) => report.errors.push(BatchReviewItemError { job_id: id.clone(), reason: e.to_string() }),

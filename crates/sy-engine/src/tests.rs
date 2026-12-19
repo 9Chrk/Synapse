@@ -485,6 +485,38 @@ fn approval_rejects_old_revision_and_losing_review_cannot_change_the_plan() {
     assert_eq!(env.e.plan_of(&job.id).unwrap(), Some(latest));
 }
 
+/// Aucun bouton de la revue ne doit accepter silencieusement une nouvelle proposition.
+#[test]
+fn review_batch_keeps_only_the_confirmed_revisions() {
+    let env = env("review", "");
+    env.e.set_provider_override("cloud", Mock::new("cloud", ProviderKind::Api, distill_reply("01-Cours")));
+    let job = drop_file(&env, "lot.md", "un document pour le lot");
+    env.e.run_until_idle(10).unwrap();
+    let (_, mut latest, _, old_revision) = env.e.review_snapshot(&job.id).unwrap();
+    let old_bytes = env.e.queue.get_artifact(&job.id, "plan").unwrap().unwrap();
+    latest.rationale = "autre proposition".into();
+    env.e.queue.put_json(&job.id, "plan", &latest).unwrap();
+
+    let ids = vec![job.id.clone()];
+    let stale = BTreeMap::from([(job.id.clone(), old_revision.clone())]);
+    assert!(matches!(env.e.queue.reject_review_checked(&job.id, Some(&old_bytes)), Err(SyError::Conflict(_))));
+    assert!(matches!(env.e.reject_revision(&job.id, Some(&old_revision)), Err(SyError::Conflict(_))));
+    for action in [ReviewAction::Approve, ReviewAction::SendToInbox, ReviewAction::Reject] {
+        for revisions in [&stale, &BTreeMap::new()] {
+            let report = env.e.batch_review_checked(&ids, action, Some(revisions)).unwrap();
+            assert_eq!(report.conflicts, ids);
+            assert!(report.succeeded.is_empty() && report.errors.is_empty());
+        }
+    }
+    assert_eq!(env.e.queue.get(&job.id).unwrap().unwrap().state, JobState::NeedsReview);
+    assert!(env.e.queue.undo_for_job(&job.id).unwrap().is_empty());
+    let revision = env.e.review_snapshot(&job.id).unwrap().3;
+    let confirmed = BTreeMap::from([(job.id.clone(), revision)]);
+    let report = env.e.batch_review_checked(&ids, ReviewAction::Reject, Some(&confirmed)).unwrap();
+    assert_eq!(report.succeeded, ids);
+    assert_eq!(env.e.queue.get(&job.id).unwrap().unwrap().state, JobState::Cancelled);
+}
+
 #[test]
 fn chat_export_splits_into_jobs() {
     let env = env("auto", "");

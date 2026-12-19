@@ -853,17 +853,31 @@ impl Queue {
         Ok(Some(job))
     }
 
+    /// Rejette le plan courant d'une revue en ligne de commande.
     pub fn reject_review(&self, id: &str) -> SyResult<Job> {
+        self.reject_review_checked(id, None)
+    }
+
+    /// La condition sur les octets est évaluée dans la même écriture SQLite que le changement d'état.
+    pub fn reject_review_checked(&self, id: &str, expected_plan: Option<&[u8]>) -> SyResult<Job> {
         self.c()
             .query_row(
                 "UPDATE jobs SET state='cancelled', last_error='rejeté en revue', acked_at=NULL, updated_at=?2, run_id=run_id+1
-                 WHERE id=?1 AND state='needs_review' RETURNING *",
-                params![id, now_iso()],
+                 WHERE id=?1 AND state='needs_review'
+                 AND (?3 IS NULL OR EXISTS (SELECT 1 FROM artifacts WHERE job_id=?1 AND key='plan' AND value=?3))
+                 RETURNING *",
+                params![id, now_iso(), expected_plan],
                 row_to_job,
             )
             .optional()
             .map_err(e)?
-            .ok_or_else(|| SyError::Other(format!("job {id} n'est plus en revue")))
+            .ok_or_else(|| {
+                if expected_plan.is_some() {
+                    SyError::Conflict(format!("la revue du job {id} a changé, rouvrir son aperçu"))
+                } else {
+                    SyError::Other(format!("job {id} n'est plus en revue"))
+                }
+            })
     }
 
     /// Met à jour la priorité sans réécrire une étape ou un état potentiellement obsolète.

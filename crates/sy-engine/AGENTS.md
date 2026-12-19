@@ -3,6 +3,7 @@
 **Rôle** : orchestrateur. `Engine::open` (profil, base, reprise), `submit_file/bytes/text`, `run_once/run_until_idle`, `process` (étapes dans `pipeline.rs`), pause 3 niveaux (`set_pause`, jetons d'annulation hiérarchiques), budgets (`budget.rs`), prompts (`prompts.rs` + pipelines/`pricing.toml` via `sy_config::presets` : `user > disk > embedded`), revue (`preview`, `preview_edited`, `prompt_of`, `approve`, `reject`, `send_to_inbox`, `batch_review`, `pending_review_jobs`, `pending_review_ids`), annulation (`undo_job`, `undo_since_hours`), jardinage, plugins WASM (`list_plugins`, `toggle_plugin`, `test_plugin`), daemon (watchers + worker), bus d'événements (`EventHub`). Fournisseurs : `toggle_provider(id, enabled)` (profil sauvegardé, effet immédiat), `detect_llms()` (Ollama loopback + agents CLI du PATH).
 
 **Invariants**
+- Une décision de l’interface reprend la révision de `review_snapshot`. `batch_review_checked` isole les révisions absentes ou périmées, même pour les refus. Une écriture n’est confirmée que dans l’état `Applied`.
 - Ne fait ni réseau ni écriture directe (délègue).
 - En pause globale, l'ingestion s'arrête **après `Redact`** (gratuit) ; rien ne consomme de tokens.
 - Les dossiers `secret` ne sont jamais proposés à un LLM non local ; un contenu `secret` n'y part pas.
