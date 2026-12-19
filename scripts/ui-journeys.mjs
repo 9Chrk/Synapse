@@ -73,10 +73,23 @@ export async function runJourneys({ batch, url, images, dir, report }) {
     await check("back", [["press", "Escape"]], "!document.querySelector('.note-drawer') && " + exists(".hit-open"));
     await visit("home", "showcase", true);
     await check("review-before", [], "document.querySelectorAll('.review-summary [aria-pressed]').length === 2 && " + exists(".review-agreement"));
-    await check("approved", [["click", ".review-agreement .btn-primary"]], "document.querySelectorAll('.review-summary [aria-pressed]').length === 1 && " + exists(".review-agreement"));
+    await check("approved", [["click", ".review-agreement .btn-primary"]], "document.querySelectorAll('.review-summary [aria-pressed]').length === 1 && document.querySelectorAll('.toast-ok').length === 1 && " + exists(".review-agreement"));
     await check("rejected", [["click", ".review-agreement .btn:not(.btn-primary)"]], "!document.querySelector('.review-agreement') && !document.querySelector('.review-summary [aria-pressed]')");
     await check("pause", [["click", "[data-tour=pause]"]], exists(".pause-btn.paused"));
     await check("resume", [["click", "[data-tour=pause]"]], exists(".pause-btn:not(.paused)"));
+    await check("cortex", [
+      ["wait", ".cx .cx-primary, .cx-empty"],
+      ["eval", "document.querySelector('.cx').scrollIntoView({block:'center'})"],
+    ], exists(".cx-stage canvas") + " || " + exists(".cx-empty[role=img]"));
+    const [available] = await batch([["eval", exists(".cx-stage canvas")]]);
+    if (available.result) {
+      await check("cortex-detail", [["focus", ".cx"], ["press", "i"]], exists(".cx-inspector[aria-hidden=false] .cx-excerpt"));
+      await check("cortex-close", [["press", "Escape"]], exists(".cx-inspector[aria-hidden=true]"));
+      await check("cortex-graph", [["click", ".cx-seg button:nth-child(2)"]], exists(".cx-seg button:nth-child(2)[aria-selected=true]"));
+      await check("cortex-mode", [["press", "ArrowRight"]], exists(".cx-seg button:nth-child(3)[aria-selected=true]"));
+    } else {
+      console.log("WebGL indisponible sur ce moteur, état de repli vérifié.");
+    }
     console.log("Parcours vérifiés à " + width + " × " + height);
   }
 }

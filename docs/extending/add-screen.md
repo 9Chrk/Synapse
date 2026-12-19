@@ -21,3 +21,5 @@
 - [ ] Jamais `outline: none` sans remplacement visible (`:focus-visible`, `:focus-within`).
 - [ ] Couleurs : uniquement les jetons de `tokens.css`, dont les contrastes AA sont testés (`design/contrast.test.ts`).
 - [ ] Un raccourci clavier nouveau ? L'ajouter au groupe « Raccourcis » de la Palette (touche `?`).
+- [ ] Vérifier les listes déroulantes dans la largeur de colonne réellement disponible. L'option sélectionnée peut être coupée alors que le contrôle tient dans la fenêtre.
+- [ ] Rejouer les interactions avec `just audit-ui --journeys --screenshots`. Pour un canevas, contrôler aussi le clavier, les libellés en anglais et le repli sans accélération graphique.

@@ -8,6 +8,10 @@ export function measureScreen() {
   if (!root || !content) throw new Error("Écran absent");
   const rail = document.querySelector(".side-collapsed .side-scroll");
   if (rail && rail.scrollHeight > rail.clientHeight + 1) problems.push("Menu compact tronqué de " + (rail.scrollHeight - rail.clientHeight));
+  const nav = document.querySelector(".shell:not(.side-collapsed) .side-scroll");
+  if (nav && innerHeight >= 760 && nav.querySelectorAll(".vault-links .nav").length <= 3 && nav.scrollHeight > nav.clientHeight + 1) {
+    problems.push("Menu principal tronqué de " + (nav.scrollHeight - nav.clientHeight));
+  }
   const drag = document.querySelector(".platform-macos .drag-region")?.getBoundingClientRect();
   if (drag && !modal) {
     for (const button of document.querySelectorAll(".sidebar button, .content button, .content input")) {
@@ -22,11 +26,41 @@ export function measureScreen() {
   if (modal && (bounds.top < -1 || bounds.bottom > innerHeight + 1)) problems.push("Dialogue trop haut");
   const describe = (element) => element.tagName.toLowerCase() + "." + [...element.classList].join(".");
   const visible = (el) => !!el.getClientRects().length && getComputedStyle(el).visibility !== "hidden";
+  const graph = root.querySelector(".cx-stage canvas")?.closest(".cx");
+  if (graph && graph.getBoundingClientRect().top < innerHeight && graph.getBoundingClientRect().bottom > 0) {
+    const occupied = [];
+    for (const el of graph.querySelectorAll(".cx-primary, .cx-neighbor, .cx-ghost, .cx-inspector[aria-hidden=false], .cx-dock")) {
+      if (!visible(el)) continue;
+      if (getComputedStyle(el).opacity === "0") {
+        if (el.tabIndex >= 0) problems.push("Étiquette invisible encore interactive");
+        continue;
+      }
+      const current = el.getBoundingClientRect();
+      if (occupied.some((b) => current.left < b.right - 1 && current.right > b.left + 1 && current.top < b.bottom - 1 && current.bottom > b.top + 1)) {
+        problems.push("Chevauchement dans le cortex · " + describe(el));
+      }
+      occupied.push(current);
+    }
+  }
   const controls = [...root.querySelectorAll("button, a[href], select, textarea, h1, h2, h3")].filter(visible);
   for (const el of controls) {
     const rect = el.getBoundingClientRect();
     const style = getComputedStyle(el);
     if (rect.width < 2 || rect.height < 2 || el.closest(".sr-only,[aria-hidden=true]")) continue;
+    // Un select natif ne signale pas la coupure de son option dans scrollWidth.
+    if (el.matches("select:not([multiple])") && !el.value && el.selectedOptions.length) {
+      // Le moteur connaît la largeur de la flèche native. Mesurer un témoin isolé
+      // évite de la deviner et de confondre une option ajustée avec une option coupée.
+      const sample = el.cloneNode(false);
+      sample.removeAttribute("id");
+      sample.setAttribute("aria-hidden", "true");
+      sample.style.cssText = "position:fixed;visibility:hidden;inset:0 auto auto 0;width:max-content;min-width:0;max-width:none;flex:none";
+      sample.append(el.selectedOptions[0].cloneNode(true));
+      el.after(sample);
+      const needed = sample.getBoundingClientRect().width;
+      sample.remove();
+      if (needed > rect.width + 1) problems.push("Libellé de filtre tronqué · " + el.selectedOptions[0].textContent.trim());
+    }
     if (el.scrollWidth > el.clientWidth + 2 && style.overflowX === "visible" && !el.matches("select, textarea")) {
       problems.push(describe(el) + " dépasse de " + (el.scrollWidth - el.clientWidth));
     }
