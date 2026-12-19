@@ -10,10 +10,15 @@
 # Les URL pointent vers la release GitHub `sy-vVERSION` ; les SHA-256 sont calculés ici.
 set -eu
 [ $# -eq 4 ] || { echo "usage : $0 VERSION DMG MSI SORTIE" >&2; exit 2; }
-version=$(printf '%s' "$1" | sed 's/^sy-v//; s/^v//')
+case "$1" in sy-v*) version=${1#sy-v} ;; v*) version=${1#v} ;; *) version=$1 ;; esac
 dmg=$2 msi=$3 out=$4
-for f in "$dmg" "$msi"; do [ -f "$f" ] || { echo "fichier introuvable : $f" >&2; exit 1; }; done
+for f in "$dmg" "$msi"; do [ -f "$f" ] && [ -s "$f" ] && [ ! -L "$f" ] || { echo "installeur vide ou introuvable : $f" >&2; exit 1; }; done
 case "$version" in *[!0-9.]*|'') echo "version invalide : $version" >&2; exit 1 ;; esac
+printf '%s\n' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' || exit 1
+[ "${dmg##*/}" = "Synapse_${version}_universal.dmg" ] && [ "${msi##*/}" = "Synapse_${version}_x64_en-US.msi" ] || {
+  echo "Les noms des installeurs doivent correspondre à la version et à la plateforme." >&2
+  exit 1
+}
 
 repo="https://github.com/9Chrk/Synapse"
 base="$repo/releases/download/sy-v$version"

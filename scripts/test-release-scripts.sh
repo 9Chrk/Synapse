@@ -3,8 +3,8 @@
 # Lancé par `just lint` : aucun réseau, aucune publication.
 set -eu
 root=$(cd "$(dirname "$0")/.." && pwd)
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
+mkdir -p "$root/target"
+tmp=$(mktemp -d "$root/target/release-tests.XXXXXXXX")
 ok() { echo "✓ $1"; }
 ko() { echo "✗ $1" >&2; exit 1; }
 
@@ -40,14 +40,13 @@ done
 sh "$root/scripts/package-manifests.sh" '1.2;rm' "$tmp/dl/Synapse_1.2.3_universal.dmg" "$tmp/dl/Synapse_1.2.3_x64_en-US.msi" "$tmp/x" 2>/dev/null && ko "version invalide acceptée"
 ok "package-manifests.sh"
 
-# 3. Assets : jeu complet accepté, asset manquant ou somme fausse refusés.
-cd "$tmp/dl"
-for f in Synapse_1.2.3_amd64.AppImage Synapse_1.2.3_amd64.deb sy-macos-universal.tar.gz sy-windows-x86_64.zip sy-linux-x86_64.tar.gz sy-cli.cdx.json; do printf '%s' "$f" > "$f"; done
-printf '{"version": "1.2.3", "platforms": {"darwin-aarch64": {}, "darwin-x86_64": {}, "windows-x86_64": {}, "linux-x86_64": {}}}' > latest.json
-(sha256sum ./* 2>/dev/null || shasum -a 256 ./*) | grep -v SHA256SUMS > SHA256SUMS
-sh "$root/scripts/check-release-assets.sh" "$tmp/dl" 1.2.3 --signed >/dev/null || ko "jeu complet refusé"
-rm sy-windows-x86_64.zip
-sh "$root/scripts/check-release-assets.sh" "$tmp/dl" 1.2.3 >/dev/null 2>&1 && ko "asset manquant accepté"
-printf 'x' > sy-windows-x86_64.zip
-sh "$root/scripts/check-release-assets.sh" "$tmp/dl" 1.2.3 >/dev/null 2>&1 && ko "SHA256SUMS faux accepté"
-ok "check-release-assets.sh"
+# 3. Les fragments sont complets et non ambigus. Aucun appel au programme de signature ici.
+printf '%s\n' '{"darwin-aarch64":{"url":"mac","signature":"a"},"darwin-x86_64":{"url":"mac","signature":"a"}}' > "$tmp/mac.json"
+printf '%s\n' '{"linux-x86_64":{"url":"linux","signature":"b"}}' > "$tmp/linux.json"
+printf '%s\n' '{"windows-x86_64":{"url":"win","signature":"c"}}' > "$tmp/win.json"
+sh "$root/scripts/update-manifest.sh" merge 1.2.3 "$tmp/CHANGELOG.md" "$tmp/mac.json" "$tmp/linux.json" "$tmp/win.json" > "$tmp/latest.json"
+sh "$root/scripts/update-manifest.sh" merge 1.2.3 "$tmp/CHANGELOG.md" "$tmp/mac.json" "$tmp/win.json" >/dev/null 2>&1 && ko "fragment absent accepté"
+sh "$root/scripts/update-manifest.sh" merge 1.2.3 "$tmp/CHANGELOG.md" "$tmp/mac.json" "$tmp/linux.json" "$tmp/win.json" "$tmp/win.json" >/dev/null 2>&1 && ko "plateforme en double acceptée"
+ok "update-manifest.sh"
+python3 -B "$root/scripts/test_release_assets.py"
+python3 -B "$root/scripts/test_stage_release.py"

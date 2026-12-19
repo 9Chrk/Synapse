@@ -11,7 +11,7 @@
 # Sans clé privée, `fragment` s'arrête proprement (code 3) : pas de manifeste, pas de mise à jour.
 set -eu
 cd "$(dirname "$0")/.."
-repo_url="https://github.com/9Chrk/synapse/releases/download"
+repo_url="https://github.com/9Chrk/Synapse/releases/download"
 
 case "${1:-}" in
   fragment)
@@ -22,7 +22,7 @@ case "${1:-}" in
       echo "TAURI_SIGNING_PRIVATE_KEY absent : installeur non signé, aucun manifeste" >&2
       exit 3
     fi
-    [ -f "$file" ] || { echo "installeur introuvable : $file" >&2; exit 1; }
+    [ -f "$file" ] && [ -s "$file" ] && [ ! -L "$file" ] || { echo "installeur vide ou introuvable : $file" >&2; exit 1; }
     app/ui/node_modules/.bin/tauri signer sign "$file" >/dev/null
     sig=$(cat "$file.sig")
     url="$repo_url/$tag/$(basename "$file")"
@@ -33,8 +33,12 @@ case "${1:-}" in
     [ $# -ge 4 ] || { echo "usage : $0 merge VERSION NOTES_FICHIER FRAGMENT..." >&2; exit 2; }
     version=$2 notes=$3
     shift 3
-    jq -s --arg v "$version" --rawfile notes "$notes" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-      '{version: $v, notes: ($notes | .[0:2000]), pub_date: $date, platforms: (add)}' "$@"
+    jq -es --arg v "$version" --rawfile notes "$notes" --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+      'if ([.[] | keys[]] | sort) == ["darwin-aarch64","darwin-x86_64","linux-x86_64","windows-x86_64"]
+       and all(.[] []; (.signature | type == "string" and length > 0) and (.url | type == "string" and length > 0))
+       and ($notes | test("[^[:space:]]"))
+       then {version: $v, notes: ($notes | .[0:2000]), pub_date: $date, platforms: (add)}
+       else error("Manifeste incomplet ou plateforme en double") end' "$@"
     ;;
   *)
     echo "usage : $0 fragment|merge …" >&2
