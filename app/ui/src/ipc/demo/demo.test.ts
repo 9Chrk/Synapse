@@ -99,7 +99,10 @@ describe("backend de démo", () => {
     const plan = await b.planOf(r.id);
     expect(plan?.ops.length).toBeGreaterThan(0);
     expect((await b.preview(r.id)).length).toBe(plan!.ops.length);
-    await b.approve(r.id);
+    const revision = (await b.reviewSnapshot(r.id))[3];
+    await expect(b.reject(r.id, "ancienne-révision")).rejects.toThrow("Conflit");
+    expect((await b.batchReview([r.id], "approve", {})).conflicts).toEqual([r.id]);
+    await b.approve(r.id, undefined, revision);
     expect((await b.listJobs("applied", 1000)).some((j) => j.id === r.id)).toBe(true);
     expect((await b.history(5))[0].job_id).toBe(r.id);
     expect(seen).toContain("job_updated");

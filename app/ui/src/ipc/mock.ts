@@ -257,17 +257,19 @@ export function mockBackend(): Backend {
       const [preview, prompt] = await Promise.all([b.preview(id), b.promptOf(id)]);
       return [preview, plan, prompt, JSON.stringify(plan)];
     },
-    approve: async (id) => {
-      const j = jobs.find((x) => x.id === id)!;
+    approve: async (id, _plan, revision) => {
+      const j = jobs.find((x) => x.id === id);
+      if (!j || j.state !== "needs_review" || revision !== JSON.stringify(await b.planOf(id))) throw new Error("Conflit de révision");
       j.state = "applied";
       emit({ type: "job_updated", job: j });
       return j;
     },
-    reject: async (id) => {
+    reject: async (id, revision) => {
       const j = jobs.find((x) => x.id === id);
-      if (j) j.state = "cancelled";
+      if (!j || j.state !== "needs_review" || revision !== JSON.stringify(await b.planOf(id))) throw new Error("Conflit de révision");
+      j.state = "cancelled";
     },
-    sendToInbox: async (id, _expectedRevision) => b.approve(id),
+    sendToInbox: async (id, revision) => b.approve(id, undefined, revision),
     previewEdited: async (id, plan) => {
       if (!plan.ops.length) throw new Error("Le plan édité ne contient aucune opération.");
       const j = jobs.find((x) => x.id === id);
@@ -320,7 +322,7 @@ export function mockBackend(): Backend {
         return { op: `move_to_inbox (${op.reason})`, path: `${vault?.inbox_dir ?? "00-Inbox"}/${op.path.split("/").pop() ?? "note.md"}`, before: null, after: "" };
       });
     },
-    batchReview: async (jobIds, action) => {
+    batchReview: async (jobIds, action, revisions) => {
       const seen = new Set<string>();
       const succeeded: string[] = [];
       const conflicts: string[] = [];
@@ -338,9 +340,10 @@ export function mockBackend(): Backend {
           continue;
         }
         try {
-          if (action === "approve") await b.approve(id);
-          else if (action === "send_to_inbox") await b.sendToInbox(id);
-          else await b.reject(id);
+          const revision = revisions[id];
+          if (action === "approve") await b.approve(id, undefined, revision);
+          else if (action === "send_to_inbox") await b.sendToInbox(id, revision);
+          else await b.reject(id, revision);
           succeeded.push(id);
         } catch (err) {
           const reason = err instanceof Error ? err.message : String(err);

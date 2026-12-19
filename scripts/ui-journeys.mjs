@@ -71,6 +71,19 @@ export async function runJourneys({ batch, url, images, dir, report }) {
     await check("keyboard-input", [["press", "Escape"]], "document.activeElement === document.querySelector('#search-q') && document.activeElement.value === 'groupes'");
     await check("note", [["click", ".hit-open"]], exists(".note-drawer"));
     await check("back", [["press", "Escape"]], "!document.querySelector('.note-drawer') && " + exists(".hit-open"));
+    await visit("vaults", "showcase", true);
+    await check("vault-confirm", [["wait", ".vx-danger button:enabled"], ["click", ".vx-danger button"]],
+      exists(".confirm-dialog code") + " && document.activeElement === document.querySelector('.confirm-dialog button')");
+    await check("vault-cancel", [["press", "Escape"]], "!document.querySelector('.confirm-dialog') && document.activeElement === document.querySelector('.vx-danger button')");
+    await visit("review", "showcase", true);
+    // Une commande de lot doit être atteignable dès la sélection, même à la hauteur minimale.
+    await check("review-select", [["wait", ".review-select-bar button"], ["click", ".review-select-bar button"]],
+      "(() => {const actions = [...document.querySelectorAll('.review-bulk button')]; return actions.length >= 3 && actions.every(b => {const box = b.getBoundingClientRect(); return box.top >= 0 && box.bottom <= innerHeight && box.width > 0 && b.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));})})()");
+    await check("review-confirm", [["click", ".review-bulk .btn-primary"]],
+      "document.querySelectorAll('.review-targets li').length === 2 && " + exists(".confirm-dialog .btn-primary:enabled"));
+    await check("review-cancel", [["press", "Escape"]], "!document.querySelector('.confirm-dialog') && document.querySelectorAll('.review-item-row').length === 2 && document.activeElement === document.querySelector('.review-bulk .btn-primary')");
+    await check("review-commit", [["click", ".review-bulk .btn-primary"], ["wait", ".confirm-dialog .btn-primary:enabled"], ["click", ".confirm-dialog .btn-primary"]],
+      "!document.querySelector('.confirm-dialog') && !document.querySelector('.review-item-row') && " + exists(".toast-ok"));
     await visit("home", "showcase", true);
     await check("brand", [], "[...document.querySelectorAll('.brand-row .logo-synapse:not(.logo-mono)')].some(el => el.getBoundingClientRect().width > 0)");
     await check("track-file", [["click", ".hm-pipeline-head .hm-link"]], "document.querySelector('.queue-task[aria-current=true]')?.textContent.includes('Cours9.pdf')");

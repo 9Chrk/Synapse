@@ -6,6 +6,7 @@ import { useT } from "../../i18n";
 import { ReviewAgreement, runReviewCommand } from "./ReviewAgreement";
 import { ReviewDiffBlock } from "./DiffRows";
 import { timeAgo } from "../drop/model";
+import { decidePlan, errorText } from "./decision";
 import "./review.css";
 
 type Snapshot = { key: string; id: string; preview: OpPreview[]; plan: WritePlan; revision: string };
@@ -53,7 +54,7 @@ export function ReviewSummary({ go, active = true }: { go: ScreenProps["go"]; ac
     setBusy(true);
     setError(null);
     try {
-      await runReviewCommand(snapshot.id, async () => {
+      const ran = await runReviewCommand(snapshot.id, async () => {
         const [preview, plan, , revision] = await b.reviewSnapshot(snapshot.id);
         if (plan.job_id !== snapshot.id) throw new Error(t("review.planNotFound"));
         if (revision !== snapshot.revision) {
@@ -61,8 +62,7 @@ export function ReviewSummary({ go, active = true }: { go: ScreenProps["go"]; ac
           setError(t("review.changed"));
           return;
         }
-        if (action === "approve") await b.approve(snapshot.id, undefined, revision);
-        else await b.reject(snapshot.id);
+        await decidePlan(b, { id: snapshot.id, action, revision }, t);
         setSnapshot(null);
         setPending((items) => (items ?? list).filter((job) => job.id !== snapshot.id));
         if (action === "approve") toast(current ? t("shell.applied", { name: current.source.name }) : t("review.applied"), "ok", undefined, snapshot.id);
@@ -70,12 +70,16 @@ export function ReviewSummary({ go, active = true }: { go: ScreenProps["go"]; ac
         setReload((value) => value + 1);
         void refresh();
       });
-    } catch (err) { setError(String(err)); }
+      if (!ran) setError(t("review.busy"));
+    } catch (err) {
+      setError(errorText(err));
+      void refresh();
+    }
     finally { lock.current = false; setBusy(false); }
   }
   if (!active || (!current && !listError)) return null;
   const visible = snapshot?.key === key ? snapshot : null;
-  const failure = listError || error;
+  const failure = listError || error || current?.last_error;
   return <section className="review-summary" data-tour="review-summary" aria-label={t("home.reviewTitle")}>
     <header>
       <h2 className="hm-section-title">{t("home.reviewTitle")}</h2>

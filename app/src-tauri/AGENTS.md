@@ -6,6 +6,8 @@
 
 `job_location(job, states)` retrouve la page d’un traitement. Le rang absent indique que son état ne correspond plus au filtre. L’interface montre la nouvelle destination avant toute décision.
 
+Les commandes de revue `approve`, `reject` et `send_to_inbox` exigent `expectedRevision`. Pour `batch_review`, transmettre la table des révisions confirmées par identifiant. Le mode sans révision est réservé aux commandes internes du moteur et de la CLI.
+
 **Commandes de file** : `retry`, `cancel`, `purge` (→ `PurgeReport`), `undo_job`, `undo_hours`.
 
 **Historique** : `history(limit, offset?)`, `history_diff(job, path)` (lecture seule) et `open_in_obsidian(job, path)`. Cette dernière obtient l'URL via `Engine::obsidian_url_for` (chemin validé contre le journal d'annulation du job), vérifie qu'elle commence par `obsidian://open?` puis l'ouvre avec `tauri-plugin-opener` **appelé uniquement depuis Rust** (`app.opener().open_url`). Le plugin est enregistré mais aucune permission `opener:*` n'est donnée à la fenêtre (`check-boundaries.sh` l'interdit) : le front ne peut rien ouvrir lui-même. Aucun réseau (schéma d'application local) ; pas de `process::Command` dans le code du projet.

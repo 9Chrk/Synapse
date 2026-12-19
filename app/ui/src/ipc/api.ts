@@ -325,11 +325,11 @@ export interface Backend {
   planOf(job: string): Promise<WritePlan | null>;
   promptOf(job: string): Promise<string | null>;
   reviewSnapshot(job: string): Promise<ReviewSnapshot>;
-  approve(job: string, plan?: WritePlan, expectedRevision?: string): Promise<Job>;
-  reject(job: string): Promise<void>;
-  sendToInbox(job: string, expectedRevision?: string): Promise<Job>;
+  approve(job: string, plan: WritePlan | undefined, expectedRevision: string): Promise<Job>;
+  reject(job: string, expectedRevision: string): Promise<void>;
+  sendToInbox(job: string, expectedRevision: string): Promise<Job>;
   previewEdited(job: string, plan: WritePlan): Promise<OpPreview[]>;
-  batchReview(jobIds: string[], action: ReviewAction): Promise<BatchReviewReport>;
+  batchReview(jobIds: string[], action: ReviewAction, revisions: Record<string, string>): Promise<BatchReviewReport>;
   retry(job: string): Promise<void>;
   /** Relance tous les jobs échoués (et ignorés faute d'outil local) ; renvoie leur nombre. */
   retryFailed(): Promise<number>;
@@ -466,11 +466,11 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     planOf: (job) => invoke("plan_of", { job }),
     promptOf: (job) => invoke("prompt_of", { job }),
     reviewSnapshot: (job) => invoke("review_snapshot", { job }),
-    approve: (job, plan, expectedRevision) => invoke("approve", { job, plan: plan ?? null, expectedRevision: expectedRevision ?? null }),
-    reject: (job) => invoke("reject", { job }),
-    sendToInbox: (job, expectedRevision) => invoke("send_to_inbox", { job, expectedRevision: expectedRevision ?? null }),
+    approve: (job, plan, expectedRevision) => invoke("approve", { job, plan: plan ?? null, expectedRevision }),
+    reject: (job, expectedRevision) => invoke("reject", { job, expectedRevision }),
+    sendToInbox: (job, expectedRevision) => invoke("send_to_inbox", { job, expectedRevision }),
     previewEdited: (job, plan) => invoke("preview_edited", { job, plan }),
-    batchReview: (jobIds, action) => invoke("batch_review", { jobIds, action }),
+    batchReview: (jobIds, action, revisions) => invoke("batch_review", { jobIds, action, revisions }),
     retry: (job) => invoke("retry", { job }),
     retryFailed: () => invoke("retry_failed"),
     ackJobs: (ids, acked) => invoke("ack_jobs", { ids, acked }),

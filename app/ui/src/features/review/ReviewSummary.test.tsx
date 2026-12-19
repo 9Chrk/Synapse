@@ -38,7 +38,7 @@ describe("résumé de revue", () => {
 
   it("impose une nouvelle lecture quand le snapshot change avant la décision", async () => {
     let revision = "first";
-    const approve = vi.fn(async () => {});
+    const approve = vi.fn(async () => ({ ...job, state: "applied" }));
     state.store = { jobs: [job], refresh: vi.fn(), toast: vi.fn(), b: {
       reviewSnapshot: vi.fn(async () => [[{ op: "create_note", path: "sample.md", before: null, after: revision }], plan, null, revision]),
       approve, reject: vi.fn(),
@@ -58,7 +58,7 @@ describe("résumé de revue", () => {
 
   it("bloque le raccourci de revue pendant une décision de l’accueil", async () => {
     let finish!: () => void;
-    const approve = vi.fn(() => new Promise<void>((resolve) => { finish = resolve; }));
+    const approve = vi.fn(() => new Promise<Job>((resolve) => { finish = () => resolve({ ...job, state: "applied" }); }));
     state.store = { jobs: [job], refresh: vi.fn(), toast: vi.fn(), b: {
       profileJson: async () => ({ vaults: [] }),
       reviewSnapshot: async () => [[{ op: "create_note", path: "sample.md", before: null, after: "demo" }], plan, null, "revision"],

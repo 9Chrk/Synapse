@@ -568,6 +568,13 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
     return j;
   };
 
+  /** La démo suit le même contrat de révision que l'application. */
+  const reviewedJob = (id: string, revision: string) => {
+    const j = byId(id);
+    if (j.state !== "needs_review" || JSON.stringify(planFor(w, j)) !== revision) throw new Error("Conflit de révision");
+    return j;
+  };
+
   const finishApply = (j: Job, plan?: WritePlan) => {
     if (plan) w.plans.set(j.id, plan);
     j.state = "applied";
@@ -649,15 +656,15 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       const [preview, prompt] = await Promise.all([b.preview(id), b.promptOf(id)]);
       return [preview, plan, prompt, JSON.stringify(plan)];
     },
-    approve: async (id, plan) => finishApply(byId(id), plan),
-    reject: async (id) => {
-      const j = byId(id);
+    approve: async (id, plan, revision) => finishApply(reviewedJob(id, revision), plan),
+    reject: async (id, revision) => {
+      const j = reviewedJob(id, revision);
       j.state = "cancelled";
       j.last_error = "rejeté à la revue";
       touch(j);
     },
-    sendToInbox: async (id, _expectedRevision) => {
-      const j = byId(id);
+    sendToInbox: async (id, revision) => {
+      const j = reviewedJob(id, revision);
       const stem = j.source.name.replace(/\.\w+$/, "");
       const path = `00-Inbox/${stem}.md`;
       const plan = planFor(w, j);
@@ -710,7 +717,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
         return { op: `move_to_inbox (${op.reason})`, path: `${vault?.inbox_dir ?? "00-Inbox"}/${op.path.split("/").pop() ?? "note.md"}`, before: null, after: "" };
       });
     },
-    batchReview: async (jobIds, action) => {
+    batchReview: async (jobIds, action, revisions) => {
       const seen = new Set<string>();
       const succeeded: string[] = [];
       const conflicts: string[] = [];
@@ -728,9 +735,10 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
           continue;
         }
         try {
-          if (action === "approve") await b.approve(id);
-          else if (action === "send_to_inbox") await b.sendToInbox(id);
-          else await b.reject(id);
+          const revision = revisions[id];
+          if (action === "approve") await b.approve(id, undefined, revision);
+          else if (action === "send_to_inbox") await b.sendToInbox(id, revision);
+          else await b.reject(id, revision);
           succeeded.push(id);
         } catch (err) {
           const reason = err instanceof Error ? err.message : String(err);

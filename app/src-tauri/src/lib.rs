@@ -377,20 +377,21 @@ async fn review_snapshot(s: State<'_, ManagedState>, job: String) -> R<sy_engine
 }
 
 #[tauri::command]
-async fn approve(s: State<'_, ManagedState>, job: String, plan: Option<WritePlan>, expected_revision: Option<String>) -> R<Job> {
+async fn approve(s: State<'_, ManagedState>, job: String, plan: Option<WritePlan>, expected_revision: String) -> R<Job> {
     let eng = ready_engine(&s)?.engine;
-    tauri::async_runtime::spawn_blocking(move || eng.approve_review(&job, plan, expected_revision.as_deref())).await.map_err(e)?.map_err(e)
+    tauri::async_runtime::spawn_blocking(move || eng.approve_review(&job, plan, Some(&expected_revision))).await.map_err(e)?.map_err(e)
+}
+
+/// Un refus de l'interface vise uniquement le plan affiché.
+#[tauri::command]
+fn reject(s: State<'_, ManagedState>, job: String, expected_revision: String) -> R<()> {
+    ready_engine(&s)?.engine.reject_revision(&job, Some(&expected_revision)).map_err(e)
 }
 
 #[tauri::command]
-fn reject(s: State<'_, ManagedState>, job: String) -> R<()> {
-    ready_engine(&s)?.engine.reject(&job).map_err(e)
-}
-
-#[tauri::command]
-async fn send_to_inbox(s: State<'_, ManagedState>, job: String, expected_revision: Option<String>) -> R<Job> {
+async fn send_to_inbox(s: State<'_, ManagedState>, job: String, expected_revision: String) -> R<Job> {
     let eng = ready_engine(&s)?.engine;
-    tauri::async_runtime::spawn_blocking(move || eng.send_review_to_inbox(&job, expected_revision.as_deref())).await.map_err(e)?.map_err(e)
+    tauri::async_runtime::spawn_blocking(move || eng.send_review_to_inbox(&job, Some(&expected_revision))).await.map_err(e)?.map_err(e)
 }
 
 #[tauri::command]
@@ -399,10 +400,16 @@ async fn preview_edited(s: State<'_, ManagedState>, job: String, plan: WritePlan
     tauri::async_runtime::spawn_blocking(move || eng.preview_edited(&job, plan)).await.map_err(e)?.map_err(e)
 }
 
+/// Exécute seulement les décisions dont la révision a été confirmée dans le récapitulatif.
 #[tauri::command]
-async fn batch_review(s: State<'_, ManagedState>, job_ids: Vec<String>, action: sy_types::ReviewAction) -> R<sy_types::BatchReviewReport> {
+async fn batch_review(
+    s: State<'_, ManagedState>,
+    job_ids: Vec<String>,
+    action: sy_types::ReviewAction,
+    revisions: std::collections::BTreeMap<String, String>,
+) -> R<sy_types::BatchReviewReport> {
     let eng = ready_engine(&s)?.engine;
-    tauri::async_runtime::spawn_blocking(move || eng.batch_review(&job_ids, action)).await.map_err(e)?.map_err(e)
+    tauri::async_runtime::spawn_blocking(move || eng.batch_review_checked(&job_ids, action, Some(&revisions))).await.map_err(e)?.map_err(e)
 }
 
 #[tauri::command]
