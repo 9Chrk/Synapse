@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import assert from "node:assert/strict";
 
-if (process.argv.length !== 3 || process.argv[2] === "--help") {
-  console.log("Usage : node scripts/test-bundled-cli.mjs CHEMIN_DU_BINAIRE_SY");
+const intel = process.platform === "darwin" && process.argv[3] === "--intel";
+if (process.argv.length !== (intel ? 4 : 3) || process.argv[2] === "--help") {
+  console.log("Usage : node scripts/test-bundled-cli.mjs CHEMIN_DU_BINAIRE_SY [--intel]");
   process.exit(process.argv[2] === "--help" ? 0 : 2);
 }
 const executable = resolve(process.argv[2]);
@@ -25,7 +26,9 @@ const env = {
 
 /** Une invocation représente une nouvelle ouverture, avec les mêmes données éphémères. */
 function run(...args) {
-  return execFileSync(executable, args, { cwd, env, encoding: "utf8", timeout: 45_000, windowsHide: true }).trim();
+  const command = intel ? "/usr/bin/arch" : executable;
+  const params = intel ? ["-x86_64", executable, ...args] : args;
+  return execFileSync(command, params, { cwd, env, encoding: "utf8", timeout: 45_000, windowsHide: true }).trim();
 }
 
 /** Refuse une commande qui renvoie un texte libre à la place du contrat JSON. */

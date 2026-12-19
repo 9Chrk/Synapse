@@ -30,6 +30,7 @@ audit-ui *args:
 test:
     mkdir -p {{ui}}/dist
     cargo test --workspace
+    cargo test --locked -p sy-llm --example verify_release
     npm --prefix {{ui}} test
     npm --prefix {{ui}} run typecheck
 
@@ -104,6 +105,10 @@ build: setup
     sh scripts/prepare-sidecar.sh
     cd app/src-tauri && ../ui/node_modules/.bin/tauri build --config tauri.cli.conf.json
     {{just_executable()}} build-id
+
+# ZIP universel d’essai, signature locale et contrôle après extraction (macOS, sans publication).
+mac-candidate *args:
+    bash scripts/macos-candidate.sh {{args}}
 
 # CLI headless `sy` en release.
 cli:
