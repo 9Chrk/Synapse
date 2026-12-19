@@ -78,7 +78,7 @@ export function Toasts() {
         </div>
       )}
       {live.slice(0, room).map((f) => (
-        <div key={f.at + f.text} className={`toast toast-${f.level}`}>
+        <div key={f.appliedJob ?? f.at + f.text} className={`toast toast-${f.level}`}>
           <Icon name={ICON[f.level]} size={16} className="glyph" />
           <span className="toast-body">{f.text}</span>
           {f.action && (

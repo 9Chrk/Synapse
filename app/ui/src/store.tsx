@@ -15,6 +15,16 @@ export interface FeedItem {
   text: string;
   level: "info" | "warn" | "error" | "ok";
   action?: ToastAction;
+  appliedJob?: string;
+}
+
+/** Une application confirmée par la commande et par le moteur ne produit qu'un message.
+ * La confirmation avec annulation reste prioritaire, quel que soit l'ordre d'arrivée. */
+export function prependFeedback(feed: FeedItem[], item: FeedItem): FeedItem[] {
+  const previous = item.appliedJob && feed.find((f) => f.appliedJob === item.appliedJob && item.at - f.at < 8000);
+  if (!previous) return [item, ...feed].slice(0, 200);
+  if (previous.action || !item.action) return feed;
+  return [item, ...feed.filter((f) => f !== previous)];
 }
 
 interface Ctx {
@@ -30,7 +40,7 @@ interface Ctx {
   presets?: PresetInfo[] | null;
   setCachedPresets?: (list: PresetInfo[]) => void;
   refresh: () => Promise<void>;
-  toast: (text: string, level?: FeedItem["level"], action?: ToastAction) => void;
+  toast: (text: string, level?: FeedItem["level"], action?: ToastAction, appliedJob?: string) => void;
   setHover: (h: boolean) => void;
   globalPaused: boolean;
   /** Premier chargement (statut + file) terminé : pilote le splash. */
@@ -89,8 +99,9 @@ export function SyProvider({ children }: { children: ReactNode }) {
   const statusSig = useRef<string>("");
   const jobsSig = useRef<string>("");
 
-  const toast = useCallback((text: string, level: FeedItem["level"] = "info", action?: ToastAction) => {
-    setFeed((f) => [{ at: Date.now(), text, level, action }, ...f].slice(0, 200));
+  const toast = useCallback((text: string, level: FeedItem["level"] = "info", action?: ToastAction, appliedJob?: string) => {
+    const item = { at: Date.now(), text, level, action, appliedJob };
+    setFeed((f) => prependFeedback(f, item));
   }, []);
 
   const refresh = useCallback(async () => {
@@ -215,7 +226,7 @@ export function SyProvider({ children }: { children: ReactNode }) {
           }
           if (e.job.state === "applied") {
             fxRipple("bloom"); // éclosion en losange : la signature « diamant »
-            toast(tr("shell.applied", { name: e.job.source.name }), "ok");
+            toast(tr("shell.applied", { name: e.job.source.name }), "ok", undefined, e.job.id);
           }
           if (e.job.state === "needs_review") toast(tr("shell.toReview", { name: e.job.source.name }), "warn");
           break;

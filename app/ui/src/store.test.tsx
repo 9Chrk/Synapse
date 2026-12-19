@@ -3,7 +3,18 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setBackend, type Backend, type ProfileJson, type Job, type StartupRecovery, type Status } from "./ipc/api";
-import { SyProvider, useSy } from "./store";
+import { prependFeedback, SyProvider, useSy } from "./store";
+
+describe("confirmation d’écriture", () => {
+  it("réunit le retour de commande et l’événement sans perdre l’annulation", () => {
+    const event = { at: 100, text: "Article.md", level: "ok" as const, appliedJob: "a" };
+    const approved = { ...event, text: "Plan appliqué", action: { label: "Annuler", run: vi.fn() } };
+    expect(prependFeedback([event], approved)).toEqual([approved]);
+    expect(prependFeedback([approved], event)).toEqual([approved]);
+    expect(prependFeedback([event], { ...event, appliedJob: "b" })).toHaveLength(2);
+    expect(prependFeedback([event], { ...event, at: 9000 })).toHaveLength(2);
+  });
+});
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

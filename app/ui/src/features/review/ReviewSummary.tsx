@@ -65,7 +65,8 @@ export function ReviewSummary({ go, active = true }: { go: ScreenProps["go"]; ac
         else await b.reject(snapshot.id);
         setSnapshot(null);
         setPending((items) => (items ?? list).filter((job) => job.id !== snapshot.id));
-        toast(t(action === "approve" ? "review.applied" : "review.rejected"), "ok");
+        if (action === "approve") toast(current ? t("shell.applied", { name: current.source.name }) : t("review.applied"), "ok", undefined, snapshot.id);
+        else toast(t("review.rejected"), "ok");
         setReload((value) => value + 1);
         void refresh();
       });

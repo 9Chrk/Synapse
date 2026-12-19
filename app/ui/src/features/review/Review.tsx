@@ -336,6 +336,7 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
                 },
               }
             : undefined,
+          undoJobId,
         );
         setSel(null);
         setListReload((n) => n + 1);
@@ -354,7 +355,7 @@ export function Review({ go, focusJobId, clearFocusJob, active = true }: ScreenP
       }
       finally { decisionLock.current = false; setDecisionBusy(false); }
     },
-    [b, current, refresh, runUndo, toast, batchBusy],
+    [b, current, refresh, runUndo, toast, batchBusy, t],
   );
 
   const approveHighConfidence = async () => {
