@@ -8,7 +8,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { clamp, evaluateBrainstem, evaluateCerebellum, evaluateHemisphere, lerp, mulberry32, type DustCloud } from "./anatomy";
-import { edgeStates, ghostHubs, hopsFrom, labelNeighbors, placeLabels, type CortexGraph } from "./graph";
+import { edgeStates, ghostHubs, hopsFrom, labelFits, labelLimit, labelNeighbors, placeLabels, type Box, type CortexGraph } from "./graph";
 
 export type CortexMode = "cortex" | "graphe" | "isolation";
 
@@ -485,7 +485,7 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
   const svgEl = <T extends SVGElement>(tag: string) => document.createElementNS(svgNs, tag) as T;
   type Card = { node: number; el: HTMLButtonElement; line: SVGLineElement; dot: SVGCircleElement; w: number; h: number };
   let cards: Card[] = [];
-  let ghosts: { node: number; el: HTMLButtonElement; circle: SVGCircleElement }[] = [];
+  let ghosts: { node: number; el: HTMLButtonElement; circle: SVGCircleElement; w: number; h: number }[] = [];
   const clear = (el: Element) => {
     while (el.firstChild) el.removeChild(el.firstChild);
   };
@@ -528,7 +528,7 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
       const pr = ov.primaryTag.getBoundingClientRect();
       primarySize.w = pr.width || 210;
       primarySize.h = pr.height || 30;
-      for (const c of cards) {
+      for (const c of [...cards, ...ghosts]) {
         const r = c.el.getBoundingClientRect();
         c.w = Math.max(54, r.width);
         c.h = Math.max(22, r.height);
@@ -544,7 +544,7 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
       circle.setAttribute("stroke", "rgba(168, 176, 194, 0.24)");
       circle.setAttribute("stroke-width", "0.75");
       ov.ghostCircles.appendChild(circle);
-      return { node: i, el, circle };
+      return { node: i, el, circle, w: 160, h: 22 };
     });
   };
 
@@ -556,9 +556,12 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
   const set = (el: Element, attrs: Record<string, string | number>) => {
     for (const k in attrs) el.setAttribute(k, typeof attrs[k] === "number" ? (attrs[k] as number).toFixed(1) : (attrs[k] as string));
   };
+  /** Une étiquette invisible ne doit pas intercepter un clic ni la navigation au clavier. */
   const show = (el: HTMLElement | SVGElement, on: boolean | number) => {
-    if (el instanceof HTMLElement) el.style.opacity = String(Number(on));
-    else el.setAttribute("opacity", String(Number(on)));
+    if (el instanceof HTMLElement) {
+      el.style.opacity = String(Number(on));
+      el.style.visibility = on ? "visible" : "hidden";
+    } else el.setAttribute("opacity", String(Number(on)));
   };
 
   const updateOverlay = () => {
@@ -580,6 +583,8 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
     const fy = fp?.y ?? 0;
     const left = opts.leftInset?.() ?? 0;
     const minLeft = Math.min(left + 12, Math.max(12, right - 12));
+    const bounds: Box = { x: minLeft, y: 12, w: right - minLeft - 12, h: H - 84 };
+    const occupied: Box[] = [{ x: fx - 22, y: fy - 22, w: 44, h: 44 }];
     if (fp?.visible) {
       show(ov.reticle, 1);
       for (const r of ov.rings) set(r, { cx: fx, cy: fy });
@@ -598,11 +603,15 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
       const tagMinX = Math.min(minLeft, Math.max(12, right - 12 - pw));
       px = clamp(px, tagMinX, Math.max(tagMinX, right - 12 - pw));
       const py = clamp(fy - ph - 22, 12, H - 76 - ph);
-      show(ov.primaryTag, 1);
+      const primary = { x: px, y: py, w: pw, h: ph };
+      const fits = labelFits(primary, bounds, []);
+      show(ov.primaryTag, fits);
+      if (fits) occupied.push(primary);
       ov.primaryTag.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0)`;
-      const vis = cards.filter((c) => proj[c.node].visible);
+      const limit = labelLimit(right - left, H);
+      const vis = cards.filter((c) => proj[c.node].visible && c.w <= bounds.w).slice(0, limit);
       cards.forEach((c) => {
-        if (!proj[c.node].visible) {
+        if (!vis.includes(c)) {
           show(c.el, 0);
           show(c.line, 0);
           show(c.dot, 0);
@@ -612,12 +621,17 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
         vis.map((c) => ({ nx: proj[c.node].x, ny: proj[c.node].y, w: c.w, h: c.h })),
         fx,
         fy,
-        { x: px, y: py, w: pw, h: ph },
+        primary,
         { minX: minLeft, maxX: Math.max(minLeft + 80, right - 12), minY: 12, maxY: H - 72 },
       );
       boxes.forEach((b, i) => {
         const c = vis[i];
         const p = proj[c.node];
+        if (!labelFits(b, bounds, occupied)) {
+          [c.el, c.line, c.dot].forEach((el) => show(el, false));
+          return;
+        }
+        occupied.push(b);
         show(c.el, 1);
         c.el.style.transform = `translate3d(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px, 0)`;
         show(c.line, 1);
@@ -631,26 +645,32 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
       show(ov.primaryTag, 0);
       cards.forEach((c) => [c.el, c.line, c.dot].forEach((e) => show(e, 0)));
     }
-    const ghostVis = st.mode === "isolation" ? 0.16 : 1;
+    let remaining = right - left >= 880 && st.mode !== "isolation" ? 2 : 0;
     for (const g of ghosts) {
       const p = proj[g.node];
-      const hidden = !p.visible || p.x < left + 24 || p.x > right - 50 || p.y < 20 || p.y > H - 80 || Math.hypot(p.x - fx, p.y - fy) < 92;
+      const box = { x: p.x - 24, y: p.y + 11, w: g.w, h: g.h };
+      const hidden = !remaining || !p.visible || Math.hypot(p.x - fx, p.y - fy) < 92 || !labelFits(box, bounds, occupied);
       if (hidden) {
         show(g.el, 0);
         show(g.circle, 0);
       } else {
-        show(g.el, ghostVis);
+        remaining--;
+        occupied.push(box);
+        show(g.el, 1);
         g.el.style.transform = `translate3d(${(p.x - 24).toFixed(1)}px, ${(p.y + 11).toFixed(1)}px, 0)`;
-        show(g.circle, 0.85 * ghostVis);
+        show(g.circle, 0.85);
         set(g.circle, { cx: p.x, cy: p.y });
       }
     }
     const hp = st.hovered >= 0 && st.hovered !== st.focus ? proj[st.hovered] : null;
-    if (hp?.visible) {
+    if (hp?.visible && hp.x >= left && hp.x < right && bounds.w > 140) {
       show(ov.hoverRing, 1);
       set(ov.hoverCircle, { cx: hp.x, cy: hp.y });
-      ov.hoverTag.textContent = nodes[st.hovered].label;
-      ov.hoverTag.style.transform = `translate3d(${(hp.x + 14).toFixed(1)}px, ${(hp.y - 14).toFixed(1)}px, 0)`;
+      const title = nodes[st.hovered].label;
+      if (ov.hoverTag.textContent !== title) ov.hoverTag.textContent = title;
+      const alignLeft = hp.x > (left + right) / 2;
+      ov.hoverTag.style.maxWidth = `${Math.min(320, bounds.w / 2 - 14)}px`;
+      ov.hoverTag.style.transform = `translate3d(${(hp.x + (alignLeft ? -14 : 14)).toFixed(1)}px, ${clamp(hp.y - 14, 8, H - 92).toFixed(1)}px, 0) translateX(${alignLeft ? "-100%" : "0"})`;
       if (!hoverVisible) {
         hoverVisible = true;
         ov.hoverTag.classList.add("visible");

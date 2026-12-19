@@ -606,7 +606,7 @@ function ProviderCard({ p, rank, usage, now, profile }: { p: ProviderStatus; ran
       <dl className="kv">
         <dt>{t("llm.today")}</dt>
         <dd>
-          {t("llm.todayLine", { tokens: fmtTokens(p.tokens_today), cost: fmtCost(p.cost_today), calls: p.calls_today })}
+          {t(p.calls_today === 1 ? "llm.todayLineOne" : "llm.todayLine", { tokens: fmtTokens(p.tokens_today), cost: fmtCost(p.cost_today), calls: p.calls_today })}
         </dd>
         <dt>{t("llm.thisMonth")}</dt>
         <dd>

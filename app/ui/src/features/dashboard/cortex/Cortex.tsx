@@ -13,11 +13,7 @@ const dust = () => (dustCache ??= buildDust());
 // Dernier point de vue caméra : conservé même si le composant était démonté.
 let savedView: CortexView | undefined;
 
-const MODES: { id: CortexMode; label: string }[] = [
-  { id: "cortex", label: "Cortex" },
-  { id: "graphe", label: "Graphe" },
-  { id: "isolation", label: "Isolé" },
-];
+const MODES: CortexMode[] = ["cortex", "graphe", "isolation"];
 
 const INSPECTOR_W = 348;
 
@@ -64,10 +60,10 @@ export function Cortex({
   reserveRight?: number;
   reserveLeft?: number;
 }) {
-  const { t } = useT();
+  const { t, locale } = useT();
   const graph = useMemo(
-    () => (realGraph && realGraph.nodes.length > 0 ? buildGraphFromReal(realGraph, []) : buildGraph(data)),
-    [realGraph, data],
+    () => (realGraph && realGraph.nodes.length > 0 ? buildGraphFromReal(realGraph, [], { t }) : buildGraph(data, { t })),
+    [realGraph, data, t],
   );
   const host = useRef<HTMLDivElement>(null);
   const r = {
@@ -271,7 +267,7 @@ export function Cortex({
       className={`cx ${inspector ? "inspecting" : ""}`}
       tabIndex={0}
       onKeyDown={onKey}
-      aria-label={`Cortex de tes coffres : ${graph.nodes.length} notes. Note focale : ${node?.label}. I ouvre le détail, flèches pour passer aux voisins, R recentre, Espace met la rotation en pause.`}
+      aria-label={t("cortex.area", { count: graph.nodes.length.toLocaleString(locale), title: node?.label ?? "—" })}
     >
       <div ref={host} className="cx-stage" />
 
@@ -311,15 +307,15 @@ export function Cortex({
       <div className="cx-labels">
         <div ref={r.ghostLayer} />
         <div ref={r.neighborLayer} />
-        <button ref={r.primaryTag} type="button" className="cx-primary" title="Détail de la note (I)" onClick={() => setInspector((o) => !o)}>
+        <button ref={r.primaryTag} type="button" className="cx-primary" title={`${t("cortex.detail")} (I)`} aria-expanded={inspector} onClick={() => setInspector((o) => !o)}>
           <span>{node?.label}</span>
           <span className="cx-sep">/</span>
-          <span className="cx-open">{inspector ? "FERMER" : "OUVRIR"}</span>
+          <span className="cx-open">{t(inspector ? "common.close" : "common.open").toLocaleUpperCase(locale)}</span>
         </button>
       </div>
       <div ref={r.hoverTag} className="cx-hover" />
 
-      <aside className="cx-inspector cx-panel" data-ascii-mask aria-label="Détail de la note" aria-hidden={!inspector} style={{ width: INSPECTOR_W }}>
+      <aside className="cx-inspector cx-panel" data-ascii-mask aria-label={t("cortex.detail")} aria-hidden={!inspector} style={{ width: INSPECTOR_W }}>
         {inspector && node && (() => {
           const matchesNode = (j: Job) =>
             nodeForJob(graph, j) === node.index ||
@@ -342,7 +338,7 @@ export function Cortex({
                   </div>
                   <h2>{node.label}</h2>
                 </div>
-                <button type="button" className="cx-close" aria-label="Fermer le détail" tabIndex={inspector ? 0 : -1} onClick={() => setInspector(false)}>
+                <button type="button" className="cx-close" aria-label={t("cortex.closeDetail")} tabIndex={inspector ? 0 : -1} onClick={() => setInspector(false)}>
                   ×
                 </button>
               </header>
@@ -355,7 +351,7 @@ export function Cortex({
                       tabIndex={inspector ? 0 : -1}
                       onClick={() => onPreviewNote(node.vaultId!, node.notePath!, node.label)}
                     >
-                      Aperçu
+                      {t("cortex.preview")}
                     </button>
                   )}
                   {canOpen && onOpenNote && (
@@ -375,7 +371,7 @@ export function Cortex({
                       tabIndex={inspector ? 0 : -1}
                       onClick={() => onReviewJob(reviewJob.id)}
                     >
-                      Réviser
+                      {t("cortex.review")}
                     </button>
                   )}
                   {failedJob && onRetryJob && (
@@ -385,39 +381,39 @@ export function Cortex({
                       tabIndex={inspector ? 0 : -1}
                       onClick={() => onRetryJob(failedJob.id)}
                     >
-                      Relancer
+                      {t("cortex.retry")}
                     </button>
                   )}
                 </div>
               )}
               <div className="cx-scroll">
                 <section>
-                  <h3>Extrait</h3>
+                  <h3>{t("cortex.excerpt")}</h3>
                   <p className="cx-excerpt">{node.excerpt}</p>
                 </section>
                 <div className="cx-meta">
                   <div>
-                    <span>Coffre</span>
+                    <span>{t("common.vault")}</span>
                     <b>{node.domainName}</b>
                   </div>
                   <div>
-                    <span>Wikilinks (in / out)</span>
+                    <span>{t("cortex.links")}</span>
                     <b>
                       {node.inCount} / {node.outCount}
                     </b>
                   </div>
                   <div>
-                    <span>{node.isCluster ? "Cluster" : node.real ? "Volume" : "Région corticale"}</span>
+                    <span>{t(node.isCluster ? "cortex.cluster" : node.real ? "cortex.volume" : "cortex.region")}</span>
                     <b className="cx-ui">
                       {node.isCluster && node.clusterCount
-                        ? `${node.clusterCount} notes regroupées`
+                        ? t("cortex.groupCount", { count: node.clusterCount.toLocaleString(locale) })
                         : node.real && typeof node.words === "number"
-                          ? `${node.words} mots`
+                          ? node.words === 1 ? t("cortex.word") : t("cortex.words", { count: node.words.toLocaleString(locale) })
                           : node.regionLabel}
                     </b>
                   </div>
                   <div>
-                    <span>{node.real ? "Modifiée" : "Dernière sync"}</span>
+                    <span>{t(node.real ? "cortex.changed" : "cortex.sync")}</span>
                     <b>{node.sync}</b>
                   </div>
                 </div>
@@ -433,7 +429,7 @@ export function Cortex({
                 )}
                 <section className="cx-rule">
                   <h3>
-                    Activité · 14 jours <em>{node.edits}</em>
+                    {t("cortex.activity")} <em>{node.edits}</em>
                   </h3>
                 <svg className="cx-spark" viewBox="0 0 280 44" preserveAspectRatio="none" aria-hidden="true">
                   <defs>
@@ -448,7 +444,7 @@ export function Cortex({
               </section>
               <section className="cx-rule">
                 <h3>
-                  Voisins connectés <em>{neighbors.length}</em>
+                  {t("cortex.neighbors")} <em>{neighbors.length}</em>
                 </h3>
                 <ul className="cx-neighbors">
                   {neighbors.map((n) => (
@@ -469,31 +465,31 @@ export function Cortex({
       </aside>
 
       <div className="cx-dock cx-panel" data-ascii-mask>
-        <div className="cx-seg" role="tablist" onKeyDown={navigateTabs} aria-label="Mode de visualisation">
-          {MODES.map((m) => (
+        <div className="cx-seg" role="tablist" onKeyDown={navigateTabs} aria-label={t("cortex.mode")}>
+          {MODES.map((id) => (
             <button
-              key={m.id}
+              key={id}
               type="button"
               role="tab"
-              tabIndex={mode === m.id ? 0 : -1} aria-selected={mode === m.id}
-              className={mode === m.id ? "active" : ""}
+              tabIndex={mode === id ? 0 : -1} aria-selected={mode === id}
+              className={mode === id ? "active" : ""}
               onClick={() => {
-                setMode(m.id);
-                engine.current?.setMode(m.id);
+                setMode(id);
+                engine.current?.setMode(id);
               }}
             >
-              {m.label}
+              {id === "cortex" ? "Cortex" : t(id === "graphe" ? "cortex.graph" : "cortex.isolated")}
             </button>
           ))}
         </div>
         {graph.lodApplied && graph.originalNodeCount && (
-          <span className="cx-status-pill" title="Niveau de détail automatique activé">
+          <span className="cx-status-pill" title={t("cortex.detailAuto")}>
             LOD · {graph.nodes.length}/{graph.originalNodeCount}
           </span>
         )}
         {powerSave && (
           <span className="cx-status-pill" role="status">
-            {powerReason ?? "Mode sobriété — rendu 3D en pause"}
+            {powerReason ?? t("cortex.power")}
           </span>
         )}
       </div>

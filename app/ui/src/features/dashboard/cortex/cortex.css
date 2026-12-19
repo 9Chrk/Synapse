@@ -43,6 +43,13 @@
 .cx-primary:focus-visible { box-shadow: 0 0 0 var(--border-width-indicator) var(--cx-accent-hi), 0 var(--space-2) var(--size-control-sm) var(--surface); }
 .cx-sep { color: var(--accent); }
 .cx-open { color: var(--cx-accent-hi); font-weight: 500; letter-spacing: 0.04em; }
+.cx-primary { max-width: min(var(--size-menu), calc(100% - var(--space-6))); }
+.cx-primary > span:first-child, .cx .cx-neighbor, .cx .cx-ghost, .cx .cx-hover {
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+.cx-primary > span:first-child { min-width: 0; }
+.cx .cx-neighbor, .cx .cx-ghost { max-width: var(--size-drop-body); }
 .cx-neighbor { padding: var(--space-1) var(--space-2); border-radius: var(--radius-micro); background: var(--surface); border: var(--border-width-hairline) solid var(--cx-accent-border); box-shadow: 0 var(--space-1) var(--size-icon) var(--surface); font-size: var(--font-size-sm); line-height: 1.1; color: var(--text-muted); transition: color var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard); }
 .cx-neighbor:hover, .cx-neighbor:focus-visible { border-color: var(--cx-accent-hi); color: var(--text); background: var(--surface); outline: none; }
 .cx-neighbor:focus-visible { box-shadow: 0 0 0 var(--border-width-indicator) var(--cx-accent-hi); }
@@ -98,7 +105,7 @@
 .cx-seg { display: inline-flex; gap: var(--border-width-indicator); }
 .cx-seg button { height: var(--size-control-sm); padding: 0 var(--space-3); border: 0; border-radius: var(--radius-control); background: none; font-size: var(--font-size-sm); font-weight: 500; letter-spacing: -0.012em; color: var(--cx-text-2); cursor: pointer; transition: color var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard); }
 .cx-seg button:hover { color: var(--cx-text); }
-.cx-seg button.active { color: var(--cx-text); background: var(--border-strong); }
+.cx-seg button.active { color: var(--primary-fg); background: var(--primary); }
 .cx-divider { width: var(--border-width-hairline); height: var(--size-icon); background: var(--cx-hair); margin: 0 var(--border-width-indicator); }
 .cx-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-1); height: var(--size-control-sm); padding: 0 var(--space-3); border: var(--border-width-hairline) solid transparent; border-radius: var(--radius-control); background: none; font-size: var(--font-size-sm); font-weight: 500; color: var(--cx-text); cursor: pointer; transition: color var(--motion-fast) var(--ease-standard), background-color var(--motion-fast) var(--ease-standard); }
 .cx-btn svg { width: var(--space-4); height: var(--space-4); }

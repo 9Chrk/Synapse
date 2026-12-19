@@ -1,6 +1,7 @@
 // Graphe de notes du Cortex : données → nœuds placés sur le cerveau, arêtes, voisinages,
 // placement des étiquettes. Pur (aucun three.js, aucun DOM), testé dans graph.test.ts.
 
+import { frT, type TFn } from "../../../i18n";
 import type { CortexGraphData, Job } from "../../../ipc/api";
 import { clamp, mulberry32, projectDirection, type Part, type Vec3 } from "./anatomy";
 
@@ -92,8 +93,17 @@ export interface CortexGraph {
 
 const dist = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
+/** Paramètres facultatifs du placement et des textes produits par le graphe. */
+interface GraphOptions {
+  maxNodes?: number;
+  maxEdges?: number;
+  seed?: number;
+  t?: TFn;
+}
+
 /** Construit le graphe : pôles, satellites en grappe autour d'eux, rayons, ponts et liens locaux. */
-export function buildGraph(data: CortexData, maxNodes = 260, maxEdges = 520, seed = 20261126): CortexGraph {
+export function buildGraph(data: CortexData, options: GraphOptions = {}): CortexGraph {
+  const { maxNodes = 260, maxEdges = 520, seed = 20261126, t = frT } = options;
   const rng = mulberry32(seed ^ 0x5bd1e995);
   const nodes: CortexNode[] = [];
   const hubById = new Map<string, CortexNode>();
@@ -157,10 +167,10 @@ export function buildGraph(data: CortexData, maxNodes = 260, maxEdges = 520, see
         isHub: false,
         parentHubIndex: parent.index,
         pos,
-        excerpt: `Note liée au pôle ${parent.label} dans ${dom.name}.`,
+        excerpt: t("cortex.linked", { title: parent.label, vault: dom.name }),
         tags: [`#${dom.id}`, `#${parent.id.replace(/[^a-z0-9]/gi, "").toLowerCase()}`],
-        sync: rng() < 0.5 ? `Il y a ${Math.floor(8 + rng() * 50)} min` : `Il y a ${Math.floor(1 + rng() * 8)} h`,
-        edits: `+${Math.floor(2 + rng() * 14)} éditions`,
+        sync: rng() < 0.5 ? t("cortex.minutes", { count: Math.floor(8 + rng() * 50) }) : t("cortex.hours", { count: Math.floor(1 + rng() * 8) }),
+        edits: t("cortex.edits", { count: Math.floor(2 + rng() * 14) }),
         neighbors: new Set(),
         inCount: 0,
         outCount: 0,
@@ -255,6 +265,21 @@ export interface Box {
   w: number;
   h: number;
 }
+
+/** Les notes restent toutes accessibles dans le panneau, même si les étiquettes manquent de place. */
+export function labelLimit(width: number, height: number): number {
+  if (width < 380 || height < 220) return 0;
+  if (width < 720 || height < 340) return 2;
+  return width < 1000 ? 3 : 4;
+}
+
+/** Conserve un espace entre les étiquettes, la sélection et les limites du canevas. */
+export function labelFits(box: Box, bounds: Box, occupied: Box[]): boolean {
+  if (box.x < bounds.x || box.y < bounds.y || box.x + box.w > bounds.x + bounds.w || box.y + box.h > bounds.y + bounds.h) return false;
+  return occupied.every((b) =>
+    box.x >= b.x + b.w + 6 || b.x >= box.x + box.w + 6 || box.y >= b.y + b.h + 6 || b.y >= box.y + box.h + 6);
+}
+
 export interface LabelIn {
   /** Point projeté du nœud. */
   nx: number;
@@ -343,16 +368,20 @@ function spread(i: number, n: number): [number, number, number] {
   return [0.45 + Math.abs(Math.cos(th)) * r * 0.55, y, Math.sin(th) * r];
 }
 
-const ago = (iso: string, now: number) => {
+/** Calcule le temps écoulé sans modifier la date de la note. */
+const ago = (iso: string, now: number, t: TFn) => {
   const m = Math.max(0, Math.round((now - new Date(iso).getTime()) / 60_000));
-  return m < 60 ? `Il y a ${m} min` : m < 60 * 48 ? `Il y a ${Math.round(m / 60)} h` : `Il y a ${Math.round(m / 1440)} j`;
+  if (!Number.isFinite(m)) return "—";
+  if (m < 60) return t("cortex.minutes", { count: m });
+  if (m < 60 * 48) return t("cortex.hours", { count: Math.round(m / 60) });
+  return t("cortex.days", { count: Math.round(m / 1440) });
 };
 
 /**
  * Domaines dérivés de l'état réel : chaque coffre (`status.vaults`) devient un domaine,
  * ses jobs récents deviennent des notes (pôle = pipeline, satellite = fichier source).
  */
-export function cortexFromVaults(vaults: [string, string, boolean][], jobs: Job[], now = Date.now()): CortexData {
+export function cortexFromVaults(vaults: [string, string, boolean][], jobs: Job[], now = Date.now(), t: TFn = frT): CortexData {
   const sides = [1, -1];
   const domains: CortexDomain[] = vaults.map(([name, path], vi) => {
     const mine = jobs.filter((j) => (j.vault ?? vaults[0]?.[0]) === name);
@@ -367,17 +396,17 @@ export function cortexFromVaults(vaults: [string, string, boolean][], jobs: Job[
         label: `${name}/${k}`,
         short: k,
         dir: spread(i + vi * 3, keys.length + vaults.length * 3),
-        excerpt: js.length ? `${js.length} fichier(s) traités par « ${k} » vers ${path}.` : `Coffre ${path} : rien d'ingéré pour l'instant.`,
+        excerpt: js.length ? t("cortex.processed", { count: js.length, pipeline: k, path }) : t("cortex.empty", { path }),
         tags: [`#${name}`, `#${k.replace(/[^a-z0-9]/gi, "").toLowerCase()}`],
-        sync: last ? ago(last.updated_at, now) : "—",
-        edits: `+${js.filter((j) => j.state === "applied").length} appliqués`,
+        sync: last ? ago(last.updated_at, now, t) : "—",
+        edits: t("cortex.applied", { count: js.filter((j) => j.state === "applied").length }),
       };
     });
     return {
       id: name,
       name,
       short: name,
-      regionLabel: sides[vi % 2] > 0 ? "Hémisphère droit" : "Hémisphère gauche",
+      regionLabel: t(sides[vi % 2] > 0 ? "cortex.right" : "cortex.left"),
       side: sides[vi % 2],
       hubs,
       satellites: mine.map((j) => `${j.pipeline}/${j.source.name}`),
@@ -475,6 +504,7 @@ function summarizeClusterNode(
   path: string,
   title: string,
   items: CortexGraphData["nodes"],
+  t: TFn,
 ): CortexGraphData["nodes"][number] {
   const tagFreq = new Map<string, number>();
   let words = 0;
@@ -499,7 +529,7 @@ function summarizeClusterNode(
     title,
     folder,
     tags,
-    excerpt: `${items.length} notes regroupées dans ${folder} (LOD automatique)`,
+    excerpt: t("cortex.clusterExcerpt", { count: items.length, folder }),
     in_links: inLinks,
     out_links: outLinks,
     words,
@@ -517,6 +547,7 @@ export function applyGraphLod(
   data: CortexGraphData,
   maxNodes = MAX_CORTEX_NODES,
   maxEdges = MAX_CORTEX_EDGES,
+  t: TFn = frT,
 ): GraphLodResult {
   const cap = Math.max(1, Math.floor(maxNodes));
   const edgeCap = Math.max(0, Math.floor(maxEdges));
@@ -642,6 +673,7 @@ export function applyGraphLod(
             `${b.folder} (cluster)`,
             `+${overflow.length} notes (${b.folder})`,
             overflow,
+            t,
           ),
         );
         clusterCounts.set(cid, overflow.length);
@@ -660,10 +692,11 @@ export function applyGraphLod(
       summarizeClusterNode(
         cid,
         vault,
-        "Autres dossiers",
-        "Autres dossiers (cluster)",
-        `+${items.length} notes (autres dossiers)`,
+        t("cortex.other"),
+        `${t("cortex.other")} (cluster)`,
+        `+${items.length} notes (${t("cortex.other")})`,
         items,
+        t,
       ),
     );
     clusterCounts.set(cid, items.length);
@@ -707,13 +740,11 @@ export function applyGraphLod(
 export function buildGraphFromReal(
   data: CortexGraphData,
   jobs: Job[],
-  now = Date.now(),
-  seed = 20261126,
-  maxNodes = MAX_CORTEX_NODES,
-  maxEdges = MAX_CORTEX_EDGES,
+  options: GraphOptions & { now?: number } = {},
 ): CortexGraph {
+  const { now = Date.now(), seed = 20261126, maxNodes = MAX_CORTEX_NODES, maxEdges = MAX_CORTEX_EDGES, t = frT } = options;
   const originalNodeCount = data.nodes.length;
-  const lod = applyGraphLod(data, maxNodes, maxEdges);
+  const lod = applyGraphLod(data, maxNodes, maxEdges, t);
   const srcData = lod.data;
   const rng = mulberry32(seed ^ 0x5bd1e995);
   const nodes: CortexNode[] = [];
@@ -767,7 +798,7 @@ export function buildGraphFromReal(
     const side = singleVault ? (fi % 2 === 0 ? 1 : -1) : vi % 2 === 0 ? 1 : -1;
     const part: Part = fi >= 6 && fi % 5 === 4 ? "cerebellum" : "cortex";
     const dir = spread(fi, Math.max(folderKeys.length, 6));
-    const region = part === "cerebellum" ? "Cervelet" : side > 0 ? "Hémisphère droit" : "Hémisphère gauche";
+    const region = t(part === "cerebellum" ? "cortex.cerebellum" : side > 0 ? "cortex.right" : "cortex.left");
 
     // Choisit le pôle principal du dossier (is_hub en tête).
     const hubSrc = group.find((n) => n.is_hub) ?? group[0];
@@ -787,8 +818,8 @@ export function buildGraphFromReal(
       pos: hubPos,
       excerpt: hubSrc.excerpt,
       tags: hubSrc.tags,
-      sync: hubSrc.updated_at ? ago(hubSrc.updated_at, now) : "—",
-      edits: clusterCount ? `${clusterCount} notes` : `${hubSrc.words} mots`,
+      sync: hubSrc.updated_at ? ago(hubSrc.updated_at, now, t) : "—",
+      edits: clusterCount ? `${clusterCount} notes` : hubSrc.words === 1 ? t("cortex.word") : t("cortex.words", { count: hubSrc.words }),
       neighbors: new Set(),
       inCount: hubSrc.in_links,
       outCount: hubSrc.out_links,
@@ -843,8 +874,8 @@ export function buildGraphFromReal(
         pos,
         excerpt: src.excerpt,
         tags: src.tags,
-        sync: src.updated_at ? ago(src.updated_at, now) : "—",
-        edits: clusterCount ? `${clusterCount} notes` : `${src.words} mots`,
+        sync: src.updated_at ? ago(src.updated_at, now, t) : "—",
+        edits: clusterCount ? `${clusterCount} notes` : src.words === 1 ? t("cortex.word") : t("cortex.words", { count: src.words }),
         neighbors: new Set(),
         inCount: src.in_links,
         outCount: src.out_links,

@@ -4,6 +4,7 @@ import { vaults } from "./screens/vaults";
 import { review } from "./screens/review";
 import { drop } from "./screens/drop";
 import { home } from "./screens/home";
+import { cortex } from "./screens/cortex";
 import { llm } from "./screens/llm";
 import { settings } from "./screens/settings";
 import { search } from "./screens/search";
@@ -149,6 +150,7 @@ export const fr = {
   ...review.fr,
   ...drop.fr,
   ...home.fr,
+  ...cortex.fr,
   ...llm.fr,
   ...settings.fr,
   ...search.fr,

@@ -160,9 +160,9 @@ export function Dashboard({ go, active = true, visitKey, onVaultCounts }: Screen
       : thermalRegime === "paused"
         ? t("home.stateThermalPause")
         : scopedPauses.length
-          ? t("home.stateScoped", { n: scopedPauses.length })
+          ? t(scopedPauses.length === 1 ? "home.stateScopedOne" : "home.stateScoped", { n: scopedPauses.length })
           : running
-            ? t("home.stateRunning", { n: running })
+            ? t(running === 1 ? "home.stateRunningOne" : "home.stateRunning", { n: running })
             : thermalThrottled
               ? t(thermalRegime === "minimal" ? "home.stateIdleMinimal" : "home.stateIdleReduced")
               : t("home.stateIdle");
@@ -173,7 +173,7 @@ export function Dashboard({ go, active = true, visitKey, onVaultCounts }: Screen
       .then(() => refresh())
       .catch((e) => toast(String(e), "error"));
 
-  const cortexPower = shouldPauseCortex(thermalInfo);
+  const cortexPower = shouldPauseCortex(thermalInfo, t);
 
 
   return (

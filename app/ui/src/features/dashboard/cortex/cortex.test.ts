@@ -13,6 +13,8 @@ import {
   hopsFrom,
   jobNode,
   labelNeighbors,
+  labelFits,
+  labelLimit,
   MAX_CORTEX_NODES,
   nodeForJob,
   placeLabels,
@@ -21,6 +23,20 @@ import {
   sparks,
 } from "./graph";
 import { shouldPauseCortex } from "./power";
+import { translate } from "../../../i18n";
+
+describe("lisibilité des étiquettes", () => {
+  it("réserve la sélection et réduit le nombre de voisins quand le panneau de détail s'ouvre", () => {
+    const bounds = { x: 12, y: 12, w: 600, h: 220 };
+    const title = { x: 40, y: 30, w: 240, h: 30 };
+    expect(labelFits({ x: 40, y: 66, w: 160, h: 20 }, bounds, [title])).toBe(true);
+    expect(labelFits({ x: 44, y: 49, w: 160, h: 20 }, bounds, [title])).toBe(false);
+    expect(labelFits({ x: 450, y: 40, w: 170, h: 20 }, bounds, [])).toBe(false);
+    expect(labelLimit(1080, 360)).toBe(4);
+    expect(labelLimit(622, 320)).toBe(2);
+    expect(labelLimit(622 - 364, 320)).toBe(0);
+  });
+});
 
 describe("anatomie", () => {
   it("mulberry32 est déterministe et dans [0, 1)", () => {
@@ -242,6 +258,12 @@ describe("graphe réel des coffres (Option A)", () => {
       unresolved_links: 0,
     };
     const g = buildGraphFromReal(data, []);
+    const english = buildGraphFromReal(data, [], { now: nowMs, t: (key, vars) => translate("en", key, vars) });
+    const first = english.nodes.find((n) => n.notePath === "01-Cours/Algebre");
+    expect(first?.edits).toBe("420 words");
+    expect(first?.sync).toBe("1 h ago");
+    expect(first?.label).toBe("Algèbre linéaire");
+    expect(english.nodes.map((n) => n.id)).toEqual(g.nodes.map((n) => n.id));
     // 3 notes réelles (zéro nœud synthétique), dont 2 promues en pôles de dossier
     expect(g.nodes.length).toBe(3);
     const hubs = g.nodes.filter((n) => n.isHub);
@@ -312,7 +334,7 @@ describe("LOD automatique et sobriété énergétique", () => {
     expect(lod.data.nodes.length).toBeLessThanOrEqual(MAX_CORTEX_NODES);
     expect(lod.clusterCounts.size).toBe(12);
 
-    const g = buildGraphFromReal(big, [], Date.now(), 20261126, MAX_CORTEX_NODES);
+    const g = buildGraphFromReal(big, [], { maxNodes: MAX_CORTEX_NODES });
     expect(g.lodApplied).toBe(true);
     expect(g.originalNodeCount).toBe(2500);
     expect(g.nodes.length).toBeLessThanOrEqual(MAX_CORTEX_NODES);
