@@ -2,10 +2,13 @@
 //!
 //! Seule frontière autorisée à invoquer `launchctl` / `systemctl` (via [`run_sandboxed`]).
 
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use crate::{run_sandboxed, RunOutput, RunSpec};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use std::time::Duration;
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 use sy_types::provider::CancelToken;
 use sy_types::{SyError, SyResult};
 
@@ -66,8 +69,11 @@ fn systemd_quote_arg(s: &str) -> String {
 /// Génère le fichier plist `launchd` pointant vers `<exe> daemon`.
 pub fn render_launchd_plist(exe: &Path, log_dir: &Path, sy_home: Option<&Path>) -> String {
     let exe_s = xml_escape(&exe.to_string_lossy());
-    let out_log = xml_escape(&log_dir.join("daemon.stdout.log").to_string_lossy());
-    let err_log = xml_escape(&log_dir.join("daemon.stderr.log").to_string_lossy());
+    // Le format launchd exige des chemins POSIX, y compris dans les tests lancés sur Windows.
+    let logs = log_dir.to_string_lossy();
+    let logs = logs.trim_end_matches('/');
+    let out_log = xml_escape(&format!("{logs}/daemon.stdout.log"));
+    let err_log = xml_escape(&format!("{logs}/daemon.stderr.log"));
     let env_block = match sy_home {
         Some(home) => format!(
             "  <key>EnvironmentVariables</key>\n  <dict>\n    <key>SY_HOME</key>\n    <string>{}</string>\n  </dict>\n",
@@ -132,6 +138,8 @@ pub fn render_systemd_unit(exe: &Path, sy_home: Option<&Path>) -> String {
     )
 }
 
+/// Conserve le dossier de données explicite dans le service utilisateur.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn current_sy_home() -> Option<PathBuf> {
     std::env::var_os("SY_HOME").filter(|v| !v.is_empty()).map(PathBuf::from)
 }
@@ -154,6 +162,8 @@ fn write_service_file(path: &Path, content: &str) -> SyResult<()> {
     })
 }
 
+/// Délègue la gestion du service à l’outil natif de la plateforme.
+#[cfg(any(target_os = "macos", target_os = "linux"))]
 fn run_sys_tool(program: &str, args: &[&str], extra_env: &[&str]) -> SyResult<RunOutput> {
     run_sandboxed(
         RunSpec {
@@ -413,6 +423,18 @@ mod tests {
         assert!(!bare.contains("Environment="));
     }
 
+    /// Les plateformes sans service CLI renvoient un état explicite et ne modifient rien.
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    #[test]
+    fn unsupported_service_reports_its_status() {
+        let status = daemon_status().unwrap();
+        assert!(!status.installed && !status.running);
+        assert!(status.service_path.is_empty());
+        assert!(install_daemon(Path::new("sy.exe"), Path::new("logs")).is_err());
+        assert!(uninstall_daemon().is_err());
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     fn write_service_file_creates_parents_and_replaces_atomically() {
         let d = tempfile::tempdir().unwrap();

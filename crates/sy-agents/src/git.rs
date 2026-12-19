@@ -364,13 +364,13 @@ fn short_err(stderr: &str) -> String {
 }
 
 /// Accès de test au helper local (vérifie le refus des sous-commandes réseau).
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) fn local_for_tests(root: &Path, args: &[&str]) -> SyResult<RunOutput> {
     git(root, args)
 }
 
 /// Remplace temporairement le binaire `git` sur le thread de test courant (sans toucher à `PATH`).
-#[cfg(test)]
+#[cfg(all(test, unix))]
 pub(crate) fn with_git_bin_for_tests<T>(bin: &Path, f: impl FnOnce() -> T) -> T {
     struct Reset(Option<PathBuf>);
     impl Drop for Reset {
