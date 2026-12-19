@@ -4,6 +4,7 @@ import type { ScreenProps } from "../../nav";
 import { useSy } from "../../store";
 import { Icon, type IconName } from "../../components/Icon";
 import { Help } from "../../components/Help";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { LoadingBlock } from "../../components/ui";
 import { readPref, writePref } from "../../components/collapse";
 import { Decode } from "../../components/Decode";
@@ -459,6 +460,7 @@ interface DetailProps {
 function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLint, onGarden, onBackup }: DetailProps) {
   const { t } = useT();
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [lint, setLint] = useState<LintReport | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncReport, setSyncReport] = useState<VaultBackup | null>(null);
@@ -666,12 +668,17 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
           className="btn btn-sm btn-ghost btn-danger"
           disabled={blocked}
           title={blocked ? t("vaults.saveFirst") : undefined}
-          onClick={() => {
-            if (window.confirm(t("vaults.removeConfirm", { id: v.id }))) onRemove();
-          }}
+          onClick={() => setRemoving(v.id)}
         >
           {t("vaults.removeNamed", { id: v.id })}
         </button>
+        {removing === v.id && (
+          <ConfirmDialog title={t("vaults.removeNamed", { id: v.id })} description={t("vaults.removeConfirm", { id: v.id })}
+            confirm={t("vaults.removeTitle")} disabled={blocked} danger cancel={() => setRemoving(null)}
+            accept={() => { setRemoving(null); onRemove(); }}>
+            <code data-i18n-data>{v.path}</code>
+          </ConfirmDialog>
+        )}
       </footer>
     </article>
   );

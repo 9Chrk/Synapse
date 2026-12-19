@@ -212,3 +212,11 @@
 
 .palette-confirm { display: grid; gap: var(--space-4); padding: var(--space-6); max-width: min(var(--size-reading), 92vw); }
 .palette-confirm .row { justify-content: flex-end; }
+.confirm-backdrop { align-items: center; padding: var(--space-4); }
+.confirm-dialog { max-height: 90vh; grid-template-rows: auto auto minmax(0, 1fr) auto; overflow-wrap: anywhere; }
+.confirm-dialog > :is(h2, p) { margin: 0; }
+.confirm-dialog > h2 { font-size: var(--font-size-lg); line-height: var(--line-height-sm); }
+.confirm-dialog > .row { flex-wrap: wrap; }
+.confirm-content { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.confirm-content:empty { display: none; }
+.confirm-content code { display: block; padding: var(--space-3); background: var(--surface); border-radius: var(--radius-control); white-space: pre-wrap; }
