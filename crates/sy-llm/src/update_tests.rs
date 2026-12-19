@@ -23,6 +23,19 @@ fn signature_is_required_and_checked_in_text_or_base64_form() {
     assert!(verify_signature(&pk, "garbage", data).is_err());
 }
 
+/// L'offre complète doit être authentifiée avant que le moteur ne l'interprète.
+#[test]
+fn authenticated_manifest_covers_version_and_links() {
+    let text = r#"{"version":"1.0.1","platforms":{"linux-x86_64":{"url":"https://github.com/exemple","signature":"abc"}}}"#;
+    let (public, signature) = signed(text.as_bytes());
+    let verify = |data: &str| verified_manifest(data.as_bytes(), signature.as_bytes(), &public);
+    assert_eq!(verify(text).unwrap().version, "1.0.1");
+    assert!(verify(&text.replace("1.0.1", "1.0.2")).is_err());
+    assert!(verify(&text.replace("exemple", "autre")).is_err());
+    assert!(verified_manifest(text.as_bytes(), b"", &public).is_err());
+    assert!(verified_manifest(text.as_bytes(), &[0xff], &public).is_err());
+}
+
 #[test]
 fn versions_compare_numerically() {
     assert!(is_newer("0.1.0", "0.2.0"));

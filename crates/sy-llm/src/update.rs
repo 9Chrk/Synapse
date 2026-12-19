@@ -5,8 +5,8 @@
 //!   résolution DNS filtrée (aucune adresse privée), aucune URL fournie par l'interface.
 //! * Taille plafonnée, chaque requête (autorisée ou refusée) inscrite dans l'audit réseau
 //!   (`provider = "updater"`).
-//! * Signature minisign **obligatoire** avant de rendre un octet d'installeur : la clé publique
-//!   est embarquée ([`UPDATE_PUBKEY`]) ; tant qu'elle est vide, l'installation est refusée.
+//! * Signature minisign du manifeste et de l'installeur avec la clé embarquée
+//!   ([`UPDATE_PUBKEY`]). Tant qu'elle est vide, seule la consultation est possible.
 
 use crate::egress::{validate_public_url, AllowedHost, EgressGuard, EgressSink, GuardedHttp};
 use base64::Engine as _;
@@ -201,10 +201,22 @@ pub fn describe(current: &str, m: &UpdateManifest, pubkey: &str) -> UpdateInfo {
     }
 }
 
+/// Authentifie la version, les notes et les liens avant d'afficher une offre installable.
+fn verified_manifest(raw: &[u8], signature: &[u8], public: &str) -> SyResult<UpdateManifest> {
+    let signature = std::str::from_utf8(signature).map_err(|_| SyError::Other("signature du manifeste illisible".into()))?;
+    verify_signature(public, signature, raw)?;
+    parse_manifest(std::str::from_utf8(raw).map_err(|_| SyError::Other("encodage du manifeste invalide".into()))?)
+}
+
 /// Vérifie en ligne la dernière version publiée.
 pub fn check(sink: Arc<dyn EgressSink>, current: &str) -> SyResult<(UpdateInfo, UpdateManifest)> {
-    let raw = fetch_update_bytes(sink, MANIFEST_URL, MANIFEST_MAX_BYTES)?;
-    let m = parse_manifest(&String::from_utf8_lossy(&raw))?;
+    let raw = fetch_update_bytes(sink.clone(), MANIFEST_URL, MANIFEST_MAX_BYTES)?;
+    let m = if pubkey_configured(UPDATE_PUBKEY) {
+        let signature = fetch_update_bytes(sink, &format!("{MANIFEST_URL}.sig"), 32768)?;
+        verified_manifest(&raw, &signature, UPDATE_PUBKEY)?
+    } else {
+        parse_manifest(std::str::from_utf8(&raw).map_err(|_| SyError::Other("encodage du manifeste invalide".into()))?)?
+    };
     Ok((describe(current, &m, UPDATE_PUBKEY), m))
 }
 
