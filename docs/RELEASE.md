@@ -23,6 +23,18 @@ Les commandes `audit-ui` demandent `agent-browser`. Elles démarrent un serveur 
 
 Le contrôle `--cortex` demande WebGL 2. Il mesure les images réellement soumises pendant la rotation et le zoom. Il vérifie aussi le défilement, l’absence de rendu hors champ et la réduction des animations. La cadence dépend de la machine. Le parcours `--journeys` teste le passage à la carte 2D et le retour en 3D.
 
+### Relire les avis de dépendances
+
+Sur la candidate du 20 décembre, l’audit npm ne signale aucune vulnérabilité. L’audit Rust conserve huit avis de maintenance et un avis sur la sûreté de `glib 0.18.5`. La pile GTK de Tauri sous Linux dépend de cette version. [RustSec RUSTSEC-2024-0429](https://rustsec.org/advisories/RUSTSEC-2024-0429.html) concerne `VariantStrIter` et indique une correction à partir de `0.20.0`.
+
+Avant diffusion, relancer `just audit` avec la base d’avis à jour. Pour retrouver les dépendances Linux, utiliser la commande suivante.
+
+```bash
+cargo tree --locked -p synapse-app --target x86_64-unknown-linux-gnu -e normal -i glib@0.18.5
+```
+
+La recherche dans les sources de Synapse et des dépendances parentes n’a identifié aucun appel explicite à `array_iter_str` ni aucun usage explicite de `VariantStrIter`. Ce constat ne couvre pas le code généré et ne permet pas d’exclure tout appel indirect. Réévaluer l’avis avec la prochaine pile GTK compatible, puis rejouer les essais Linux.
+
 ### Vérifier les paquets Linux et Windows sans publier
 
 Depuis la branche de la candidate déjà poussée, lancer la CI de test avec son option de construction.
