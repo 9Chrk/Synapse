@@ -116,6 +116,16 @@ describe("graphe des notes (données d'exemple)", () => {
 });
 
 describe("étiquettes", () => {
+  it("libère le centre des scènes larges sans saut en traversant l’axe", () => {
+    const bounds = { minX: 12, maxX: 1068, minY: 12, maxY: 510 };
+    const primary = { x: 700, y: 80, w: 260, h: 30 };
+    /** Renvoie l'abscisse du milieu d'une étiquette sans collision. */
+    const center = (nx: number) => placeLabels([{ nx, ny: 320, w: 180, h: 22 }], 681, 112, primary, bounds)[0].x + 90;
+    expect(center(360)).toBeLessThan(230);
+    expect(center(720)).toBeGreaterThan(850);
+    expect(Math.abs(center(541) - center(539))).toBeLessThan(8);
+  });
+
   it("ne se chevauchent pas et restent dans le cadre", () => {
     const labels = Array.from({ length: 6 }, (_, i) => ({ nx: 400 + Math.cos(i) * 20, ny: 300 + Math.sin(i) * 20, w: 90, h: 24 }));
     const bounds = { minX: 16, maxX: 900, minY: 16, maxY: 600 };
@@ -279,6 +289,7 @@ describe("graphe réel des coffres (Option A)", () => {
     expect(new Set(hubs.map((h) => Math.sign(h.pos.x)))).toEqual(new Set([-1, 1]));
     const algebre = g.nodes.find((n) => n.notePath === "01-Cours/Algebre");
     const cortex = g.nodes.find((n) => n.notePath === "02-Projets/Cortex");
+    const matrices = g.nodes.find((n) => n.notePath === "01-Cours/Matrices");
     expect(algebre?.vaultId).toBe("main");
     expect(algebre?.real).toBe(true);
     expect(algebre?.inCount).toBe(1);
@@ -292,8 +303,22 @@ describe("graphe réel des coffres (Option A)", () => {
     expect(activity[12]).toBeGreaterThan(0.06);
     expect(activity[10]).toBe(0.06);
     expect(algebre!.spark[12]).toBe(0.06);
-    // Le vrai wikilink Algèbre <-> Cortex existe dans le graphe.
+    // L'inspecteur réunit le lien entrant depuis Matrices et le lien sortant vers Cortex.
     expect(algebre!.neighbors.has(cortex!.index)).toBe(true);
+    expect(algebre!.links).toEqual(new Set([matrices!.index, cortex!.index]));
+    expect(cortex!.links).toEqual(new Set([algebre!.index]));
+    expect(matrices!.links).toEqual(new Set([algebre!.index]));
+    // Les liens répétés, réflexifs ou sans cible visible ne créent aucun voisin supplémentaire.
+    const [outgoing, incoming] = data.edges;
+    const repeated = buildGraphFromReal({ ...data, edges: [
+      outgoing, incoming, outgoing,
+      { ...outgoing, to: outgoing.from },
+      { ...incoming, to: "main::Absente" },
+    ] }, []);
+    expect(repeated.nodes.map((n) => n.links)).toEqual(g.nodes.map((n) => n.links));
+    const withoutLinks = buildGraphFromReal({ ...data, edges: [] }, []);
+    expect(withoutLinks.edges.length).toBeGreaterThan(0);
+    expect(withoutLinks.nodes.every((n) => n.links?.size === 0)).toBe(true);
   });
 });
 

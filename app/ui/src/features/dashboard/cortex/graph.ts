@@ -59,6 +59,8 @@ export interface CortexNode {
   sync: string;
   edits: string;
   neighbors: Set<number>;
+  /** Liens fournis par le coffre, sans les rayons de dossier du dessin 3D. */
+  links?: Set<number>;
   inCount: number;
   outCount: number;
   /** Activité sur 14 jours (0..1). */
@@ -293,6 +295,11 @@ export interface LabelIn {
  * (répulsion du réticule, de l'étiquette principale et entre cartes), dans les limites données.
  */
 export function placeLabels(labels: LabelIn[], fx: number, fy: number, primary: Box, bounds: { minX: number; maxX: number; minY: number; maxY: number }): Box[] {
+  const width = bounds.maxX - bounds.minX;
+  const middle = bounds.minX + width / 2;
+  // Sur une grande scène, utilise les marges pour laisser les liens visibles. La courbe
+  // continue évite de faire sauter une étiquette d'un bord à l'autre pendant la rotation.
+  const spread = clamp((width - 640) / 280, 0, 1);
   const boxes = labels.map((l, i) => {
     let dx = l.nx - fx;
     let dy = l.ny - fy;
@@ -304,7 +311,11 @@ export function placeLabels(labels: LabelIn[], fx: number, fy: number, primary: 
       d = 1;
     }
     const push = d < 85 ? 98 - d : 26;
-    return { x: l.nx + (dx / d) * push - l.w / 2, y: l.ny + (dy / d) * push - l.h / 2, w: l.w, h: l.h };
+    const near = l.nx + (dx / d) * push;
+    const margin = Math.max(0, (width - l.w) / 2 - 24);
+    const side = middle + Math.tanh((l.nx - middle) / (width * 0.13)) * margin;
+    const x = spread ? near + (side - near) * spread : near;
+    return { x: x - l.w / 2, y: l.ny + (dy / d) * push - l.h / 2, w: l.w, h: l.h };
   });
   const pad = 10;
   for (let iter = 0; iter < 10; iter++) {
@@ -909,6 +920,7 @@ export function buildGraphFromReal(
   // 3) Arêtes : vrais wikilinks en priorité, puis rayons de dossier et ponts structurants inter-lobes
   //    (les compteurs `inCount`/`outCount` restent strictement les vrais wikilinks du coffre).
   const edges: CortexEdge[] = [];
+  for (const n of nodes) n.links = new Set();
   const seen = new Set<string>();
   const visualEdgeCap = Math.max(maxEdges, nodes.length * 2);
   const linkVisual = (from: number, to: number, kind: EdgeKind) => {
@@ -926,7 +938,9 @@ export function buildGraphFromReal(
   for (const e of srcData.edges) {
     const a = indexById.get(e.from);
     const b = indexById.get(e.to);
-    if (a === undefined || b === undefined) continue;
+    if (a === undefined || b === undefined || a === b) continue;
+    nodes[a].links!.add(b);
+    nodes[b].links!.add(a);
     const sameFolder = nodes[a].folder === nodes[b].folder && nodes[a].domainId === nodes[b].domainId;
     linkVisual(a, b, sameFolder ? "local" : "bridge");
   }
