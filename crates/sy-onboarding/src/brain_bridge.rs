@@ -443,13 +443,13 @@ HOOKS='format synapse guards'
         assert_eq!(pv.vaults[0].role, BrainVaultRole::Agent);
         assert_eq!(pv.vaults[0].review_policy, ReviewPolicy::Auto);
         assert!(pv.vaults[0].git_backup);
-        assert_eq!(pv.vaults[0].path, home.join("Mes Coffres/O'Reilly/Coffre \"IA\" # littéral").display().to_string());
+        assert_eq!(Path::new(&pv.vaults[0].path), home.join("Mes Coffres/O'Reilly/Coffre \"IA\" # littéral"));
 
         assert_eq!(pv.vaults[1].id, "personal");
         assert_eq!(pv.vaults[1].role, BrainVaultRole::Personal);
         assert_eq!(pv.vaults[1].review_policy, ReviewPolicy::Review);
         assert!(!pv.vaults[1].git_backup);
-        assert_eq!(pv.vaults[1].path, home.join("Mes Coffres/O'Reilly/Mon Coffre Perso").display().to_string());
+        assert_eq!(Path::new(&pv.vaults[1].path), home.join("Mes Coffres/O'Reilly/Mon Coffre Perso"));
 
         assert_eq!(pv.vaults[2].id, "coursnotes");
         assert_eq!(pv.vaults[3].id, "lab_01");
