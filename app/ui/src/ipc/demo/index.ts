@@ -1051,7 +1051,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       if (!p) return { ...base, kind: "invalid", message: "Indique un dossier." };
       if (/nouveau|new/i.test(name)) return { ...base, kind: "missing" };
       if (["Cours", "Perso", "Travail", "Main", "ULBVault", "PersonalVault", "TravailVault"].includes(name)) return { ...base, kind: "vault", vaults: [{ name, path: p, notes_estimate: 128 }] };
-      if (/obsidian/i.test(p)) return { ...base, kind: "parent", vaults: [vault("ULBVault"), vault("PersonalVault"), vault("TravailVault")].map((v, i) => ({ ...v, notes_estimate: [128, 42, 76][i] })) };
+      if (/^obsidian$/i.test(name)) return { ...base, kind: "parent", vaults: [vault("ULBVault"), vault("PersonalVault"), vault("TravailVault")].map((v, i) => ({ ...v, notes_estimate: [128, 42, 76][i] })) };
       return { ...base, kind: "empty" };
     },
     listPresets: async () => MOCK_PRESETS.map((x) => presetInfo(x, w.profile)),

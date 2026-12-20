@@ -38,6 +38,14 @@ describe("backend de démo", () => {
     expect((await demoBackend("?scenario=empty&vaults=0").status()).vaults).toEqual([]);
   });
 
+  it("distingue le dossier Obsidian de ses nouveaux sous-dossiers au premier démarrage", async () => {
+    const b = demoBackend("?scenario=empty&vaults=0");
+    expect(await b.scanVaultPath("~/Obsidian/")).toMatchObject({ kind: "parent" });
+    expect(await b.scanVaultPath("~/Obsidian/Coffre de démonstration")).toMatchObject({ kind: "empty", vaults: [] });
+    expect(await b.scanVaultPath("C:\\Obsidian\\Mes fiches")).toMatchObject({ kind: "empty", vaults: [] });
+    expect(await b.scanVaultPath("~/Obsidian/ULBVault")).toMatchObject({ kind: "vault" });
+  });
+
   it("scénario many : 3000 notes, 1500 tâches, 650 entrées d'historique", async () => {
     const b = demoBackend("?scenario=many");
     expect((await b.listJobs(undefined, 5000)).length).toBe(1500);
