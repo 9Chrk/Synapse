@@ -20,4 +20,6 @@
 
 **Décisions** — `features/review/decision.ts` vérifie le traitement retourné avant d’annoncer un succès ou de proposer une annulation. Le dialogue de lot fige la sélection de la page, signale les exclusions et ne transmet que les révisions confirmées. Utiliser `ConfirmDialog` pour les actions sensibles. Échap rend le focus au déclencheur.
 
+**Décors** — L’ASCII et la gravure sont facultatifs. `src/ascii/canvasWorker.ts` protège le démarrage et le démontage des deux canevas. Une panne de Worker doit laisser la recherche et la navigation utilisables. Voir `docs/extending/ascii.md`.
+
 **Pannes de dev** : `npm run dev` puis `http://127.0.0.1:1420/?pannes=320` : backend simulé avec 320 échecs variés (fixture `src/ipc/fixtures/failures.ts`).

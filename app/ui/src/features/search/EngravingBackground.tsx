@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { createPortal } from "react-dom";
+import { startCanvasWorker, stopOnCanvasError } from "../../ascii/canvasWorker";
 import { parseHex } from "./glyphs";
 import type { EngravingMsg } from "./engraving.worker";
 
@@ -43,28 +44,21 @@ export function EngravingBackground({ anchor, tint, focus, active = true }: { an
   useEffect(() => {
     const el = host.current;
     if (!supported || !ready || !el) return;
-    const canvas = document.createElement("canvas");
-    el.appendChild(canvas);
-    const w = new Worker(new URL("./engraving.worker.ts", import.meta.url), { type: "module" });
-    worker.current = w;
-    const send = (m: EngravingMsg, t?: Transferable[]) => w.postMessage(m, t ?? []);
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const r0 = el.getBoundingClientRect();
-    const off = canvas.transferControlToOffscreen();
-    send(
-      {
-        type: "init",
-        canvas: off,
-        width: r0.width,
-        height: r0.height,
-        dpr: Math.min(window.devicePixelRatio || 1, 2),
-        ...colors(el),
-        font: getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim() || "monospace",
-        reduced: reduced.matches,
-        visible: activeRef.current && !document.hidden,
-      },
-      [off],
-    );
+    const layer = startCanvasWorker(el, () => new Worker(new URL("./engraving.worker.ts", import.meta.url), { type: "module" }), {
+      width: r0.width,
+      height: r0.height,
+      dpr: Math.min(window.devicePixelRatio || 1, 2),
+      ...colors(el),
+      font: getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim() || "monospace",
+      reduced: reduced.matches,
+      visible: activeRef.current && !document.hidden,
+    } satisfies Omit<Extract<EngravingMsg, { type: "init" }>, "canvas" | "type">);
+    if (!layer) return;
+    const w = layer.worker;
+    worker.current = w;
+    const send = (m: EngravingMsg) => w.postMessage(m);
     let px = 0, py = 0, rawX = 0, rawY = 0, moveFrame = 0;
     const move = (e: PointerEvent) => {
       if (!activeRef.current || document.hidden) return;
@@ -99,17 +93,15 @@ export function EngravingBackground({ anchor, tint, focus, active = true }: { an
     document.documentElement.addEventListener("pointerleave", leave);
     document.addEventListener("visibilitychange", vis);
     reduced.addEventListener("change", vis);
-    return () => {
+    return stopOnCanvasError(layer, () => {
       syncVis.current = null;
       cancelAnimationFrame(moveFrame);
       window.removeEventListener("pointermove", move);
       document.documentElement.removeEventListener("pointerleave", leave);
       document.removeEventListener("visibilitychange", vis);
       reduced.removeEventListener("change", vis);
-      w.terminate();
       worker.current = null;
-      canvas.remove();
-    };
+    });
   }, [supported, ready]);
 
   // mise en pause / reprise instantanée au changement d'écran

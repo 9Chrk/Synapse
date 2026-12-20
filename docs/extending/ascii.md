@@ -14,6 +14,10 @@ Ajouter un mode : `Mode`, `params()`, dérivation dans `store.tsx`, test dans `e
 **Budget** : `fxAt` est appelée pour chaque case (~9 000 par image) ; sortir tôt (tests de distance) avant tout `exp`.
 **Vérifier** : `npm --prefix app/ui test` puis `just ui`.
 
+## Garder l’interface disponible sans animation
+
+Le fond ASCII et la gravure de la recherche utilisent `app/ui/src/ascii/canvasWorker.ts`. Un moteur peut annoncer `OffscreenCanvas` tout en refusant le transfert ou la création du Worker. Dans ce cas, le décor reste absent et la recherche fonctionne normalement. Si le module échoue après son lancement, le gestionnaire détache le canevas et les abonnements associés. Chaque réactivation repart d’un canevas neuf.
+
 ## Masque de lisibilité et performance (lot B2)
 
 - `app/ui/src/ascii/mask.ts` : `AsciiBackground.tsx` envoie au Worker les rectangles du contenu (`MASKED` : barre latérale, panneaux, cartes, en-têtes, tableaux… ou `data-ascii-mask`). Facteur 0 dessous (case sautée), rampe de 36 px autour. Recalculé seulement quand la mise en page change.
