@@ -1,9 +1,12 @@
 import { navigateTabs } from "../../../components/tabs";
+import { Icon } from "../../../components/Icon";
+import { CortexMap } from "./CortexMap";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MutableRefObject } from "react";
 import type { CortexGraphData, Job } from "../../../ipc/api";
 import { buildDust, type DustCloud } from "./anatomy";
 import { buildGraph, buildGraphFromReal, cortexActivity, nodeForJob, snapshot, sparkPaths, sparks, type CortexData } from "./graph";
 import { createCortex, type CortexEngine, type CortexMode, type CortexView, type Overlay } from "./engine";
+import { createCortexSurface, type CortexSurface } from "./surface";
 import "./cortex.css";
 import { useT } from "../../../i18n";
 
@@ -59,11 +62,22 @@ export function Cortex({
   reserveLeft?: number;
 }) {
   const { t, locale } = useT();
+  const [failed, setFailed] = useState(false);
+  const [inViewport, setInViewport] = useState(true);
+  const visibleData = useRef(realGraph);
+  const paint = failed || (active && inViewport);
+  const source = paint ? realGraph : visibleData.current;
+  // Les compteurs de la barre latérale restent à jour. La géométrie attend le retour à l'écran.
+  useLayoutEffect(() => {
+    if (paint) visibleData.current = realGraph;
+  }, [paint, realGraph]);
   const graph = useMemo(
-    () => (realGraph && realGraph.nodes.length > 0 ? buildGraphFromReal(realGraph, [], { t }) : buildGraph(data, { t })),
-    [realGraph, data, t],
+    () => (source && source.nodes.length > 0 ? buildGraphFromReal(source, [], { t }) : buildGraph(data, { t })),
+    [source, data, t],
   );
   const host = useRef<HTMLDivElement>(null);
+  const scene = useRef<HTMLDivElement>(null);
+  const returnFocus = useRef<HTMLElement | null>(null);
   const r = {
     crosshair: useRef<SVGGElement>(null),
     chLeft: useRef<SVGLineElement>(null),
@@ -82,6 +96,7 @@ export function Cortex({
   };
   const rings = useRef<SVGCircleElement[]>([]);
   const engine = useRef<CortexEngine | null>(null);
+  const surface = useRef<CortexSurface | null>(null);
   const view = useRef<CortexView | undefined>(savedView);
   const activeRef = useRef(active);
   activeRef.current = active;
@@ -110,14 +125,30 @@ export function Cortex({
   }, [powerSave]);
   const [mode, setMode] = useState<CortexMode>("cortex");
   const crosshair = true;
-  const [rotate, setRotate] = useState(() => !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
-  const [failed, setFailed] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(() => !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches);
+  const [rotate, setRotate] = useState(true);
   const settings = useRef({ mode, crosshair, rotate });
   settings.current = { mode, crosshair, rotate };
   const prev = useRef<Map<string, string> | null>(null);
 
   useEffect(() => onInspector?.(inspector), [inspector, onInspector]);
   useEffect(() => onSize?.(graph.nodes.length), [graph, onSize]);
+
+  // Le détail en 2D masque la carte. Ne laisse jamais le focus sur une note masquée.
+  useLayoutEffect(() => {
+    const root = scene.current;
+    if (!active || !root) return;
+    if (inspector) {
+      if (root.contains(document.activeElement)) returnFocus.current = document.activeElement as HTMLElement;
+      else if (!failed) return;
+      root.querySelector<HTMLButtonElement>(".cx-close")?.focus({ preventScroll: true });
+    } else if (returnFocus.current) {
+      const previous = returnFocus.current;
+      returnFocus.current = null;
+      const target = previous.isConnected && getComputedStyle(previous).visibility !== "hidden" ? previous : root;
+      target.focus({ preventScroll: true });
+    }
+  }, [inspector, active, failed]);
 
   useEffect(() => {
     const el = host.current;
@@ -142,7 +173,10 @@ export function Cortex({
     };
     let e: CortexEngine;
     try {
+      surface.current ??= createCortexSurface(el);
       e = createCortex(el, graph, dust(), ov, {
+        surface: surface.current,
+        onVisibility: setInViewport,
         reducedMotion: reduced.matches,
         active: activeRef.current,
         powerSave: powerSaveRef.current,
@@ -154,20 +188,22 @@ export function Cortex({
         rightInset: () => (inspectorRef.current ? INSPECTOR_W + 16 : reserveRef.current),
         leftInset: () => leftRef.current,
       });
-    } catch (err) {
-      console.error("Cortex : WebGL indisponible", err);
+    } catch {
       setFailed(true);
       return;
     }
     engine.current = e;
-    setFailed(false);
+    /** Bascule aussi en cas de perte du contexte en cours de navigation. */
+    const onContextLost = () => setFailed(true);
+    el.addEventListener("webglcontextlost", onContextLost, true);
     const onReduced = () => {
       e.setReducedMotion(reduced.matches);
-      e.setAutoRotate(!reduced.matches);
-      setRotate(!reduced.matches);
+      setReducedMotion(reduced.matches);
     };
+    setReducedMotion(reduced.matches);
     reduced.addEventListener("change", onReduced);
     return () => {
+      el.removeEventListener("webglcontextlost", onContextLost, true);
       reduced.removeEventListener("change", onReduced);
       const v = e.getView();
       view.current = v;
@@ -175,9 +211,16 @@ export function Cortex({
       e.dispose();
       engine.current = null;
     };
-    // les refs sont stables ; on ne recrée la scène que si le graphe change
+    // Les refs sont stables. La scène reste montée entre les visites, sauf en cas de perte WebGL.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graph]);
+  }, [graph, failed]);
+
+  // Le nettoyage de la scène précède celui de la surface. Une nouvelle note
+  // renouvelle les géométries, sans réouvrir de contexte WebGL ni déplacer la caméra.
+  useEffect(() => () => {
+    surface.current?.dispose();
+    surface.current = null;
+  }, [failed]);
 
   // Un job qui avance allume sa note ; un job appliqué fait une onde plus visible.
   useEffect(() => {
@@ -199,7 +242,7 @@ export function Cortex({
     return sparkPaths(realGraph ? cortexActivity(realGraph, node, jobs) : node.spark);
   }, [inspector, node, realGraph, jobs]);
   const neighbors = useMemo(
-    () => (node ? Array.from(node.neighbors, (i) => graph.nodes[i]).sort((a, b) => Number(b.isHub) - Number(a.isHub)) : []),
+    () => (node ? Array.from(node.links ?? node.neighbors, (i) => graph.nodes[i]).sort((a, b) => Number(b.isHub) - Number(a.isHub)) : []),
     [graph, node],
   );
   const goTo = (i: number) => {
@@ -229,21 +272,30 @@ export function Cortex({
     return () => window.removeEventListener("keydown", onEsc);
   }, [inspector, active]);
 
+  /** La préférence de rotation reste intacte lors d'une suspension par le système. */
+  const toggleRotation = () => {
+    if (reducedMotion || powerSave) return;
+    engine.current?.setAutoRotate(!rotate);
+    setRotate(!rotate);
+  };
+  const rotationLabel = t(rotate ? "cortex.pause" : "cortex.resume");
+
+  /** Préserve les raccourcis de zoom de la fenêtre et les touches propres aux boutons. */
   const onKey = (ev: React.KeyboardEvent) => {
-    if (ev.target !== ev.currentTarget) return;
+    if (ev.target !== ev.currentTarget || ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const e = engine.current;
-    if (!e) return;
     const k = ev.key.toLowerCase();
     if (k === "i") setInspector((o) => !o);
     else if (k === "escape") setInspector(false);
+    else if (failed && (k === "arrowright" || k === "arrowleft")) {
+      goTo((selectedIndex.current + graph.nodes.length + (k === "arrowright" ? 1 : -1)) % graph.nodes.length);
+    }
+    else if (!e) return;
     else if (k === "r") e.resetView();
-    else if (k === " ") {
-      ev.preventDefault();
-      setRotate((o) => {
-        e.setAutoRotate(!o);
-        return !o;
-      });
-    } else if (k === "arrowright" || k === "arrowleft") {
+    else if (k === "+" || k === "=") e.zoom(1);
+    else if (k === "-") e.zoom(-1);
+    else if (k === " " && !reducedMotion && !powerSave) toggleRotation();
+    else if (k === "arrowright" || k === "arrowleft") {
       // parcourt les voisins du nœud focal
       const list = neighbors.map((n) => n.index);
       if (list.length) goTo(list[k === "arrowright" ? 0 : list.length - 1]);
@@ -251,21 +303,27 @@ export function Cortex({
     ev.preventDefault();
   };
 
-  if (failed || graph.nodes.length === 0) {
+  if (!node) {
     return (
       <div className="cx cx-empty" role="img" aria-label={t("home.cortexDown")}>
-        <span>{t(failed ? "home.cortexNoWebgl" : "home.cortexEmpty")}</span>
+        <span>{t("home.cortexEmpty")}</span>
       </div>
     );
   }
 
   return (
     <div
+      ref={scene}
       className={`cx ${inspector ? "inspecting" : ""}`}
+      role="group"
       tabIndex={0}
       onKeyDown={onKey}
-      aria-label={t("cortex.area", { count: graph.nodes.length.toLocaleString(locale), title: node?.label ?? "—" })}
+      aria-label={t(failed ? "cortex.mapArea" : "cortex.area", { count: graph.nodes.length.toLocaleString(locale), title: node.label })}
     >
+      {failed ? (
+        <CortexMap node={node} count={graph.nodes.length} links={neighbors} onSelect={goTo}
+          onInspect={() => setInspector(true)} onRetry={() => setFailed(false)} />
+      ) : <>
       <div ref={host} className="cx-stage" />
 
       <svg className="cx-svg" aria-hidden="true">
@@ -311,8 +369,9 @@ export function Cortex({
         </button>
       </div>
       <div ref={r.hoverTag} className="cx-hover" />
+      </>}
 
-      <aside className="cx-inspector cx-panel" data-ascii-mask aria-label={t("cortex.detail")} aria-hidden={!inspector} style={{ width: INSPECTOR_W }}>
+      <aside className="cx-inspector cx-panel" data-ascii-mask aria-label={t("cortex.detail")} aria-hidden={!inspector} style={failed ? undefined : { width: INSPECTOR_W }}>
         {inspector && node && (() => {
           const matchesNode = (j: Job) => nodeForJob(graph, j) === node.index;
           const reviewJob = jobs.find((j) => j.state === "needs_review" && matchesNode(j));
@@ -441,6 +500,7 @@ export function Cortex({
                 <h3>
                   {t("cortex.neighbors")} <em>{neighbors.length}</em>
                 </h3>
+                {!neighbors.length && <p>{t("cortex.noLinks")}</p>}
                 <ul className="cx-neighbors">
                   {neighbors.map((n) => (
                     <li key={n.index}>
@@ -459,7 +519,7 @@ export function Cortex({
         })()}
       </aside>
 
-      <div className="cx-dock cx-panel" data-ascii-mask>
+      {!failed && <div className="cx-dock cx-panel" data-ascii-mask>
         <div className="cx-seg" role="tablist" onKeyDown={navigateTabs} aria-label={t("cortex.mode")}>
           {MODES.map((id) => (
             <button
@@ -477,6 +537,21 @@ export function Cortex({
             </button>
           ))}
         </div>
+        <span className="cx-divider" aria-hidden="true" />
+        <button type="button" className="cx-btn icon" aria-label={t("cortex.zoomOut")} title={t("cortex.zoomOut") + " · " + t("cortex.zoomHint")} onClick={() => engine.current?.zoom(-1)}>
+          <Icon name="minus" />
+        </button>
+        <button type="button" className="cx-btn icon" aria-label={t("cortex.zoomIn")} title={t("cortex.zoomIn") + " · " + t("cortex.zoomHint")} onClick={() => engine.current?.zoom(1)}>
+          <Icon name="plus" />
+        </button>
+        <button type="button" className="cx-btn icon" aria-label={t("cortex.reset")} title={t("cortex.reset")} onClick={() => engine.current?.resetView()}>
+          <Icon name="fit" />
+        </button>
+        {!reducedMotion && !powerSave && (
+          <button type="button" className="cx-btn icon" aria-label={rotationLabel} title={rotationLabel} onClick={toggleRotation}>
+            <Icon name={rotate ? "pause" : "play"} />
+          </button>
+        )}
         {graph.lodApplied && graph.originalNodeCount && (
           <span className="cx-status-pill" title={t("cortex.detailAuto")}>
             LOD · {graph.nodes.length}/{graph.originalNodeCount}
@@ -487,7 +562,7 @@ export function Cortex({
             {powerReason ?? t("cortex.power")}
           </span>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

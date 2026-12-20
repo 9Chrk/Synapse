@@ -1,0 +1,17 @@
+/* Carte de repli sans canvas, sans moteur de simulation et sans boucle d'animation. */
+.cx-map { display: flex; flex-direction: column; height: 100%; padding: var(--space-4); gap: var(--space-2); }
+.cx-map-head, .cx-map-nav { display: flex; align-items: center; gap: var(--space-3); font-size: var(--font-size-sm); color: var(--text-muted); }
+.cx-map-head { justify-content: space-between; }
+.cx-map-nav { align-self: center; border-radius: var(--radius-container); padding: var(--space-1); font-family: var(--font-mono); }
+.cx-map-nav button:first-child svg { transform: rotate(90deg); }
+.cx-map-nav button:last-child svg { transform: rotate(-90deg); }
+.cx-map-field { position: relative; flex: 1; min-height: 0; }
+.cx-map-field > svg { position: absolute; inset: 0; stroke: var(--accent); opacity: 0.6; pointer-events: none; }
+.cx-map-field button { position: absolute; transform: translate(-50%, -50%); width: 28%; padding: var(--space-3); background: var(--surface); color: var(--text); border-radius: var(--radius-control); border: var(--border-width-hairline) solid var(--border-strong); cursor: pointer; transition: background-color var(--motion-fast) var(--ease-standard), border-color var(--motion-fast) var(--ease-standard); }
+.cx-map-field .cx-map-focus { left: 50%; top: 50%; display: grid; gap: var(--space-1); border-color: var(--accent); }
+.cx-map-focus strong, .cx-map-link { font: var(--font-size-sm) var(--font-mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cx-map-focus span { color: var(--accent); font-size: var(--font-size-sm); }
+.cx-map-field button:hover, .cx-map-field button:focus-visible { background: var(--surface-raised); border-color: var(--accent); }
+.cx-map-field p { position: absolute; width: 100%; top: 70%; text-align: center; margin: 0; color: var(--text-muted); font-size: var(--font-size-sm); }
+.cx.inspecting .cx-map { visibility: hidden; }
+.cx.inspecting .cx-map + .cx-inspector { inset: var(--space-3); }
