@@ -4,7 +4,8 @@
 
 - Le Cortex ouvre l’accueil. Les liens entrants et sortants du coffre sont distingués des traits de placement. En cas de perte du rendu 3D, la carte 2D et le clavier permettent de continuer à consulter les notes. Le logo mauve, le favicon et les icônes de bureau sont ceux d’origine.
 - La revue présente la destination avant validation. Les décisions individuelles et groupées vérifient que la proposition consultée est toujours la bonne. La confirmation groupée reste accessible dans une fenêtre de 720 × 520.
-- Sur macOS, `just ci` passe avec 766 tests Rust et 471 tests de l’interface. La compilation de production ne signale aucun avertissement. L’audit npm est vierge et les neuf avertissements Rust du 19 décembre restent suivis.
+- Sur macOS, `just ci` passe avec 766 tests Rust et 479 tests de l’interface. La compilation de production ne signale aucun avertissement. L’audit npm est vierge et les neuf avertissements Rust du 19 décembre restent suivis.
+- WebKit passe également les 272 contrôles de présentation et les 170 cas de charge, d’erreur ou d’état vide. Un refus de création du Worker, un transfert de canevas impossible ou une erreur du décor ne bloquent plus la fenêtre ni la recherche. La palette conserve la commande choisie quand une note arrive tardivement.
 - Dans Chromium headless, les 272 contrôles de présentation, 170 cas de charge, d’erreur ou d’état vide et 140 étapes interactives passent. Deux essais WebGL vérifient le défilement, le zoom, la rotation, l’arrêt du rendu hors champ et la réduction des animations. Les captures du guide ont été renouvelées avec des données fictives.
 - La CI peut construire les paquets Windows et Linux sans signature avec l’option `packages=true`. Elle extrait les paquets et teste la CLI embarquée. La [procédure de diffusion](../RELEASE.md) distingue ces essais des contrôles de signature et d’installation sur machine vierge.
 
