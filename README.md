@@ -8,16 +8,16 @@ Synapse est une **application desktop et une CLI qui alimentent des coffres Obsi
 
 Le cœur est écrit en **Rust** (un crate par responsabilité), l’interface en **React + TypeScript** dans une fenêtre **Tauri 2**. Le LLM est au choix : 100 % local (Ollama, LM Studio), par clé API (Anthropic, OpenAI, Mistral, OpenRouter…) ou via votre agent CLI (Claude Code, Codex, Gemini). Rien n’est écrit sans plan révisable et annulable.
 
-> Projet personnel · macOS, Windows, Linux · préfixe `sy` (Synapse) pour les crates et la CLI.
+> **1.0.0 en vérification** · [Essayer Synapse sans données personnelles](INSTALL.md) · [Suivre la préparation des paquets](docs/plan/phases.md)
 > « Obsidian » est une marque déposée : Synapse n’est ni officielle ni affiliée.
 
 <a id="captures-decran"></a>
 
 ## 📸 Captures d’écran
 
-| Accueil et revue rapide | Recherche | Déposer |
+| Accueil et réseau Cortex | Recherche | Déposer |
 |---|---|---|
-| ![Accueil avec étapes du traitement et accord avant écriture](docs/captures/accueil.jpg) | ![Recherche plein texte](docs/captures/recherche.jpg) | ![Glisser-déposer](docs/captures/deposer.jpg) |
+| ![Réseau Cortex en haut de l’accueil, suivi de l’ingestion](docs/captures/accueil.jpg) | ![Recherche plein texte](docs/captures/recherche.jpg) | ![Glisser-déposer](docs/captures/deposer.jpg) |
 
 | Revue d’un plan d’écriture | Aiguillage | Modèles |
 |---|---|---|
@@ -58,7 +58,7 @@ Les captures utilisent des données fictives. Pour retrouver cet exemple, lancez
 - **Aiguillage** : des règles déterministes (regex sur le nom ou le contenu) décident du coffre et du dossier ; le LLM ne tranche que si aucune règle ne s’applique.
 - **Plans d’écriture révisables** : chaque écriture est un `WritePlan` affiché en diff, que l’on accepte, modifie, rejette ou annule après coup.
 - **Compteur de tokens et budgets** : coût en direct par fournisseur, budgets souples ou stricts, pause globale, par fournisseur ou par source (⌘/Ctrl + Shift + P).
-- **Cortex** : l’accueil affiche les coffres sous forme de cerveau 3D (three.js) ; chaque note est un nœud, les liens sont des fibres, les jobs en cours s’y allument.
+- **Cortex** — L’accueil s’ouvre sur le réseau de notes. Faites glisser le graphe pour le tourner. Pour zoomer, pincez le pavé tactile, utilisez les boutons − et + ou maintenez Ctrl ou ⌘ en tournant la molette. Une molette sans modificateur fait défiler la page vers l’ingestion et la revue. En l’absence de WebGL, la carte 2D conserve la navigation et le détail des notes.
 - **Recherche locale** : index plein texte SQLite FTS5 (classement BM25) avec filtres `tag:`, `folder:`, phrase exacte et exclusion.
 - **Capture des sessions d’agents** : les hooks de Claude Code, Codex, Gemini CLI ou d'un transcript JSONL générique (`{"role":"user"|"assistant","content":"..."}`) envoient la session à Synapse, qui en extrait les faits durables et un récapitulatif.
 - **Jardinage** : liens automatiques entre notes, rapport qualité et couleurs du graphe Obsidian.
@@ -69,7 +69,7 @@ Les captures utilisent des données fictives. Pour retrouver cet exemple, lancez
 
 ## 🎨 Direction artistique
 
-L’interface reprend [la maquette 1.4](docs/design/DA.md). Les thèmes clair et sombre utilisent Geist pour la lecture et Geist Mono pour les chemins, les compteurs et les différences. Dans **Réglages → Apparence et interface**, vous pouvez ajuster ou couper la trame ASCII. Synapse suit aussi la préférence système de réduction des animations.
+[La direction artistique 1.4](docs/design/DA.md) guide la mise en page. Synapse conserve son emblème mauve. Les thèmes clair et sombre utilisent Geist pour la lecture et Geist Mono pour les chemins, les compteurs et les différences. Dans **Réglages → Apparence et interface**, vous pouvez ajuster ou couper la trame ASCII. Synapse suit la préférence système de réduction des animations.
 
 <details>
 <summary>Palette des deux thèmes</summary>
@@ -128,9 +128,11 @@ Pour produire l’installeur de votre système (`.dmg` / `.app`, `.msi`, `.AppIm
 just build
 ```
 
-Les fichiers sont écrits dans `target/release/bundle/`. L’installeur **embarque la CLI `sy`** (`scripts/prepare-sidecar.sh`, puis `tauri build --config tauri.cli.conf.json`) : **Réglages › CLI sy › Installer la CLI sy** (ou l’écran de fin d’onboarding) pose en un clic un lien `~/.local/bin/sy` vers elle, qui suit les mises à jour de l’app (copie vérifiée sous Windows). Lorsqu’une release GitHub est publiée, les installeurs et leur `SHA256SUMS` y sont disponibles. Tant que les binaires ne sont pas signés, macOS demande un clic droit → **Ouvrir**.
+Les paquets locaux sont écrits dans `target/release/bundle/`. Sur Mac, `just mac-candidate` crée et contrôle une archive universelle d’essai, signée localement et sans notarisation. La [procédure de livraison](docs/RELEASE.md) précise les prérequis, les essais natifs et les signatures à réunir avant une diffusion.
 
-Par défaut, Synapse ne contacte aucun serveur pour se mettre à jour. **Réglages › Mises à jour** active une vérification au plus toutes les 12 h (ou « Vérifier maintenant ») vers les releases GitHub du projet : l’installeur n’est ouvert qu’après vérification de sa signature minisign, et chaque requête apparaît dans Audit (ADR 0009, `docs/RELEASE.md`). Sinon, réinstallez la nouvelle version par-dessus l’ancienne ; le profil, la file SQLite, le trousseau et les coffres sont conservés.
+Depuis **Réglages** ou à la fin du questionnaire, **Installer la CLI sy** place la commande dans `~/.local/bin`. Une installation fixe sur Mac ou Linux utilise un lien. L’AppImage Linux et Windows utilisent une copie qui reste disponible après fermeture. Une CLI installée par un autre outil est laissée en place.
+
+**Réglages → Mises à jour** permet de consulter les [versions officielles](https://github.com/9Chrk/Synapse/releases) à la demande ou au plus toutes les douze heures. La vérification périodique est désactivée par défaut. Les téléchargements intégrés exigent la clé publique du projet et la signature du manifeste puis du fichier. Sous Linux, Synapse indique le chemin de l’AppImage vérifiée. Sur Mac et Windows, il ouvre l’installeur puis se ferme.
 
 <a id="lancement"></a>
 
@@ -275,7 +277,9 @@ flowchart TD
     LLM -->|Proposition validée| Plan
     Plan -->|Accord requis| Review["À réviser"]
     Plan -->|Règle automatique| Vault["Écriture · sy-vault"]
-    Review -->|Accepter| Vault
+    Review -->|Accepter la révision affichée| Vault
+    Review -->|Plan ou destination modifiés| Conflict["Relire le diff"]
+    Conflict --> Review
     Review -->|Refuser| End["Fin sans appliquer le plan"]
     Vault --> Undo["Historique et annulation"]
 ```
@@ -313,14 +317,15 @@ synapse/
 just test     # Rust (unitaires, sécurité, bout en bout, zéro réseau) + UI (Vitest) + typecheck
 just lint     # rustfmt, clippy -D warnings, garde-fous de frontières
 just audit-ui --quick     # contrôle la démo aux formats compact et bureau
-just audit-ui --journeys  # rejoue le premier démarrage, la revue et la recherche
+just audit-ui --journeys  # rejoue le premier démarrage, la revue, la recherche et le repli 2D
+just audit-ui --cortex    # mesure la rotation, le zoom et la pause de la scène WebGL
 just captures             # renouvelle les illustrations du guide en local
 just audit    # cargo deny, cargo audit, npm audit
 just ci       # tout, plus la vérification des bindings TypeScript
-just ci-local # CI complète : poste + conteneur Linux (Docker / Colima), statuts sur la PR
+just ci-local # poste + conteneur Linux (Docker / Colima), --report pour les statuts sur la PR
 ```
 
-La vérification de référence est la **CI locale** ([docs/ci-locale.md](docs/ci-locale.md)) : elle rejoue la CI GitHub sur le poste et dans un conteneur Linux, y compris une compilation croisée Windows, sans dépendre du quota GitHub Actions. Le workflow `synapse-ci.yml` (Ubuntu, macOS, Windows) reste disponible en déclenchement manuel. Le test `sy-cli/tests/zero_network.rs` lance le parcours complet derrière un proxy espion et échoue à la moindre connexion non déclarée.
+Le workflow manuel `synapse-ci.yml` vérifie Ubuntu, macOS et Windows. L’option `packages` permet de tester les exécutables extraits des paquets Linux et Windows sans publication. Sur le poste, `just ci` complète ces essais. Si le quota GitHub Actions est épuisé, [la CI locale](docs/ci-locale.md) ajoute les tests Linux en conteneur et la compilation croisée du cœur et de ses tests pour Windows.
 
 Les contrôles visuels utilisent `agent-browser` en mode headless. `just audit-ui --help` décrit les scénarios, les captures et le dossier de sortie. Aucun coffre personnel n’est utilisé.
 
@@ -334,7 +339,7 @@ Le [suivi des phases](docs/plan/phases.md) distingue les fonctionnalités dispon
 
 ## 🔒 Sécurité
 
-- **Réseau** : seul `sy-llm` sort, vers une liste blanche fournisseur + hôte + port, en HTTPS hors boucle locale, sans redirection ni proxy implicite. Chaque sortie est inscrite dans `sy audit`.
+- **Réseau** — Les requêtes HTTP de Synapse passent par `sy-llm` et apparaissent dans **Réglages → Sécurité** ou `sy audit`. Les fournisseurs déclarés ne peuvent pas rediriger une requête. La capture web explicite et les mises à jour revalident chaque destination. Le push Git est facultatif.
 - **Secrets** : les clés vivent dans le trousseau du système ; un profil qui en contient est refusé. Les contenus marqués `secret` ne partent que vers des modèles locaux.
 - **Coffres** : `sy-vault` est le seul écrivain — chemins enfermés dans le coffre, plan tout-ou-rien, écriture atomique, jamais d’écrasement, annulation vérifiée par empreinte.
 - **Agents CLI** : lancés sous `sandbox-exec` (macOS) ou Bubblewrap (Linux), coffres et clés masqués.
