@@ -19,6 +19,17 @@ fn req(s: Sensitivity) -> LlmRequest {
     }
 }
 
+/// Isole les lancements de scripts temporaires. Sur macOS, une rafale simultanée
+/// peut consommer le délai de cinq secondes avant même le premier octet émis.
+/// La prise du verrou précède le chronomètre des tests de délai et d'annulation.
+#[cfg(unix)]
+fn fake_agent_dir() -> (tempfile::TempDir, std::sync::MutexGuard<'static, ()>) {
+    static SLOT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let slot = SLOT.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    (tempfile::tempdir().unwrap(), slot)
+}
+
+/// Écrit l'agent de test dans son répertoire privé.
 #[cfg(unix)]
 fn fake_agent(dir: &Path, script: &str) -> PathBuf {
     use std::os::unix::fs::PermissionsExt;
@@ -31,7 +42,7 @@ fn fake_agent(dir: &Path, script: &str) -> PathBuf {
 #[cfg(unix)]
 #[test]
 fn env_is_whitelisted_and_cwd_is_empty_temp() {
-    let d = tempfile::tempdir().unwrap();
+    let (d, _slot) = fake_agent_dir();
     std::env::set_var("SY_TEST_SECRET_ENV", "leak");
     let p = fake_agent(d.path(), "echo \"{\\\"env\\\":\\\"$SY_TEST_SECRET_ENV\\\",\\\"cwd\\\":\\\"$(pwd)\\\",\\\"n\\\":\\\"$(ls -A | wc -l | tr -d ' ')\\\",\\\"child\\\":\\\"$SY_CHILD\\\"}\"");
     let out = run_sandboxed(
@@ -50,7 +61,7 @@ fn env_is_whitelisted_and_cwd_is_empty_temp() {
 #[cfg(unix)]
 #[test]
 fn timeout_kills_process_tree() {
-    let d = tempfile::tempdir().unwrap();
+    let (d, _slot) = fake_agent_dir();
     let marker = d.path().join("survived");
     let p = fake_agent(d.path(), &format!("(sleep 2; touch {}) & sleep 30", marker.display()));
     let t = std::time::Instant::now();
@@ -67,7 +78,7 @@ fn timeout_kills_process_tree() {
 #[cfg(unix)]
 #[test]
 fn timeout_also_covers_output_after_the_parent_exits() {
-    let d = tempfile::tempdir().unwrap();
+    let (d, _slot) = fake_agent_dir();
     let p = fake_agent(d.path(), "sleep 5 & exit 0");
     let started = Instant::now();
     let r = run_sandboxed(
@@ -81,7 +92,7 @@ fn timeout_also_covers_output_after_the_parent_exits() {
 #[cfg(unix)]
 #[test]
 fn cancel_is_fast() {
-    let d = tempfile::tempdir().unwrap();
+    let (d, _slot) = fake_agent_dir();
     let p = fake_agent(d.path(), "sleep 30");
     let c = CancelToken::new();
     let c2 = c.clone();
@@ -99,7 +110,7 @@ fn cancel_is_fast() {
 #[cfg(unix)]
 #[test]
 fn claude_adapter_end_to_end_with_fake_binary() {
-    let d = tempfile::tempdir().unwrap();
+    let (d, _slot) = fake_agent_dir();
     // Le faux « claude » vérifie qu'on lui a bien passé --tools "" et renvoie une sortie au format Claude Code.
     let p = fake_agent(
         d.path(),
@@ -125,7 +136,7 @@ if [ $tools_ok -eq 1 ]; then echo '{"is_error":false,"structured_output":{"title
 #[cfg(unix)]
 #[test]
 fn qwen_adapter_end_to_end_with_fake_binary() {
-    let d = tempfile::tempdir().unwrap();
+    let (d, _slot) = fake_agent_dir();
     // Le faux « qwen » exige `--output-format json` et `--approval-mode plan`, puis répond au format Gemini CLI.
     let p = fake_agent(
         d.path(),
@@ -153,7 +164,7 @@ if [ $ok -eq 1 ]; then echo '{"response":"{\"title\":\"Q\"}","stats":{"models":{
 #[cfg(unix)]
 #[test]
 fn generic_adapter_estimates_usage() {
-    let d = tempfile::tempdir().unwrap();
+    let (d, _slot) = fake_agent_dir();
     let p = fake_agent(d.path(), "cat > /dev/null; echo 'blabla {\"a\": 1} fin'");
     let prov = AgentProvider {
         id: "g".into(),
@@ -322,7 +333,7 @@ fn git_urls_redact_credentials() {
 #[cfg(unix)]
 #[test]
 fn ocr_image_ecrit_l_image_et_appelle_tesseract() {
-    let d = tempfile::tempdir().unwrap();
+    let (d, _slot) = fake_agent_dir();
     let p = fake_agent(d.path(), "test -f \"$1\" || exit 3\necho \"lang=$4 octets=$(wc -c < \"$1\" | tr -d ' ') arg=$2\"");
     let out = tools::ocr_image_with(&p, b"12345", "fra+eng", Duration::from_secs(5), &CancelToken::new()).unwrap();
     assert_eq!(out.trim(), "lang=fra+eng octets=5 arg=stdout");
@@ -331,7 +342,7 @@ fn ocr_image_ecrit_l_image_et_appelle_tesseract() {
 #[cfg(unix)]
 #[test]
 fn ocr_image_tronque_les_erreurs_de_tesseract() {
-    let d = tempfile::tempdir().unwrap();
+    let (d, _slot) = fake_agent_dir();
     let p = fake_agent(d.path(), "echo 'Leptonica Error in pixRead' >&2\nexit 1");
     let e = tools::ocr_image_with(&p, b"x", "eng", Duration::from_secs(5), &CancelToken::new()).unwrap_err().to_string();
     assert!(e.contains("tesseract a échoué") && e.contains("Leptonica"), "{e}");
@@ -497,7 +508,7 @@ fn codex_parse_handles_diagnostics_and_inline_json_before_final_root() {
 #[cfg(unix)]
 #[test]
 fn fake_agent_nonzero_exit_with_valid_json_is_rejected() {
-    let d = tempfile::tempdir().unwrap();
+    let (d, _slot) = fake_agent_dir();
     let p = fake_agent(d.path(), r#"cat > /dev/null; echo '{"ok": true}'; exit 1"#);
     let prov = AgentProvider {
         id: "failing-generic".into(),
@@ -570,7 +581,7 @@ fn adapters_reject_truncated_stdout_flag() {
 #[cfg(unix)]
 #[test]
 fn sandbox_detects_stdout_truncation_at_limit() {
-    let d = tempfile::tempdir().unwrap();
+    let (d, _slot) = fake_agent_dir();
     // Exactement 64 octets : non tronqué.
     let exact = fake_agent(d.path(), "printf '%064d' 0");
     let out_exact = run_sandboxed_with_limit(
