@@ -45,6 +45,8 @@ gh workflow run synapse-ci.yml --ref "$(git branch --show-current)" -f packages=
 
 Sur chaque environnement natif, la CI extrait les paquets produits par cette compilation, contrôle l’architecture et les ressources puis lance la CLI depuis le dossier extrait. Pour reprendre uniquement cette étape sur ses propres paquets, utiliser `python3 -B scripts/check_native_packages.py linux` ou `python -B scripts/check_native_packages.py windows`. Les paquets de test restent sur le runner. L’essai des signatures et des installeurs destinés au public relève du workflow de diffusion.
 
+Sous Linux, l’option `--window` ouvre aussi l’application du paquet Debian dans un écran virtuel Xvfb et une session D-Bus distincte. Un profil neuf et un trousseau en mémoire isolent l’essai. WebKitGTK doit afficher le questionnaire, accepter un chemin avec des espaces et un accent, passer à la question suivante et conserver ce chemin au retour. Le dossier choisi ne doit pas encore exister. Pour rejouer l’essai sur Ubuntu, installer les outils de test `webkit2gtk-driver python3-selenium xvfb xauth dbus-daemon` puis lancer `python3 -B scripts/check_native_packages.py linux --window`.
+
 ### Essayer une archive macOS locale
 
 ```bash

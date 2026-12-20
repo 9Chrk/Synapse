@@ -85,9 +85,27 @@ def extract(package, work, version):
     return work
 
 
-def check(system, signed):
+def check_linux_window(cli):
+    """Démarre la fenêtre voisine de la CLI dans une session graphique et un profil jetables."""
+    binary = exactly_one(cli.parent, {"synapse-app", "synapse"})
+    with tempfile.TemporaryDirectory(prefix="synapse-fenetre-") as work:
+        home = Path(work).resolve()
+        runtime = home / "runtime"
+        runtime.mkdir(mode=0o700)
+        env = {
+            "PATH": "/usr/bin:/bin", "LANG": "C.UTF-8", "HOME": str(home),
+            "SY_HOME": str(home / "profil"), "SY_SECRETS": "memory",
+            "XDG_RUNTIME_DIR": str(runtime), "GDK_BACKEND": "x11", "LIBGL_ALWAYS_SOFTWARE": "1",
+            "TAURI_WEBVIEW_AUTOMATION": "true", "WEBKIT_DISABLE_DMABUF_RENDERER": "1",
+        }
+        run(["xvfb-run", "-a", "dbus-run-session", "--", "/usr/bin/python3", "-B",
+             ROOT / "scripts/check_linux_window.py", binary], cwd=home, env=env)
+
+
+def check(system, signed, window=False):
     """Vérifie le contenu et rejoue le parcours de la CLI réellement embarquée."""
     windows = system == "windows"
+    require(not window or not windows, "L’essai de fenêtre sous Xvfb demande Linux")
     require(sys.platform == ("win32" if windows else "linux"), "Utiliser le système natif du paquet")
     release = ROOT / "target/release"
     bundle = release / "bundle"
@@ -107,14 +125,17 @@ def check(system, signed):
                     run(["pwsh", "-NoProfile", "-NonInteractive", "-Command", cmd], env={**os.environ, "SY_CHECK_EXE": str(exe)})
             print(f"✓ {package.name} — application, CLI x64 et {len(files)} ressources", flush=True)
             run(["node", ROOT / "scripts/test-bundled-cli.mjs", cli])
+            if window and extension == ".deb":
+                check_linux_window(cli)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("system", choices=("linux", "windows"))
     parser.add_argument("--signed", action="store_true", help="Contrôler aussi les signatures Authenticode dans le MSI")
+    parser.add_argument("--window", action="store_true", help="Démarrer aussi la fenêtre du paquet Debian sous Xvfb")
     args = parser.parse_args()
     try:
-        check(args.system, args.signed)
+        check(args.system, args.signed, args.window)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         parser.exit(1, f"Contrôle du paquet interrompu — {exc}\n")

@@ -71,9 +71,9 @@ jobs:
         if: inputs.packages && runner.os != 'macOS'
         uses: actions/setup-python@v5
         with: { python-version: "3.13" }
-      - name: Installer les outils RPM et cpio
+      - name: Installer les outils de lecture et le pilote de la fenêtre Linux
         if: inputs.packages && runner.os == 'Linux'
-        run: sudo apt-get install -y rpm rpm2cpio cpio
+        run: sudo apt-get install -y rpm rpm2cpio cpio webkit2gtk-driver python3-selenium xvfb xauth dbus-daemon
       - name: Construire les paquets d’essai sans signature
         if: inputs.packages && runner.os != 'macOS'
         shell: bash
@@ -84,10 +84,13 @@ jobs:
           if [[ "$RUNNER_OS" == Windows ]]; then formats=msi; fi
           cd app/src-tauri
           ../ui/node_modules/.bin/tauri build --ci --no-sign --bundles "$formats" --config tauri.cli.conf.json -- --locked
-      - name: Extraire les paquets et tester leur CLI sans installation
+      - name: Extraire les paquets, tester la CLI et ouvrir la fenêtre Linux sous Xvfb
         if: inputs.packages && runner.os != 'macOS'
         shell: bash
-        run: python -B scripts/check_native_packages.py "${RUNNER_OS,,}"
+        run: |
+          options=()
+          if [[ "$RUNNER_OS" == Linux ]]; then options+=(--window); fi
+          python -B scripts/check_native_packages.py "${RUNNER_OS,,}" "${options[@]}"
 
   supply-chain:
     runs-on: ubuntu-latest

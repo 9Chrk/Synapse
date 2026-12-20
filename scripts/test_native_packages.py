@@ -2,8 +2,9 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
-from check_native_packages import inspect_tree
+from check_native_packages import check_linux_window, inspect_tree
 
 
 class NativePackageTest(unittest.TestCase):
@@ -48,6 +49,25 @@ class NativePackageTest(unittest.TestCase):
     def inspect(self, windows=False):
         """Contrôle le paquet artificiel sans exécuter la CLI."""
         return inspect_tree(self.image, windows, self.source, self.files)
+
+    def test_linux_window_stays_in_a_fresh_environment(self):
+        """Le profil, le trousseau et la session graphique de l’hôte restent à l’écart."""
+        folder, _ = self.build()
+        with patch("check_native_packages.run") as start:
+            check_linux_window(self.inspect())
+        start.assert_called_once()
+        args, kwargs = start.call_args
+        self.assertEqual(args[0][:4], ["xvfb-run", "-a", "dbus-run-session", "--"])
+        self.assertEqual(args[0][-1], folder / "synapse-app")
+        env = kwargs["env"]
+        home = kwargs["cwd"]
+        self.assertEqual(Path(env["HOME"]), home)
+        self.assertEqual(Path(env["SY_HOME"]), home / "profil")
+        self.assertEqual(Path(env["XDG_RUNTIME_DIR"]), home / "runtime")
+        self.assertEqual(env["SY_SECRETS"], "memory")
+        self.assertNotIn("DISPLAY", env)
+        self.assertNotIn("DBUS_SESSION_BUS_ADDRESS", env)
+        self.assertFalse(home.exists())
 
     def test_linux_requires_both_binaries_in_the_same_directory(self):
         """Un binaire autonome dans le dossier de compilation ne suffit pas."""
