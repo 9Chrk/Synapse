@@ -3,6 +3,12 @@ name: Synapse CI
 # et sert de repli quand le quota Actions est épuisé (docs/ci-locale.md).
 on:
   workflow_dispatch:
+    inputs:
+      packages:
+        description: "Assembler et contrôler les paquets Linux et Windows sans publication"
+        required: false
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -61,6 +67,27 @@ jobs:
       - name: Tester aussi les commandes natives et la création du profil
         run: cargo test --locked -p synapse-app
         env: { SY_SECRETS: memory }
+      - name: Préparer les outils de lecture des paquets
+        if: inputs.packages && runner.os != 'macOS'
+        uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: Installer les outils RPM et cpio
+        if: inputs.packages && runner.os == 'Linux'
+        run: sudo apt-get install -y rpm rpm2cpio cpio
+      - name: Construire les paquets d’essai sans signature
+        if: inputs.packages && runner.os != 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh scripts/prepare-sidecar.sh
+          formats=appimage,deb,rpm
+          if [[ "$RUNNER_OS" == Windows ]]; then formats=msi; fi
+          cd app/src-tauri
+          ../ui/node_modules/.bin/tauri build --ci --no-sign --bundles "$formats" --config tauri.cli.conf.json -- --locked
+      - name: Extraire les paquets et tester leur CLI sans installation
+        if: inputs.packages && runner.os != 'macOS'
+        shell: bash
+        run: python -B scripts/check_native_packages.py "${RUNNER_OS,,}"
 
   supply-chain:
     runs-on: ubuntu-latest

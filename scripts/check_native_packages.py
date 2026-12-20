@@ -1,0 +1,120 @@
+"""Vérifie les paquets Windows ou Linux produits localement par Tauri avant publication."""
+import argparse
+import json
+import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from release_assets import digest, require
+from stage_release import one, regular
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def binary_x64(path, windows):
+    """Vérifie le type de fichier et l’architecture sans ouvrir l’application graphique."""
+    with regular(path).open("rb") as stream:
+        header = stream.read(64)
+        if windows:
+            require(len(header) == 64 and header[:2] == b"MZ", f"En-tête DOS manquant — {path}")
+            stream.seek(int.from_bytes(header[60:64], "little"))
+            require(stream.read(6) == b"PE\0\0\x64\x86", f"Programme PE x64 attendu — {path}")
+        else:
+            require(header[:6] == b"\x7fELF\x02\x01" and header[18:20] == b"\x3e\0", f"Programme ELF x86-64 attendu — {path}")
+            require(path.stat().st_mode & 0o111, f"Permission d’exécution manquante — {path}")
+
+
+def exactly_one(folder, names):
+    """Refuse une entrée absente, ambiguë ou liée à un fichier hors du paquet."""
+    matches = [p for p in folder.rglob("*") if p.name.lower() in names and (p.is_symlink() or p.is_file())]
+    require(len(matches) == 1, f"Une seule entrée attendue pour {sorted(names)} dans {folder}")
+    path = matches[0]
+    require(path.resolve() == path and path.is_file(), f"Fichier ordinaire requis — {path}")
+    return path
+
+
+def inspect_tree(folder, windows, source, files):
+    """Retrouve les deux exécutables voisins et les ressources lues par l’application."""
+    folder = folder.resolve()
+    suffix = ".exe" if windows else ""
+    cli = exactly_one(folder, {"sy" + suffix})
+    app = exactly_one(folder, {"synapse-app" + suffix, "synapse" + suffix})
+    require(cli.parent == app.parent, "La CLI doit se trouver à côté de l’application")
+    for path in (cli, app):
+        binary_x64(path, windows)
+    pricing = exactly_one(folder, {"pricing.toml"})
+    require(pricing.parent.name == "presets", "Dossier des presets absent")
+    resources = pricing.parent.parent
+    require("presets/pricing.toml" in files and "docs/extending/add-screen.md" in files, "Inventaire source incomplet")
+    for name in files:
+        item = resources / name
+        require(item.resolve() == item and item.is_file(), f"Ressource absente ou liée — {name}")
+        require(digest(item) == digest(source / name), f"Ressource modifiée — {name}")
+    return cli
+
+
+def run(args, cwd=ROOT, **kwargs):
+    """Exécute un outil du runner sans shell, avec un délai borné."""
+    return subprocess.run(args, cwd=cwd, timeout=300, check=True, **kwargs)
+
+
+def extract(package, work, version):
+    """Extrait uniquement les paquets du build courant, sans installation sur le poste."""
+    if package.suffix == ".msi":
+        run(["msiexec.exe", "/a", package, "/qn", "/norestart", f"TARGETDIR={work}"])
+    elif package.suffix == ".deb":
+        for field, expected in (("Version", version), ("Architecture", "amd64")):
+            value = run(["dpkg-deb", "--field", package, field], capture_output=True, text=True).stdout.strip()
+            require(value == expected, f"Champ Debian {field} inattendu — {value}")
+        run(["dpkg-deb", "--extract", package, work])
+    elif package.suffix == ".rpm":
+        query = ["rpm", "-qp", "--queryformat", "%{VERSION} %{ARCH}", package]
+        metadata = run(query, capture_output=True, text=True).stdout.strip()
+        require(metadata == f"{version} x86_64", f"Version ou architecture RPM inattendue — {metadata}")
+        with tempfile.TemporaryFile() as cpio:
+            run(["rpm2cpio", package], stdout=cpio)
+            cpio.seek(0)
+            run(["cpio", "-id", "--no-absolute-filenames", "--quiet"], cwd=work, stdin=cpio)
+    elif package.suffix == ".AppImage":
+        run([package, "--appimage-extract"], cwd=work, stdout=subprocess.DEVNULL)
+        work = work / "squashfs-root"
+    else:
+        raise ValueError(f"Format non pris en charge — {package.name}")
+    return work
+
+
+def check(system, signed):
+    """Vérifie le contenu et rejoue le parcours de la CLI réellement embarquée."""
+    windows = system == "windows"
+    require(sys.platform == ("win32" if windows else "linux"), "Utiliser le système natif du paquet")
+    release = ROOT / "target/release"
+    bundle = release / "bundle"
+    version = json.loads((ROOT / "app/ui/package.json").read_text(encoding="utf-8"))["version"]
+    listing = run(["git", "ls-files", "-z", "--", "presets", "plugins", "docs/extending"], capture_output=True)
+    files = [os.fsdecode(name) for name in listing.stdout.split(b"\0") if name]
+    formats = [("msi", ".msi")] if windows else [("deb", ".deb"), ("rpm", ".rpm"), ("appimage", ".AppImage")]
+    for subdir, extension in formats:
+        package = one(bundle / subdir, extension)
+        with tempfile.TemporaryDirectory(prefix="synapse-paquet-") as work:
+            extracted = extract(package, Path(work).resolve(), version)
+            cli = inspect_tree(extracted, windows, ROOT, files)
+            if windows and signed:
+                # La signature du MSI seul ne garantit pas celle des deux exécutables internes.
+                for exe in cli.parent.glob("*.exe"):
+                    cmd = "if ((Get-AuthenticodeSignature -LiteralPath $env:SY_CHECK_EXE).Status -ne 'Valid') {exit 1}"
+                    run(["pwsh", "-NoProfile", "-NonInteractive", "-Command", cmd], env={**os.environ, "SY_CHECK_EXE": str(exe)})
+            print(f"✓ {package.name} — application, CLI x64 et {len(files)} ressources", flush=True)
+            run(["node", ROOT / "scripts/test-bundled-cli.mjs", cli])
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("system", choices=("linux", "windows"))
+    parser.add_argument("--signed", action="store_true", help="Contrôler aussi les signatures Authenticode dans le MSI")
+    args = parser.parse_args()
+    try:
+        check(args.system, args.signed)
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+        parser.exit(1, f"Contrôle du paquet interrompu — {exc}\n")

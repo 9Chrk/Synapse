@@ -54,9 +54,9 @@ job_supply_chain() {
   npm --prefix "$UI" audit --audit-level=low
 }
 
-# job_windows_check : le cœur compile pour Windows (compilation croisée x86_64-pc-windows-gnu).
+# job_windows_check : le cœur et ses tests compilent aussi pour Windows.
 job_windows_check() {
-  cargo check --locked --workspace --exclude synapse-app --target x86_64-pc-windows-gnu
+  cargo check --locked --workspace --all-targets --exclude synapse-app --target x86_64-pc-windows-gnu
 }
 
 # shellcheck source=ci/steps-lib.sh

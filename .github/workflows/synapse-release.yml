@@ -44,7 +44,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       - if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libdbus-1-dev rpm
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libdbus-1-dev rpm rpm2cpio cpio
       - run: npm --prefix app/ui ci
       - name: Compiler l'application et sa CLI universelle
         if: runner.os == 'macOS'
@@ -104,6 +104,11 @@ jobs:
           cli=target/release/sy
           if [[ "$RUNNER_OS" == Windows ]]; then cli+=.exe; fi
           node scripts/test-bundled-cli.mjs "$cli"
+      - name: Extraire les paquets et tester les exécutables livrés
+        if: runner.os != 'macOS'
+        shell: bash
+        env: { PLATFORM: "${{ matrix.platform }}" }
+        run: python -B scripts/check_native_packages.py "$PLATFORM" --signed
       - name: Préparer uniquement les fichiers attendus
         shell: bash
         env: { PLATFORM: "${{ matrix.platform }}" }

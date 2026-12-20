@@ -50,3 +50,4 @@ sh "$root/scripts/update-manifest.sh" merge 1.2.3 "$tmp/CHANGELOG.md" "$tmp/mac.
 ok "update-manifest.sh"
 python3 -B "$root/scripts/test_release_assets.py"
 python3 -B "$root/scripts/test_stage_release.py"
+python3 -B "$root/scripts/test_native_packages.py"

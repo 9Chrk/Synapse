@@ -1,0 +1,100 @@
+"""Teste les contrôles du contenu extrait sans démarrer d’installeur."""
+import tempfile
+import unittest
+from pathlib import Path
+
+from check_native_packages import inspect_tree
+
+
+class NativePackageTest(unittest.TestCase):
+    """Reproduit les dispositions attendues des paquets natifs."""
+
+    def setUp(self):
+        """Sépare les fichiers source du dossier qui reproduit un paquet décompressé."""
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name).resolve()
+        self.image = self.root / "image"
+        self.source = self.root / "source"
+        self.files = ["presets/pricing.toml", "plugins/test/plugin.toml", "docs/extending/add-screen.md"]
+        for item in self.files:
+            path = self.source / item
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(item, encoding="utf-8")
+
+    def build(self, windows=False):
+        """Produit des en-têtes PE ou ELF minimaux, sans code exécutable."""
+        folder = self.image / ("Synapse" if windows else "usr/bin")
+        resources = folder if windows else self.image / "usr/lib/synapse-app"
+        folder.mkdir(parents=True)
+        header = bytearray(256)
+        if windows:
+            header[:2] = b"MZ"
+            header[60:64] = (128).to_bytes(4, "little")
+            header[128:134] = b"PE\0\0\x64\x86"
+        else:
+            header[:6] = b"\x7fELF\x02\x01"
+            header[18:20] = b"\x3e\0"
+        for name in ("sy", "synapse-app"):
+            binary = folder / (name + (".exe" if windows else ""))
+            binary.write_bytes(header)
+            binary.chmod(0o755)
+        for item in self.files:
+            path = resources / item
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes((self.source / item).read_bytes())
+        return folder, resources
+
+    def inspect(self, windows=False):
+        """Contrôle le paquet artificiel sans exécuter la CLI."""
+        return inspect_tree(self.image, windows, self.source, self.files)
+
+    def test_linux_requires_both_binaries_in_the_same_directory(self):
+        """Un binaire autonome dans le dossier de compilation ne suffit pas."""
+        folder, _ = self.build()
+        self.assertEqual(self.inspect(), folder / "sy")
+        (folder / "sy").rename(self.image / "sy")
+        with self.assertRaises(ValueError):
+            self.inspect()
+
+    def test_windows_rejects_mismatched_cpu(self):
+        """Un exécutable ARM64 renommé ne doit pas passer le contrôle x64."""
+        folder, _ = self.build(windows=True)
+        self.assertEqual(self.inspect(True), folder / "sy.exe")
+        binary = folder / "synapse-app.exe"
+        data = bytearray(binary.read_bytes())
+        data[132:134] = b"\x64\xaa"
+        binary.write_bytes(data)
+        with self.assertRaises(ValueError):
+            self.inspect(True)
+
+    def test_incomplete_or_altered_resource_is_rejected(self):
+        """L’empreinte des ressources doit correspondre aux fichiers du dépôt."""
+        _, resources = self.build()
+        path = resources / self.files[1]
+        path.write_text("autre contenu", encoding="utf-8")
+        with self.assertRaises(ValueError):
+            self.inspect()
+        path.rename(self.image / "hors-dossier")
+        with self.assertRaises(ValueError):
+            self.inspect()
+
+    def test_ambiguous_binary_is_rejected(self):
+        """Un deuxième sy empêche de conclure quel exécutable est installé."""
+        folder, _ = self.build()
+        (self.image / "sy").write_bytes((folder / "sy").read_bytes())
+        with self.assertRaises(ValueError):
+            self.inspect()
+
+    def test_link_to_external_resource_is_rejected(self):
+        """Une ressource présente sur le poste peut manquer sur la machine destinataire."""
+        _, resources = self.build()
+        path = resources / self.files[1]
+        path.rename(self.root / "hors-paquet")
+        path.symlink_to(self.source / self.files[1])
+        with self.assertRaises(ValueError):
+            self.inspect()
+
+
+if __name__ == "__main__":
+    unittest.main()
