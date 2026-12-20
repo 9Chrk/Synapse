@@ -43,7 +43,7 @@ export function Palette({
   const L = useT();
   const MOD = modKey();
   const { theme, update } = useAppearance();
-  const [sel, setSel] = useState(0);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [confirming, setConfirming] = useState(false);
   const dialog = useRef<HTMLDivElement>(null);
   const running = useRef(false);
@@ -64,7 +64,7 @@ export function Palette({
   // Recherche de notes en direct (débouncée à 200 ms) dès 2 caractères.
   useEffect(() => {
     const trimmed = q.trim();
-    if (!b || trimmed.length < 2 || trimmed === L.t("palette.shortcutsQuery")) {
+    if (confirming || !b || trimmed.length < 2 || trimmed === L.t("palette.shortcutsQuery")) {
       setNoteHits([]);
       return;
     }
@@ -83,7 +83,7 @@ export function Palette({
       alive = false;
       clearTimeout(t);
     };
-  }, [b, q, L.lang]);
+  }, [b, q, L.lang, confirming]);
 
   const items = useMemo(() => {
     const sectionOf = (id: string) => {
@@ -168,7 +168,8 @@ export function Palette({
     return [...notes, ...filtered];
   }, [q, b, globalPaused, go, refresh, toast, status, startTour, noteHits, theme, update, L, MOD, showNotifications, togglePause, toggleSide]);
 
-  const activeIdx = Math.min(sel, Math.max(items.length - 1, 0));
+  // Les notes arrivent en tête après la saisie. Préserver la commande déjà choisie.
+  const activeIdx = selectedId === null ? 0 : Math.max(0, items.findIndex((item) => item.id === selectedId));
 
   /** Une touche maintenue ne doit jamais pouvoir valider la commande suivante. */
   const run = (i: number) => {
@@ -179,7 +180,7 @@ export function Palette({
       return;
     }
     if (item.id === "kb-palette" || item.id === "kb-help") {
-      setSel(0);
+      setSelectedId(null);
       setQ(item.id === "kb-help" ? L.t("palette.shortcutsQuery") : "");
       inputRef.current?.focus();
       return;
@@ -242,16 +243,16 @@ export function Palette({
             aria-activedescendant={items.length > 0 ? `pal-${activeIdx}` : undefined}
             onChange={(e) => {
               setQ(e.target.value);
-              setSel(0);
+              setSelectedId(null);
             }}
             onKeyDown={(e) => {
               if (e.nativeEvent.isComposing || (e.repeat && e.key === "Enter")) return;
               if (e.key === "ArrowDown") {
                 e.preventDefault();
-                setSel((s) => Math.max(0, Math.min(s + 1, items.length - 1)));
+                setSelectedId(items[Math.min(activeIdx + 1, items.length - 1)]?.id ?? null);
               } else if (e.key === "ArrowUp") {
                 e.preventDefault();
-                setSel((s) => Math.max(s - 1, 0));
+                setSelectedId(items[Math.max(activeIdx - 1, 0)]?.id ?? null);
               } else if (e.key === "Enter" && items.length > 0) {
                 e.preventDefault();
                 run(activeIdx);
@@ -276,7 +277,7 @@ export function Palette({
                 role="option"
                 aria-selected={i === activeIdx}
                 className={`item ${i === activeIdx ? "sel" : ""}`}
-                onMouseEnter={() => setSel(i)}
+                onMouseEnter={() => setSelectedId(it.id)}
                 onClick={() => run(i)}
               >
                 <Icon name={it.icon} size={16} className="glyph" />
