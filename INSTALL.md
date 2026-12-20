@@ -1,5 +1,23 @@
 # Installation
 
+## Démo hors ligne
+
+Si vous avez reçu **Synapse-demo.html**, ouvrez-le dans un navigateur récent sur ordinateur. Aucune installation ni connexion n’est nécessaire. Le bandeau **Démo hors ligne** confirme que vous utilisez des exemples. Les changements disparaissent au rechargement de la page.
+
+1. Dans **Rechercher**, ouvrez une note, puis revenez à la liste avec Échap.
+2. Dans **Déposer**, cliquez sur **Essayer un exemple**. Le document est fictif. La démo n’ouvre aucun fichier de votre ordinateur.
+3. Dans **À réviser**, examinez une proposition et testez l’approbation. **Recommencer** rétablit les exemples de départ.
+4. Choisissez **Premier démarrage** dans le bandeau pour essayer la configuration. Les chemins saisis restent fictifs.
+
+Pour générer ce fichier depuis les sources, installez Node.js et `just`, puis lancez les commandes suivantes à la racine du dépôt.
+
+```sh
+npm --prefix app/ui ci
+just demo
+```
+
+La commande affiche le chemin du fichier à partager. Il est autonome, sans serveur Vite ni application installée. Pour vérifier l’assemblage sans créer de fichier, utilisez `just demo --check`.
+
 ## Premier essai de la candidate 1.0.0
 
 Pour découvrir l’interface avec des données fictives, suivre [la procédure depuis les sources](#depuis-les-sources-macos-windows-linux) puis lancer `npm --prefix app/ui run dev:mock`. L’adresse locale indiquée par Vite accepte `?scenario=showcase`. Cette démonstration ne modifie aucun coffre personnel.

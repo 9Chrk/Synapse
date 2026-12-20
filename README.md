@@ -23,7 +23,7 @@ Le cœur est écrit en **Rust** (un crate par responsabilité), l’interface en
 |---|---|---|
 | ![Revue d’un WritePlan en diff](docs/captures/revue.jpg) | ![Règles d’aiguillage](docs/captures/aiguillage.jpg) | ![Fournisseurs LLM, tokens et budgets](docs/captures/modeles.jpg) |
 
-Les captures utilisent des données fictives. Pour retrouver cet exemple, lancez `npm --prefix app/ui run dev:mock`, puis ajoutez `?scenario=showcase` à l’adresse locale.
+Pour essayer ces écrans avec des données fictives, ouvrez [la démo hors ligne](INSTALL.md#démo-hors-ligne) dans un navigateur sur ordinateur. Vous pouvez choisir **Premier démarrage** pour découvrir la configuration ou **Coffres d’exemple** pour tester la recherche, le dépôt et la revue.
 
 ---
 
@@ -142,6 +142,7 @@ Depuis **Réglages** ou à la fin du questionnaire, **Installer la CLI sy** plac
 |---|---|
 | Application en développement (fenêtre Tauri, rechargement à chaud) | `just dev` |
 | Interface seule dans un navigateur, backend simulé | `just ui` |
+| Créer le fichier autonome `Synapse-demo.html` à partager | `just demo` |
 | Interface avec le backend de démonstration riche | `npm --prefix app/ui run dev:mock` |
 | CLI headless en release (`target/release/sy`) | `just cli` |
 | Watchers + worker en continu, sans fenêtre | `sy daemon` |

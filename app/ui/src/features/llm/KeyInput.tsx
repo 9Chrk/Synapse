@@ -7,6 +7,7 @@ export function KeyInput({ provider, onSaved }: { provider: string; onSaved?: ()
   const { t } = useT();
   const { b, toast, refresh } = useSy();
   const [v, setV] = useState("");
+  if (import.meta.env.MODE === "offline-demo") return <p className="hint">{t("llm.keyPlaceholder")}</p>;
   return (
     <form
       className="llm-key"

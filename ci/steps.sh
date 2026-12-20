@@ -37,6 +37,7 @@ job_ui() {
   npm --prefix "$UI" test -- --run
   npm --prefix "$UI" run typecheck
   npm --prefix "$UI" run build
+  node app/ui/preview/build.mjs --check
 }
 
 # job_tauri_check : compilation et tests de l'app Tauri.

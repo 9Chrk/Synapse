@@ -72,6 +72,7 @@ jobs:
       - run: npm --prefix app/ui ci
       - run: npm --prefix app/ui test
       - run: npm --prefix app/ui run build
+      - run: node app/ui/preview/build.mjs --check
       - name: Tester aussi les commandes natives et la création du profil
         run: cargo test --locked -p synapse-app
         env: { SY_SECRETS: memory }

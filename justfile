@@ -18,6 +18,10 @@ dev:
 ui:
     npm --prefix {{ui}} run dev
 
+# Assemble un seul HTML de démonstration autonome, sans données locales ni accès au bureau.
+demo *args:
+    node app/ui/preview/build.mjs {{args}}
+
 # Régénère les captures du README (docs/captures/*.jpg) depuis le mode démo, en headless.
 captures *args:
     sh scripts/capture-screenshots.sh {{args}}
@@ -33,6 +37,7 @@ test:
     cargo test --locked -p sy-llm --example verify_release
     npm --prefix {{ui}} test
     npm --prefix {{ui}} run typecheck
+    node app/ui/preview/build.mjs --check
 
 # CI complète locale : poste + conteneur Linux (voir docs/ci-locale.md). Ex. : just ci-local --report
 ci-local *args:

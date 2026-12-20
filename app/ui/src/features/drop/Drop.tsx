@@ -13,6 +13,10 @@ import { recentDrops, splitPaths, timeAgo } from "./model";
 import { translate, useT, type Key, type TFn } from "../../i18n";
 import "./drop.css";
 
+// Seule la démo autonome remplace le sélecteur par un document fictif.
+const sampleOnly = import.meta.env.MODE === "offline-demo";
+let sampleNumber = 0;
+
 type Tab = "files" | "paths" | "text";
 const TABS: { id: Tab; label: Key; icon: IconName }[] = [
   { id: "files", label: "drop.tabFiles", icon: "drop" },
@@ -161,6 +165,11 @@ export function Drop({ go }: ScreenProps) {
 
   /** Ouvre le sélecteur de fichiers natif de l'OS (Tauri) ou le sélecteur HTML en mode navigateur. */
   const pickFiles = async () => {
+    if (sampleOnly) {
+      dropFx();
+      await submit([`${lang === "fr" ? "Exemple - Notes de cours" : "Sample - Class notes"} ${++sampleNumber}.md`], true);
+      return;
+    }
     if (tauri && b?.pickFiles) {
       try {
         const picked = await b.pickFiles();
@@ -280,6 +289,7 @@ export function Drop({ go }: ScreenProps) {
         if (tauri) return; // dans l'app, l'événement natif (chemins réels) prend le relais
         e.preventDefault();
         dragOff();
+        if (sampleOnly) return void pickFiles();
         dropFx(e.clientX, e.clientY);
         void submit(Array.from(e.dataTransfer.files).map((f) => f.name), true);
       }}
@@ -568,7 +578,7 @@ export function Drop({ go }: ScreenProps) {
         </Panel>
       </div>
 
-      <input
+      {!sampleOnly && <input
         ref={picker}
         type="file"
         multiple
@@ -581,7 +591,7 @@ export function Drop({ go }: ScreenProps) {
             void submit(names, true);
           }
         }}
-      />
+      />}
     </div>
   );
 }

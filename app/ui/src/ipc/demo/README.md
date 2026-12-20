@@ -1,10 +1,14 @@
-# Backend de démo (dev uniquement)
+# Backend simulé de la démo et des essais
 
 Backend simulé riche pour auditer l'UI dans un navigateur, sans Tauri. Il implémente toute
 l'interface `Backend` sur un état en mémoire : les mutations (approuver, rejeter, réessayer,
 pause, purge, coffres…) modifient l'état et émettent les événements correspondants.
 
-## Usage
+## Fichier autonome
+
+Depuis la racine du dépôt, `just demo` assemble l’interface et ses exemples dans un HTML. L’entrée dédiée sous `app/ui/preview/` utilise `showcase` ou `empty&vaults=0`. La fenêtre isolée perd son état au rechargement. Les documents, les opérations et les réglages restent simulés. Pour valider cet assemblage en mémoire, lancer `just demo --check`.
+
+## Développement avec Vite
 
 ```bash
 npm run dev:mock          # = VITE_SY_MOCK=1 vite

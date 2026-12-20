@@ -1,5 +1,7 @@
 # app/ui
 
+**Démo hors ligne** — `just demo` assemble un HTML autonome dans un nouveau dossier de `target/synapse-v1/`. L’entrée `preview/main.ts` initialise les préférences en mémoire et `preview/api.ts` utilise uniquement le simulateur. Conserver l’origine opaque, les empreintes des scripts, le blocage des connexions et le remplacement du sélecteur de fichiers par un exemple. Tester le redémarrage, la configuration, les deux langues et la revue sans réseau. `just demo --check` vérifie l’assemblage sans écrire le fichier.
+
 **Validation de la candidate** — Les commandes `just audit-ui`, `just audit-ui --stress --macos`, `just audit-ui --journeys` et `just audit-ui --cortex` utilisent la démonstration isolée. Les parcours vérifient le détail au clavier, le repli 2D et la confirmation unique d'une approbation. La mesure WebGL distingue rotation, manipulation, pause et retour depuis le hors-champ. `scripts/ui-measures.mjs` contrôle les menus, les libellés natifs, les collisions du graphe et les zones de titre. Conserver l'emblème mauve de `src/brand/Logo.tsx` et les icônes de distribution.
 
 **Accueil** — D’abord Cortex, puis l’ingestion et la revue. Préserver l’ordre du DOM et la hauteur du graphe pendant le chargement. La molette fait défiler la page, le pincement ou Ctrl ou ⌘ avec la molette contrôle le zoom. Les liens de l’inspecteur et de la carte 2D viennent du coffre. Les arêtes de composition 3D servent au placement visuel.
