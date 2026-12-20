@@ -69,6 +69,7 @@ flowchart LR
 ## En cours
 
 - [~] T-018 · Décliner la DA 1.4 sur tous les écrans et vérifier les parcours de bout en bout — branche `9chrk/feat/t-018-synapse-ui` · depuis 2026-12-18 14:21
+- [~] T-023 et T-024 · Intégration de la candidate 1.0.0, contrôles natifs et distribution — branche `9chrk/feat/synapse-v1-rc`
 
 ---
 
@@ -95,7 +96,7 @@ flowchart LR
 ---
 
 ### T-023 · Suite E2E complète, tests adversariaux / fuzzing parsers & CI bétonnée
-- statut : fait (2026-12-10, voir `fait.md`) ; Windows vérifié par compilation croisée seulement
+- statut : tests intégrés et vérifiés sur le poste, exécution native des trois systèmes à confirmer
 - propriétaire : —
 - dépend de : T-006, T-009, T-019 (T-008, T-011, T-012, T-020 faits)
 - phase : 7
@@ -124,8 +125,8 @@ flowchart LR
 ---
 
 ### T-024 · Distribution complète (Homebrew Cask, Winget, notes de release auto) & livraison V1.0.0
-- statut : en cours — outillage prêt (2026-12-10 : notes auto, manifestes Homebrew / Winget, contrôle des assets, doc) ; reste la livraison `sy-v1.0.0` (versions, tag, secrets de signature) après T-018 / DA
-- propriétaire : —
+- statut : candidate 1.0.0 compilée pour Mac universel. Vérification des paquets, inventaires, signatures et brouillon intégrée. Restent les identités de diffusion, les essais natifs sur trois OS, le tag, la publication et les soumissions des gestionnaires de paquets.
+- propriétaire : `9chrk/feat/synapse-v1-rc`
 - dépend de : T-003, T-022, T-023
 - phase : 7
 - critère de fin : `docs/RELEASE.md` documente la procédure complète (clés minisign, signature/notarisation Apple & Windows, publication tag) ; `.github/workflows/synapse-release.yml` extrait automatiquement les notes de version depuis `CHANGELOG.md` et publie les manifestes Homebrew Cask / Winget (ou artefacts prêts à pousser) ; `README.md`, `INSTALL.md`, `docs/ARCHITECTURE.md` et `CHANGELOG.md` sont 100 % alignés pour `v1.0.0`

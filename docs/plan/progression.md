@@ -1,5 +1,22 @@
 # Progression — Synapse
 
+## 2026-12-20 · Accueil, revue et contrôles de la candidate
+
+- Le Cortex ouvre l’accueil. Les liens entrants et sortants du coffre sont distingués des traits de placement. En cas de perte du rendu 3D, la carte 2D et le clavier permettent de continuer à consulter les notes. Le logo mauve, le favicon et les icônes de bureau sont ceux d’origine.
+- La revue présente la destination avant validation. Les décisions individuelles et groupées vérifient que la proposition consultée est toujours la bonne. La confirmation groupée reste accessible dans une fenêtre de 720 × 520.
+- Sur macOS, `just ci` passe avec 766 tests Rust et 471 tests de l’interface. La compilation de production ne signale aucun avertissement. L’audit npm est vierge et les neuf avertissements Rust du 19 décembre restent suivis.
+- Dans Chromium headless, les 272 contrôles de présentation, 170 cas de charge, d’erreur ou d’état vide et 140 étapes interactives passent. Deux essais WebGL vérifient le défilement, le zoom, la rotation, l’arrêt du rendu hors champ et la réduction des animations. Les captures du guide ont été renouvelées avec des données fictives.
+- La CI peut construire les paquets Windows et Linux sans signature avec l’option `packages=true`. Elle extrait les paquets et teste la CLI embarquée. La [procédure de diffusion](../RELEASE.md) distingue ces essais des contrôles de signature et d’installation sur machine vierge.
+
+## 2026-12-19 · Intégration de la candidate 1.0.0
+
+La branche `9chrk/feat/synapse-v1-rc` réunit la refonte, les parcours de bout en bout et la préparation de la distribution. Le logo, le favicon et les icônes de l’application reprennent les fichiers mauves d’origine. La revue et les réglages protègent les modifications concurrentes. L’assistant permet de commencer sans service d’IA avec validation de chaque écriture.
+
+- `just ci` et le build de production réussissent sur macOS avec 748 tests Rust et 450 tests d’interface. L’audit npm est vierge. L’audit Rust conserve neuf avertissements, dont celui de GLib dans la pile GTK de Linux.
+- Dans Chromium headless, la démo passe 272 contrôles de présentation, 170 cas de charge, d’erreur ou d’état vide et 112 étapes interactives. Les deux thèmes et la réduction des animations sont couverts.
+- `just mac-candidate` produit un ZIP de test. L’application extraite est contrôlée avec ses ressources et sa CLI sur Apple Silicon et sous Rosetta. L’essai utilise un profil temporaire, depuis l’import jusqu’à l’annulation et à la purge.
+- La [procédure de diffusion](../RELEASE.md) décrit les essais natifs sur les trois systèmes et les signatures à réunir. L’archive locale porte une signature ad hoc. Aucun tag ni aucune version publique n’ont été créés.
+
 ## 2026-12-18 · T-018, refonte prête pour revue
 
 La navigation, le premier démarrage, l’accueil, la revue, la recherche et les réglages partagent les mêmes composants et jetons. L’emblème mauve de Synapse est conservé. Les captures du guide proviennent de la démo et les polices sont locales. Le contrôle de Vite 8.3.7 est isolé dans la PR #33.
