@@ -1,6 +1,7 @@
 """Teste le premier écran de l’application extraite sous Xvfb et WebKitGTK."""
+import argparse
 import os
-import sys
+import shutil
 from pathlib import Path
 
 from selenium.webdriver.common.by import By
@@ -19,7 +20,10 @@ def check_window(binary):
         raise ValueError("Un profil d’essai neuf et un trousseau en mémoire sont nécessaires")
     options = Options()
     options.binary_location = str(binary)
-    service = Service(executable_path="/usr/bin/WebKitWebDriver")
+    driver_path = shutil.which("WebKitWebDriver")
+    if not driver_path:
+        raise FileNotFoundError("Pilote WebKitGTK introuvable")
+    service = Service(executable_path=driver_path)
     with WebDriver(options=options, service=service) as driver:
         wait = WebDriverWait(driver, 30)
         path_input = (By.CSS_SELECTOR, 'input[aria-labelledby="q-vault_path"]')
@@ -43,4 +47,6 @@ def check_window(binary):
 
 
 if __name__ == "__main__":
-    check_window(Path(sys.argv[1]).resolve(strict=True))
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("binary", type=Path, help="Exécutable Synapse extrait du paquet Debian")
+    check_window(parser.parse_args().binary.resolve(strict=True))

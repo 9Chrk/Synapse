@@ -48,6 +48,14 @@ jobs:
       - name: Dépendances natives du trousseau et de Tauri (Linux)
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libdbus-1-dev
+      - name: Préparer la vérification des paquets et de la fenêtre Linux
+        if: inputs.packages && runner.os == 'Linux'
+        run: |
+          driver=webkit2gtk-driver
+          if apt-cache show webkitgtk-webdriver >/dev/null 2>&1; then driver=webkitgtk-webdriver; fi
+          sudo apt-get install -y rpm rpm2cpio cpio "$driver" python3-selenium xvfb xauth dbus-daemon
+          command -v WebKitWebDriver
+          /usr/bin/python3 -B scripts/check_linux_window.py --help
       - name: Tests du cœur (unitaires, sécurité, bout en bout, zéro réseau)
         run: cargo test --locked --workspace --exclude synapse-app --no-fail-fast
         env: { SY_SECRETS: memory }
@@ -71,9 +79,6 @@ jobs:
         if: inputs.packages && runner.os != 'macOS'
         uses: actions/setup-python@v5
         with: { python-version: "3.13" }
-      - name: Installer les outils de lecture et le pilote de la fenêtre Linux
-        if: inputs.packages && runner.os == 'Linux'
-        run: sudo apt-get install -y rpm rpm2cpio cpio webkit2gtk-driver python3-selenium xvfb xauth dbus-daemon
       - name: Construire les paquets d’essai sans signature
         if: inputs.packages && runner.os != 'macOS'
         shell: bash
