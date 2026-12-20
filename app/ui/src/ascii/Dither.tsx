@@ -41,7 +41,7 @@ function paint(canvas: HTMLCanvasElement, phase: number, density: number) {
 }
 
 /** Suspend la boucle hors écran, en arrière-plan et dès que le système demande une image fixe. */
-function observe(canvas: HTMLCanvasElement, active: boolean, density: number) {
+function observe(canvas: HTMLCanvasElement, active: boolean, density: number, freezeIdle: boolean) {
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   let visible = false;
   let timer: number | undefined;
@@ -50,7 +50,7 @@ function observe(canvas: HTMLCanvasElement, active: boolean, density: number) {
     window.clearTimeout(timer);
     if (!visible || document.hidden) return;
     paint(canvas, phase, density);
-    if (reduced.matches) return;
+    if (reduced.matches || (freezeIdle && !active)) return;
     phase += active ? 0.1 : 0.05;
     timer = window.setTimeout(draw, FRAME_MS);
   };
@@ -74,13 +74,13 @@ function observe(canvas: HTMLCanvasElement, active: boolean, density: number) {
 }
 
 /** Champ décoratif réservé aux moments clés du parcours, muet pour les lecteurs d’écran. */
-export function Dither({ active = false }: { active?: boolean }) {
+export function Dither({ active = false, freezeIdle = false }: { active?: boolean; freezeIdle?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const { theme, dither, enabled } = useAppearance();
   useEffect(() => {
     if (!ref.current || typeof IntersectionObserver === "undefined" || typeof ResizeObserver === "undefined") return;
-    return observe(ref.current, active, dither / 80);
-  }, [enabled, active, theme, dither]);
+    return observe(ref.current, active, dither / 80, freezeIdle);
+  }, [enabled, active, theme, dither, freezeIdle]);
   if (!enabled || !dither) return null;
   return <canvas className={active ? "dither is-active" : "dither"} ref={ref} aria-hidden="true" />;
 }

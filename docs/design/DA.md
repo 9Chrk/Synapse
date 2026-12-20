@@ -56,6 +56,12 @@ Synapse **ose** une identité forte, mais contrôlée : la trame ASCII. C’est 
 - **Chiffre tramé** (facultatif) : le chiffre clé de l’accueil peut être rendu en points tramés, une fois par écran au plus.
 - **Cerveau / cortex violet** : seul endroit où l’accent est présent en permanence. Ailleurs, le violet signale (focus, étape active, nouveauté), il ne décore pas.
 
+### Composition de l’accueil
+
+Le réseau Cortex occupe la première section sous le titre, sur toute la largeur de lecture et environ 65 % de la hauteur d’une fenêtre de bureau. Conserver le même espace pendant le chargement. L’ingestion et la revue suivent dans l’ordre du défilement. En l’absence de notes, privilégier une invitation compacte au premier dépôt.
+
+La barre du graphe réunit les modes, le zoom, le recentrage et la pause. La scène apparaît en fondu. Le panneau de détail entre sur 3 px et la caméra dégage la place nécessaire. La rotation s’interrompt hors écran. En mouvement réduit, les commandes changent directement la vue. La trame d’ingestion reste fixe en l’absence de traitement.
+
 ## 4. Couleurs
 
 ### 4.1 Primitives
@@ -314,7 +320,7 @@ Chaque élément interactif a **une** micro-interaction définie (ou « aucune �
 
 Règle : l’icône bouge, pas le bloc entier ; amplitude ≤ 3 px ou ≤ 90° ; tout est coupé par `prefers-reduced-motion`.
 
-Chorégraphie : on anime **l’état du travail** (étape qui avance, fichier qui passe d’une colonne à l’autre, compteur qui défile), jamais la décoration. Pas d’animation en boucle hors fond ASCII et indicateur d’activité.
+Chorégraphie : on anime **l’état du travail** (étape qui avance, fichier qui passe d’une colonne à l’autre, compteur qui défile), jamais la décoration. Les boucles sont réservées au fond ASCII, aux indicateurs d’activité et à la rotation contrôlable de Cortex.
 `prefers-reduced-motion` : durées ramenées à 0, fond ASCII figé, compteurs affichés directement.
 
 ## 11. Composants et états

@@ -36,10 +36,10 @@ export const TOUR_STEPS: TourStep[] = [
   },
   {
     id: "home",
-    target: "home-stats",
+    target: "home-cortex",
     page: "home",
     title: "Le tableau de bord",
-    body: "L'accueil résume ta journée : notes à réviser, jobs en cours, activité en direct et graphe Cortex.",
+    body: "Explore tes notes et leurs liens dans Cortex. Fais défiler l’accueil pour suivre les traitements et relire les changements proposés.",
     placement: "bottom",
   },
   {

@@ -15,7 +15,7 @@ export const TOUR_TEXT_EN: Record<string, { title: string; body: string }> = {
   },
   home: {
     title: "The dashboard",
-    body: "Home sums up your day: notes to review, jobs in progress, live activity and the Cortex graph.",
+    body: "Explore your notes and their connections in Cortex. Scroll down to follow active imports and review proposed changes.",
   },
   drop: {
     title: "Drop your files here",

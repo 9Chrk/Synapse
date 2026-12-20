@@ -57,7 +57,7 @@ describe("Tour spotlight fluidity", () => {
     nav.setAttribute("data-tour", "nav");
     mockRect(nav, { left: 10, top: 60, width: 200, height: 420 });
     const stats = document.createElement("div");
-    stats.setAttribute("data-tour", "home-stats");
+    stats.setAttribute("data-tour", "home-cortex");
     mockRect(stats, { left: 260, top: 140, width: 220, height: 180 });
     page.append(nav, stats);
     document.body.append(page);

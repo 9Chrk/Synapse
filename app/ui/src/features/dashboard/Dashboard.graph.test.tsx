@@ -37,18 +37,37 @@ function mount() {
   const cortexGraph = vi.fn<Backend["cortexGraph"]>();
   const b = { cortexGraph };
   /** Émet l'état demandé, en conservant la même connexion au moteur. */
-  async function render(id?: string, applied = 0) {
+  async function render(id?: string, applied = 0, active = true) {
     const vaults: Status["vaults"] = id ? [[id, "/" + id, true]] : [];
     state.store = {
       b, jobs: [], feed: [], globalPaused: false, toast: vi.fn(), refresh: vi.fn(),
       status: id === undefined ? null : { counts: { applied }, vaults },
     };
-    await act(async () => root.render(<Dashboard go={go} ascii={false} setAscii={vi.fn()} onVaultCounts={onVaultCounts} />));
+    await act(async () => root.render(<Dashboard go={go} ascii={false} active={active} setAscii={vi.fn()} onVaultCounts={onVaultCounts} />));
   }
   return { host, go, onVaultCounts, cortexGraph, render, close: () => act(() => root.unmount()) };
 }
 
 describe("Chargement du cortex", () => {
+  it("réserve la première section au cortex et garde la même scène lors des retours sur l’accueil", async () => {
+    const app = mount();
+    try {
+      await app.render();
+      expect(app.host.querySelector(".hm-intro + .hm-cortex-section .hm-cortex-field[aria-busy=true]")).toBeTruthy();
+      const ingestion = app.host.querySelector(".hm-cortex-section + .hm-ingestion-section");
+      expect(ingestion).toBeTruthy();
+      app.cortexGraph.mockResolvedValue(graph("cours", true));
+      await app.render("cours");
+      const scene = app.host.querySelector(".hm-cortex-field [data-graph]");
+      expect(scene).toBeTruthy();
+      await app.render("cours", 0, false);
+      await app.render("cours");
+      expect(app.host.querySelector("[data-graph]")).toBe(scene);
+      expect(app.host.querySelector(".hm-ingestion-section")).toBe(ingestion);
+      expect(app.cortexGraph).toHaveBeenCalledOnce();
+    } finally { app.close(); }
+  });
+
   it("attend le profil puis propose le premier import sans inventer de notes", async () => {
     const app = mount();
     try {

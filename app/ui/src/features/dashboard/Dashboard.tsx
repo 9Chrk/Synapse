@@ -26,7 +26,7 @@ const Cortex = lazy(() => import("./cortex/Cortex").then((m) => ({ default: m.Co
 /** Heure courte « 14:05 » dans la locale de l'interface. */
 const hhmm = (at: number, locale = "fr-FR") => new Date(at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 
-/** Présente le traitement réel, la revue et le cortex dans des sections sans superposition. */
+/** Place le réseau des notes au premier plan, suivi du traitement réel et de la revue. */
 export function Dashboard({ go, active = true, visitKey, onVaultCounts }: ScreenProps) {
   const { t, locale } = useT();
   const { b, jobs, feed, globalPaused, status, thermal, toast, refresh } = useSy();
@@ -99,7 +99,6 @@ export function Dashboard({ go, active = true, visitKey, onVaultCounts }: Screen
 
   const cortexPower = shouldPauseCortex(thermalInfo, t);
 
-
   return (
     <div className={`hm${inspecting && hasNodes ? " inspecting" : ""}`}>
 
@@ -110,16 +109,9 @@ export function Dashboard({ go, active = true, visitKey, onVaultCounts }: Screen
         </div>
         <button className="btn btn-primary" onClick={() => go("drop")}><Icon name="drop" />{t("home.dropFiles")}</button>
       </header>
-      <section className="hm-ingestion-section" aria-labelledby="hm-ingestion-title">
-        <h2 id="hm-ingestion-title" className="hm-section-title">{t(activeRunning ? "home.ingestion" : "home.ingestionIdle")}</h2>
-        <div className="hm-ingestion-field">
-          <Dither active={active && running > 0 && !globalPaused} />
-          <Ingestion jobs={jobs} go={go} paused={globalPaused} />
-        </div>
-      </section>
-      <ReviewSummary go={go} active={active} />
+
       <section className="hm-cortex-section" aria-labelledby="hm-cortex-title">
-        <div className="hm-cortex-heading">
+        <div className="hm-cortex-heading" data-tour="home-cortex">
           <h2 id="hm-cortex-title" className="hm-section-title">{t("home.cortex")}</h2>
           {noteCount !== undefined && (
             <p data-cortex-count>
@@ -137,7 +129,7 @@ export function Dashboard({ go, active = true, visitKey, onVaultCounts }: Screen
         </div>
         {hasNodes ? (
           <div className="hm-cortex-field">
-            <Suspense fallback={<div className="cx-wait" aria-busy="true" />}>
+            <Suspense fallback={<div className="cx-wait" aria-busy="true" aria-label={t("common.loading")} />}>
               <Cortex
                 data={cortex}
                 realGraph={realGraph}
@@ -157,7 +149,7 @@ export function Dashboard({ go, active = true, visitKey, onVaultCounts }: Screen
             </Suspense>
           </div>
         ) : !realGraph && !graph.stale ? (
-          <div className="cx-wait" aria-busy="true" aria-label={t("common.loading")} />
+          <div className="hm-cortex-field cx-wait" aria-busy="true" aria-label={t("common.loading")} />
         ) : (
           <div className="hm-cortex-empty">
             {!realGraph ? (
@@ -177,7 +169,16 @@ export function Dashboard({ go, active = true, visitKey, onVaultCounts }: Screen
         )}
       </section>
 
-      <nav className="hm-stats" aria-label={t("home.today")} data-ascii-mask data-tour="home-stats">
+      <section className="hm-ingestion-section" aria-labelledby="hm-ingestion-title">
+        <h2 id="hm-ingestion-title" className="hm-section-title">{t(activeRunning ? "home.ingestion" : "home.ingestionIdle")}</h2>
+        <div className="hm-ingestion-field">
+          <Dither active={active && running > 0 && !globalPaused && !cortexPower.paused} freezeIdle />
+          <Ingestion jobs={jobs} go={go} paused={globalPaused} />
+        </div>
+      </section>
+      <ReviewSummary go={go} active={active} />
+
+      <nav className="hm-stats" aria-label={t("home.today")} data-ascii-mask>
         <button className={`hm-stat${review ? " hot" : ""}`} onClick={() => go("review")}>
           <span className="hm-l">{t("home.toReview")}</span>
           <span className="hm-v"><Count value={review} /></span>

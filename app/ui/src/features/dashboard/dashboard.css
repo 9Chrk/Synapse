@@ -1,5 +1,5 @@
-/* Accueil : lecture verticale, traitement tramé puis revue et cortex contenu. */
-.hm { display: flex; flex-direction: column; gap: var(--space-12); min-width: 0; color: var(--text); }
+/* L'accueil s'ouvre sur le réseau. Le traitement puis la revue suivent dans le flux. */
+.hm { display: flex; flex-direction: column; gap: var(--space-8); min-width: 0; color: var(--text); }
 .hm-intro { display: flex; justify-content: space-between; align-items: center; gap: var(--space-6); }
 .hm-date { margin: 0; color: var(--text-muted); font-size: var(--font-size-sm); line-height: var(--line-height-sm); }
 .hm-date::first-letter { text-transform: uppercase; }
@@ -15,24 +15,39 @@
 .hm-steps { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin: 0; padding: 0; list-style: none; }
 .hm-steps li { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-4); line-height: var(--line-height-sm); border-right: var(--border-width-hairline) solid var(--border); color: var(--text-muted); font-size: var(--font-size-sm); }
 .hm-steps li:last-child { border-right: 0; }
-.hm-step-number { font-family: var(--font-mono); font-size: var(--font-size-xs); }
+.hm-step-number { font-family: var(--font-mono); font-size: var(--font-size-xs); transition: color var(--motion-base) var(--ease-standard); }
 .hm-steps .current, .hm-steps .done { color: var(--text); }
 .hm-steps .current .hm-step-number { color: var(--accent); }
-.hm-steps .done .hm-step-number span { color: var(--success); }
-.hm-step-track { height: var(--border-width-indicator); background: transparent; margin-top: auto; }
-.hm-steps .current .hm-step-track { background: var(--accent); }
-.hm-steps .done .hm-step-track { background: var(--text-muted); }
+.hm-steps .done .hm-step-number span { display: inline-block; color: var(--success); margin-inline-start: var(--space-1); }
+.hm-step-track { height: var(--border-width-indicator); background: var(--text-muted); margin-top: auto; transform: scaleX(0); transform-origin: left; }
+.hm-steps .current .hm-step-track { background: var(--accent); transform: scaleX(1); }
+.hm-steps .done .hm-step-track { transform: scaleX(1); }
+@media (prefers-reduced-motion: no-preference) {
+  .hm-step-track { transition: transform var(--motion-slow) var(--ease-enter), background-color var(--motion-base) var(--ease-standard); }
+  .hm-steps .done .hm-step-number span { animation: hm-reveal var(--motion-base) var(--ease-enter); }
+}
 .hm-ingestion-empty { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-8); background: var(--surface); border: var(--border-width-hairline) solid var(--border); border-radius: var(--radius-container); }
 .hm-ingestion-empty p { margin: 0; }
 .hm-cortex-heading { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-4); }
 .hm-cortex-heading p { color: var(--text-muted); font: var(--font-size-sm)/var(--line-height-base) var(--font-mono); margin: 0; }
-.hm-cortex-field { height: clamp(calc(var(--space-16) * 5), 42vh, calc(var(--space-12) * 10)); border: var(--border-width-hairline) solid var(--border); border-radius: var(--radius-container); overflow: hidden; }
-.hm-cortex-field .cx { height: 100%; }
+/* Même emprise dès la lecture du profil et pendant le chargement du moteur 3D. */
+.hm-cortex-field {
+  height: clamp(calc(var(--space-16) * 5), min(65vh, 90cqi), calc(var(--space-16) * 14));
+  border: var(--border-width-hairline) solid var(--border);
+  border-radius: var(--radius-container);
+  overflow: hidden;
+  isolation: isolate;
+}
+.hm-cortex-field > .cx-wait { height: 100%; }
+.cx-wait { background: var(--surface); }
+@media (prefers-reduced-motion: no-preference) {
+  .hm-cortex-field > .cx { animation: hm-reveal var(--motion-slow) var(--ease-enter); }
+  .hm-ingestion-section, .hm > .review-summary { animation: page-in var(--motion-base) var(--ease-enter); }
+}
+@keyframes hm-reveal { from { opacity: 0; } }
 .hm-cortex-empty, .hm-cortex-warning { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); }
 .hm-cortex-empty { justify-content: space-between; padding: var(--space-5); background: var(--surface); border-radius: var(--radius-container); border: var(--border-width-hairline) solid var(--border); }
 .hm-cortex-empty p { margin: 0; font-size: var(--font-size-sm); color: var(--text-muted); }
-.hm-cortex-section > .cx-wait { min-height: var(--space-16); border-radius: var(--radius-container); }
-.cx-wait { height: 100%; background: var(--surface); }
 .hm-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-4); }
 .hm-stat { display: grid; grid-template-columns: 1fr auto; gap: var(--space-2); width: 100%; border: 0; background: transparent; padding: var(--space-4); color: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-control); }
 .hm-stat:hover { background: var(--surface-raised); }
@@ -72,6 +87,10 @@
   .hm-ingestion-field { padding: var(--space-6); }
   .hm-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .hm-stats { grid-template-columns: 1fr; }
+}
+@media (max-height: 640px) {
+  .hm { gap: var(--space-5); }
+  .hm-section-title { margin-bottom: var(--space-3); }
 }
 
 .hm-feed .callout { margin-bottom: var(--space-4); }
