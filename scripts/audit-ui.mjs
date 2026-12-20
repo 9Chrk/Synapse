@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runJourneys } from "./ui-journeys.mjs";
+import { runCortex } from "./ui-cortex.mjs";
 import { measureScreen } from "./ui-measures.mjs";
 
 const pages = ["home", "drop", "review", "queue", "history", "watch", "routing", "models", "vaults", "settings",
@@ -15,12 +16,12 @@ const session = "sy-audit-" + process.pid;
 const dir = resolve(process.env.SY_UI_OUT || join(tmpdir(), session));
 const report = [];
 const images = args.has("--screenshots") || args.has("--capture");
-const modes = ["--quick", "--stress", "--capture", "--journeys"];
+const modes = ["--quick", "--stress", "--capture", "--journeys", "--cortex"];
 if (modes.filter((arg) => args.has(arg)).length > 1 || [...args].some((arg) => ![...modes, "--help", "--screenshots", "--macos"].includes(arg))) {
   throw new Error("Choisis un seul mode d’audit. Voir just audit-ui --help.");
 }
 if (args.has("--help")) {
-  console.log("node scripts/audit-ui.mjs [--quick|--stress|--capture|--journeys] [--screenshots] [--macos]\n--macos  Simuler la zone de titre native de la fenêtre Tauri.\n--quick  Deux formats   --stress  Volumes et erreurs   --capture  Images dans les deux thèmes   --journeys  Parcours interactifs\nSY_UI_OUT définit le dossier des résultats. Par défaut, la matrice complète est vérifiée.");
+  console.log("node scripts/audit-ui.mjs [--quick|--stress|--capture|--journeys|--cortex] [--screenshots] [--macos]\n--macos  Simuler la zone de titre native de la fenêtre Tauri.\n--quick  Deux formats   --stress  Volumes et erreurs   --capture  Images dans les deux thèmes   --journeys  Parcours interactifs\n--cortex  Mesurer la scène WebGL au premier plan, hors écran et en mouvement réduit.\nSY_UI_OUT définit le dossier des résultats. Par défaut, la matrice complète est vérifiée.");
   process.exit(0);
 }
 
@@ -100,8 +101,9 @@ async function run() {
     const url = server.resolvedUrls.local[0];
     console.log("Rapport dans " + dir);
     await batch([["open", url + "?scenario=showcase"]]);
-    if (args.has("--journeys")) {
-      try { await runJourneys({ batch, url, images, dir, report }); }
+    if (args.has("--journeys") || args.has("--cortex")) {
+      const audit = args.has("--cortex") ? runCortex : runJourneys;
+      try { await audit({ batch, url, images, dir, report, macos: args.has("--macos") }); }
       finally { writeFileSync(join(dir, "report.json"), JSON.stringify(report, null, 2)); }
       if (!report.length || report.some((item) => item.issues.length)) process.exitCode = 1;
       return;

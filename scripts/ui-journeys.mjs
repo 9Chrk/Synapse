@@ -86,25 +86,42 @@ export async function runJourneys({ batch, url, images, dir, report }) {
       "!document.querySelector('.confirm-dialog') && !document.querySelector('.review-item-row') && " + exists(".toast-ok"));
     await visit("home", "showcase", true);
     await check("brand", [], "[...document.querySelectorAll('.brand-row .logo-synapse:not(.logo-mono)')].some(el => el.getBoundingClientRect().width > 0)");
-    await check("track-file", [["click", ".hm-pipeline-head .hm-link"]], "document.querySelector('.queue-task[aria-current=true]')?.textContent.includes('Cours9.pdf')");
+    await check("home-order", [["wait", ".cx .cx-primary, .cx-map-focus"]],
+      exists(".hm-intro + .hm-cortex-section + .hm-ingestion-section + .review-summary") + " && document.querySelector('.hm-cortex-field').getBoundingClientRect().height >= innerHeight * 0.55");
+    await check("track-file", [
+      ["eval", "document.querySelector('.hm-ingestion-section').scrollIntoView({block:'center'})"],
+      ["click", ".hm-pipeline-head .hm-link"],
+    ], "document.querySelector('.queue-task[aria-current=true]')?.textContent.includes('Cours9.pdf')");
     await visit("home", "showcase", true);
-    await check("review-before", [], "document.querySelectorAll('.review-summary [aria-pressed]').length === 2 && " + exists(".review-agreement"));
-    await check("approved", [["click", ".review-agreement .btn-primary"]], "document.querySelectorAll('.review-summary [aria-pressed]').length === 1 && document.querySelectorAll('.toast-ok').length === 1 && " + exists(".review-agreement"));
-    await check("rejected", [["click", ".review-agreement .btn:not(.btn-primary)"]], "!document.querySelector('.review-agreement') && !document.querySelector('.review-summary [aria-pressed]')");
+    await check("review-before", [["wait", ".review-agreement"], ["eval", "document.querySelector('.review-summary').scrollIntoView({block:'center'})"]],
+      "document.querySelectorAll('.review-summary [aria-pressed]').length === 2 && " + exists(".review-agreement"));
+    // En hauteur compacte, le résumé est plus long que la fenêtre, la décision suit le diff.
+    const showDecision = ["eval", "document.querySelector('.review-agreement').scrollIntoView({block:'center'})"];
+    await check("approved", [showDecision, ["click", ".review-agreement .btn-primary"]], "document.querySelectorAll('.review-summary [aria-pressed]').length === 1 && document.querySelectorAll('.toast-ok').length === 1 && " + exists(".review-agreement"));
+    await check("rejected", [showDecision, ["click", ".review-agreement .btn:not(.btn-primary)"]], "!document.querySelector('.review-agreement') && !document.querySelector('.review-summary [aria-pressed]')");
     await check("pause", [["click", "[data-tour=pause]"]], exists(".pause-btn.paused"));
     await check("resume", [["click", "[data-tour=pause]"]], exists(".pause-btn:not(.paused)"));
     await check("cortex", [
-      ["wait", ".cx .cx-primary, .cx-empty"],
+      ["wait", ".cx .cx-primary, .cx-map-focus"],
       ["eval", "document.querySelector('.cx').scrollIntoView({block:'center'})"],
-    ], exists(".cx-stage canvas") + " || " + exists(".cx-empty[role=img]"));
+    ], exists(".cx-stage canvas") + " || " + exists(".cx-map-focus"));
     const [available] = await batch([["eval", exists(".cx-stage canvas")]]);
     if (available.result) {
       await check("cortex-detail", [["focus", ".cx"], ["press", "i"]], exists(".cx-inspector[aria-hidden=false] .cx-excerpt"));
       await check("cortex-close", [["press", "Escape"]], exists(".cx-inspector[aria-hidden=true]"));
       await check("cortex-graph", [["click", ".cx-seg button:nth-child(2)"]], exists(".cx-seg button:nth-child(2)[aria-selected=true]"));
       await check("cortex-mode", [["press", "ArrowRight"]], exists(".cx-seg button:nth-child(3)[aria-selected=true]"));
+      await check("cortex-map", [
+        ["eval", "document.querySelector('.cx-stage canvas').getContext('webgl2').getExtension('WEBGL_lose_context').loseContext()"],
+      ], exists(".cx-map-focus") + " && !document.querySelector('.cx-stage canvas')");
     } else {
-      console.log("WebGL indisponible sur ce moteur, état de repli vérifié.");
+      console.log("WebGL indisponible sur ce moteur, vérification de la carte 2D.");
+    }
+    await check("cortex-map-next", [["click", ".cx-map-nav button:last-child"]], "document.querySelector('.cx-map-nav span')?.textContent.startsWith('2 /')");
+    await check("cortex-map-detail", [["click", ".cx-map-focus"]], exists(".cx-inspector[aria-hidden=false] .cx-close") + " && document.activeElement.matches('.cx-close')");
+    await check("cortex-map-close", [["press", "Escape"]], "document.activeElement.matches('.cx-map-focus')");
+    if (available.result) {
+      await check("cortex-retry", [["click", ".cx-map-head button"]], exists(".cx-stage canvas") + " && " + exists(".cx-seg button:nth-child(3)[aria-selected=true]"));
     }
     console.log("Parcours vérifiés à " + width + " × " + height);
   }
