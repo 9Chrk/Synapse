@@ -49,7 +49,7 @@ jobs:
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libdbus-1-dev
       - name: Tests du cœur (unitaires, sécurité, bout en bout, zéro réseau)
-        run: cargo test --locked --workspace --exclude synapse-app
+        run: cargo test --locked --workspace --exclude synapse-app --no-fail-fast
         env: { SY_SECRETS: memory }
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm, cache-dependency-path: app/ui/package-lock.json }
