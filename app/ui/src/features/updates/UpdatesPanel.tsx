@@ -4,6 +4,7 @@ import type { Backend } from "../../ipc/api";
 import { Panel } from "../../components/ui";
 import { useT } from "../../i18n";
 import { useUpdater } from "./useUpdater";
+import { UpdateAction } from "./UpdateAction";
 
 interface Props {
   b: Backend | null;
@@ -50,7 +51,7 @@ function useAutoUpdates(b: Backend | null, toast: Props["toast"], onSaved?: () =
 /** Réglages › Mises à jour : opt-in, vérification manuelle, installation signée. */
 export function UpdatesPanel({ b, toast, onSaved }: Props) {
   const { t } = useT();
-  const up = useUpdater(b, (path) => toast(t("updates.installerOpened", { path }), "ok"));
+  const up = useUpdater(b, toast);
   const auto = useAutoUpdates(b, toast, onSaved);
   if (!up.supported || !b?.setAutoUpdates) return null;
   const info = up.info;
@@ -83,11 +84,7 @@ export function UpdatesPanel({ b, toast, onSaved }: Props) {
       </div>
       {info && <p className="hint" role="status">{info.detail}</p>}
       {info?.available && info.notes && <pre className="hint">{info.notes}</pre>}
-      {info?.can_install && (
-        <button type="button" className="btn btn-sm btn-primary" disabled={up.busy !== null} onClick={up.install}>
-          {up.busy === "install" ? t("updates.installing") : t("updates.install")}
-        </button>
-      )}
+      <UpdateAction up={up} />
       {up.error && (
         <p className="hint" role="alert">
           {up.error}

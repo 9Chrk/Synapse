@@ -4,7 +4,7 @@ import type { GlossaryEntry } from "./glossary";
 export const GLOSSARY_EN: Record<string, GlossaryEntry> = {
   "mises-a-jour": {
     label: "Updates",
-    text: "Synapse can check, at most every 12 h, whether a new version is published on GitHub. The downloaded installer is only opened if its signature matches the project's key: a modified file is refused. It's off by default.",
+    text: "Automatic checks are off by default. If enabled, Synapse checks GitHub at most once every 12 hours. After you confirm and Synapse verifies the signature, it opens the installer on Mac and Windows or saves the AppImage on Linux.",
   },
   mcp: {
     label: "MCP server",
@@ -24,7 +24,7 @@ export const GLOSSARY_EN: Record<string, GlossaryEntry> = {
   },
   "cli-sy": {
     label: "sy CLI",
-    text: "The sy command does, in a terminal, everything the app does: drop a file, search the vaults, review the writes. Coding agents use it too. It ships with Synapse; installing it makes it available everywhere.",
+    text: "Use sy to add a file, search your vaults and review changes from a terminal. Add its folder to PATH if needed to run it from any directory.",
   },
   "recherche-hybride": {
     label: "Hybrid search",

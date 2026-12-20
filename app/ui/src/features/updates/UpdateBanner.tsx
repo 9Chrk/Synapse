@@ -3,6 +3,7 @@ import type { Backend, UpdateInfo } from "../../ipc/api";
 import { isTauri } from "../../ipc/api";
 import { useT } from "../../i18n";
 import { UPDATE_AVAILABLE_EVENT, useUpdater } from "./useUpdater";
+import { UpdateAction } from "./UpdateAction";
 
 interface Props {
   b: Backend | null;
@@ -27,10 +28,10 @@ function useUpdateEvent(onInfo: (info: UpdateInfo) => void) {
   }, [onInfo]);
 }
 
-/** Bandeau discret « Synapse vX disponible — Mettre à jour et relancer » (fermable). */
+/** Affiche la version disponible et l’action réellement proposée par le système. */
 export function UpdateBanner({ b, toast, initial = null }: Props) {
   const { t } = useT();
-  const up = useUpdater(b, (path) => toast(t("updates.installerOpened", { path }), "ok"));
+  const up = useUpdater(b, toast);
   const [hidden, setHidden] = useState(false);
   const { receive } = up;
   useEffect(() => {
@@ -48,9 +49,7 @@ export function UpdateBanner({ b, toast, initial = null }: Props) {
       </span>
       {up.error && <span role="alert">{up.error}</span>}
       {info.can_install ? (
-        <button type="button" className="btn btn-sm btn-primary" disabled={up.busy !== null} onClick={up.install}>
-          {up.busy === "install" ? t("updates.installing") : up.error ? t("updates.retry") : t("updates.install")}
-        </button>
+        <UpdateAction up={up} />
       ) : (
         <span className="hint">{info.detail}</span>
       )}

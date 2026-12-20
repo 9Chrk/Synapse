@@ -408,8 +408,8 @@ export interface Backend {
   installCli?(): Promise<CliInstallStatus>;
   /** Vérifie la dernière version publiée (`manual` : bouton « Vérifier maintenant ») ; absente des backends simulés. */
   checkForUpdate?(manual: boolean): Promise<UpdateInfo>;
-  /** Télécharge, vérifie (minisign) et ouvre l'installeur, puis l'app se ferme ; renvoie le chemin déposé. */
-  installUpdate?(): Promise<string>;
+  /** Télécharge la version montrée, vérifie la signature et renvoie le chemin retenu par le système. */
+  installUpdate?(expectedVersion: string): Promise<string>;
   /** Active ou coupe la vérification automatique (`app.updates`). */
   setAutoUpdates?(enabled: boolean): Promise<boolean>;
   /** Ouvre une note trouvée par la recherche (le moteur vérifie qu'elle existe dans le coffre). */
@@ -528,7 +528,7 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     cliStatus: () => invoke("cli_status"),
     installCli: () => invoke("install_cli"),
     checkForUpdate: (manual) => invoke("check_for_update", { manual }),
-    installUpdate: () => invoke("install_update"),
+    installUpdate: (expectedVersion) => invoke("install_update", { expectedVersion }),
     setAutoUpdates: (enabled) => invoke("set_auto_updates", { enabled }),
     searchNotesReport: (query, vault, limit) => invoke("search_notes_report", { query, vault: vault ?? null, limit: limit ?? 30 }),
     openNote: (vault, path) => invoke("open_note", { vault, path }),

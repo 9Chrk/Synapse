@@ -25,13 +25,14 @@ const available: UpdateInfo = {
   latest_version: "0.2.0",
   available: true,
   can_install: true,
+  download_only: false,
   notes: "Corrections\nDétails",
   published_at: null,
   detail: "Synapse 0.2.0 est disponible",
 };
 
 describe("Mises à jour (T-003)", () => {
-  it("le bandeau propose « Mettre à jour et relancer » puis se masque avec « Plus tard »", async () => {
+  it("le bandeau annonce la fermeture et ouvre uniquement la version présentée", async () => {
     const installUpdate = vi.fn(async () => "/Users/u/Downloads/Synapse_0.2.0.dmg");
     const toast = vi.fn();
     const b = { checkForUpdate: vi.fn(), installUpdate } as unknown as Backend;
@@ -40,8 +41,9 @@ describe("Mises à jour (T-003)", () => {
       expect(host.textContent).toContain("Synapse 0.2.0");
       expect(host.textContent).toContain("Corrections");
       expect(host.textContent).not.toContain("Détails");
-      await act(async () => button(host, "Mettre à jour et relancer")!.click());
-      expect(installUpdate).toHaveBeenCalled();
+      expect(host.textContent).toContain("Synapse se fermera");
+      await act(async () => button(host, "Ouvrir l’installeur")!.click());
+      expect(installUpdate).toHaveBeenCalledWith("0.2.0");
       expect(toast.mock.calls[0][0]).toContain("Synapse_0.2.0.dmg");
       await act(async () => button(host, "Plus tard")!.click());
       expect(host.textContent).toBe("");
@@ -54,7 +56,7 @@ describe("Mises à jour (T-003)", () => {
     const info = { ...available, can_install: false, detail: "installation désactivée : clé de signature non configurée" };
     const { host, done } = await mount(<UpdateBanner b={{} as Backend} toast={vi.fn()} initial={info} />);
     try {
-      expect(button(host, "Mettre à jour et relancer")).toBeUndefined();
+      expect(button(host, "Ouvrir l’installeur")).toBeUndefined();
       expect(host.textContent).toContain("clé de signature");
     } finally {
       done();
@@ -102,10 +104,29 @@ describe("Mises à jour (T-003)", () => {
         button(host, "Vérifier maintenant")!.click();
       });
       expect(b.checkForUpdate).toHaveBeenCalledTimes(1);
-      expect(button(host, "Mettre à jour et relancer")).toBeTruthy();
+      expect(button(host, "Ouvrir l’installeur")).toBeTruthy();
       await act(async () => button(host, "Vérifier maintenant")!.click());
       expect(host.textContent).toContain("hors ligne");
-      expect(button(host, "Mettre à jour et relancer")).toBeUndefined();
+      expect(button(host, "Ouvrir l’installeur")).toBeUndefined();
+    } finally { done(); }
+  });
+
+  it("Linux conserve le chemin de l’AppImage vérifiée et ne promet ni fermeture ni installation automatique", async () => {
+    const info = { ...available, download_only: true };
+    const path = "/home/test/Downloads/Synapse-0.2.0.AppImage";
+    const installUpdate = vi.fn(async () => path);
+    const b = { checkForUpdate: vi.fn(async () => info), installUpdate } as unknown as Backend;
+    const toast = vi.fn();
+    const { host, done } = await mount(<UpdateBanner b={b} toast={toast} initial={info} />);
+    try {
+      expect(host.textContent).toContain(".deb");
+      expect(host.textContent).not.toContain("Synapse se fermera");
+      await act(async () => { button(host, "Télécharger l’AppImage")!.click(); });
+      expect(installUpdate).toHaveBeenCalledWith("0.2.0");
+      expect(host.textContent).toContain(path);
+      expect(host.textContent).not.toContain("Télécharger l’AppImage");
+      expect(toast.mock.calls[0][0]).toContain("AppImage vérifiée");
+      expect(toast.mock.calls[0][0]).not.toContain("fermer");
     } finally { done(); }
   });
 

@@ -125,7 +125,7 @@ export const frCore = {
   // Mises à jour (T-003).
   "updates.title": "Mises à jour",
   "updates.intro":
-    "Synapse interroge uniquement les releases GitHub du projet, en HTTPS. L'installeur n'est ouvert qu'après vérification de sa signature. Chaque requête apparaît dans Audit.",
+    "Synapse consulte les versions publiées sur GitHub en HTTPS et vérifie la signature des fichiers téléchargés. Chaque requête apparaît dans le journal réseau.",
   "updates.auto": "Vérifier automatiquement",
   "updates.autoHint": "Au plus toutes les 12 h, jamais bloquant hors ligne.",
   "updates.autoLabel": "Vérifier automatiquement les mises à jour",
@@ -133,7 +133,7 @@ export const frCore = {
   "updates.autoOff": "Vérification automatique coupée.",
   "updates.checkNow": "Vérifier maintenant",
   "updates.checking": "Vérification…",
-  "updates.install": "Mettre à jour et relancer",
+  "updates.install": "Ouvrir l’installeur",
   "updates.installing": "Téléchargement et vérification…",
   "updates.retry": "Réessayer",
   "updates.later": "Plus tard",

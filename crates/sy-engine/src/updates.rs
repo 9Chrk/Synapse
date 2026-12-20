@@ -12,6 +12,8 @@ use sy_types::{now_iso, SyError, SyResult, UpdateInfo};
 const LAST_CHECK_KEY: &str = "updates.last_check";
 /// Intervalle minimal entre deux vérifications automatiques.
 const AUTO_INTERVAL_SECS: i64 = 12 * 3600;
+/// Le bandeau et les réglages partagent une seule installation à la fois.
+static INSTALL: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// Secondes écoulées depuis un horodatage au format de `now_iso` (`None` s'il est illisible).
 fn secs_since(iso: &str) -> Option<i64> {
@@ -29,7 +31,19 @@ fn idle(current: &str, detail: &str) -> UpdateInfo {
         notes: String::new(),
         published_at: None,
         detail: detail.into(),
+        download_only: UpdateInfo::DOWNLOAD_ONLY,
     }
+}
+
+/// L’offre relue doit correspondre à la version que l’utilisateur a choisie.
+fn validate_offer(info: &UpdateInfo, expected: &str) -> SyResult<()> {
+    if expected.is_empty() || info.latest_version.as_deref() != Some(expected) {
+        return Err(SyError::Conflict("la version proposée a changé, vérifie à nouveau les mises à jour".into()));
+    }
+    if !info.available || !info.can_install {
+        return Err(SyError::Other(info.detail.clone()));
+    }
+    Ok(())
 }
 
 impl Engine {
@@ -59,20 +73,18 @@ impl Engine {
         sy_llm::update::check(self.egress_sink(), current).map(|(info, _)| info)
     }
 
-    /// Télécharge l'installeur de la nouvelle version, vérifie sa signature minisign, le dépose
-    /// dans `~/Downloads` et l'ouvre. L'appelant (l'app) se ferme ensuite. Action explicite seulement.
-    pub fn install_update(&self, current: &str) -> SyResult<PathBuf> {
+    /// Vérifie la version choisie et la signature avant le dépôt. Sous Linux, l’utilisateur
+    /// décide quand lancer l’AppImage ou mettre à jour le paquet de sa distribution.
+    pub fn install_update(&self, current: &str, expected: &str) -> SyResult<PathBuf> {
+        let _install = INSTALL.try_lock().map_err(|_| SyError::Conflict("une mise à jour est déjà en cours".into()))?;
         let sink = self.egress_sink();
         let (info, manifest) = sy_llm::update::check(sink.clone(), current)?;
-        if !info.available {
-            return Err(SyError::Other(info.detail));
-        }
-        if !info.can_install {
-            return Err(SyError::Other(info.detail));
-        }
+        validate_offer(&info, expected)?;
         let (name, bytes) = sy_llm::update::download_verified(sink, &manifest)?;
         let path = sy_agents::installer::stage_installer(&sy_agents::installer::download_dir()?, &name, &bytes)?;
-        sy_agents::installer::open_installer(&path)?;
+        if !info.download_only {
+            sy_agents::installer::open_installer(&path)?;
+        }
         Ok(path)
     }
 }
@@ -80,6 +92,22 @@ impl Engine {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Un changement entre la vérification et le clic doit imposer une nouvelle lecture.
+    #[test]
+    fn installation_requires_the_displayed_version_and_an_installable_offer() {
+        let mut info = idle("1.0.0", "version indisponible");
+        assert_eq!(info.download_only, cfg!(target_os = "linux"));
+        info.latest_version = Some("1.2.0".into());
+        info.available = true;
+        assert!(validate_offer(&info, "1.2.0").is_err());
+        info.can_install = true;
+        assert!(matches!(validate_offer(&info, "1.1.0"), Err(SyError::Conflict(_))));
+        assert!(validate_offer(&info, "").is_err());
+        assert!(validate_offer(&info, "1.2.0").is_ok());
+        info.available = false;
+        assert!(validate_offer(&info, "1.2.0").is_err());
+    }
 
     /// Horodatages : récent, ancien, illisible.
     #[test]

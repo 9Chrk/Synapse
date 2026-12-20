@@ -122,7 +122,7 @@ const core: { [K in keyof typeof frCore]: string } = {
 
   "updates.title": "Updates",
   "updates.intro":
-    "Synapse only queries the project's GitHub releases, over HTTPS. The installer is opened only after its signature is verified. Every request shows up in Security.",
+    "Synapse checks GitHub releases over HTTPS and verifies the signature of downloaded files. Every request appears in the network log.",
   "updates.auto": "Check automatically",
   "updates.autoHint": "At most every 12 h, never blocking when offline.",
   "updates.autoLabel": "Check for updates automatically",
@@ -130,7 +130,7 @@ const core: { [K in keyof typeof frCore]: string } = {
   "updates.autoOff": "Automatic check disabled.",
   "updates.checkNow": "Check now",
   "updates.checking": "Checking…",
-  "updates.install": "Update and restart",
+  "updates.install": "Open installer",
   "updates.installing": "Downloading and verifying…",
   "updates.retry": "Retry",
   "updates.later": "Later",

@@ -10,7 +10,7 @@ export interface GlossaryEntry {
 export const GLOSSARY: Record<string, GlossaryEntry> = {
   "mises-a-jour": {
     label: "Mises à jour",
-    text: "Synapse peut vérifier, au plus toutes les 12 h, si une nouvelle version est publiée sur GitHub. L'installeur téléchargé n'est ouvert que si sa signature correspond à la clé du projet : un fichier modifié est refusé. C'est désactivé par défaut.",
+    text: "La vérification automatique est désactivée par défaut. Si tu l’actives, Synapse consulte GitHub au plus toutes les 12 h. Après ton accord et le contrôle de la signature, Synapse ouvre l’installeur sur Mac et Windows ou enregistre l’AppImage sous Linux.",
   },
   mcp: {
     label: "Serveur MCP",
@@ -30,7 +30,7 @@ export const GLOSSARY: Record<string, GlossaryEntry> = {
   },
   "cli-sy": {
     label: "CLI sy",
-    text: "La commande sy fait, dans un terminal, tout ce que fait l'app : déposer un fichier, chercher dans les coffres, revoir les écritures. Les agents de code l'utilisent aussi. Elle est livrée avec Synapse ; l'installer la rend accessible partout.",
+    text: "Avec la commande sy, tu peux déposer un fichier, chercher dans tes coffres et vérifier les écritures depuis un terminal. Pour la lancer depuis n’importe quel dossier, ajoute son emplacement au PATH si nécessaire.",
   },
   "recherche-hybride": {
     label: "Recherche hybride",

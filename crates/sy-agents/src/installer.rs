@@ -1,9 +1,8 @@
 //! Remise de l'installeur de mise à jour à l'OS (T-003, ADR 0009).
 //!
 //! Les octets reçus ont **déjà** été vérifiés (signature minisign) par `sy-llm::update`.
-//! Ici : écriture atomique dans `~/Downloads/` (nom de fichier strictement contrôlé), puis
-//! ouverture par l'outil standard de l'OS (`open`, `xdg-open`, `explorer.exe`) dans le bac à
-//! sable de sous-process. L'app se ferme ensuite pour laisser l'installeur la remplacer.
+//! Dépôt sans écrasement dans les téléchargements. Sous macOS et Windows, l’assistant
+//! du système prend le relais. Une AppImage reste disponible sans lancement automatique.
 
 use crate::cli_install::user_home;
 use crate::{run_sandboxed, RunSpec};
@@ -69,6 +68,9 @@ fn opener() -> &'static str {
 
 /// Ouvre l'installeur déposé (sans shell, dans le bac à sable de sous-process).
 pub fn open_installer(path: &Path) -> SyResult<()> {
+    if sy_types::UpdateInfo::DOWNLOAD_ONLY {
+        return Err(SyError::Other("le paquet téléchargé doit être ouvert manuellement".into()));
+    }
     let out = run_sandboxed(
         RunSpec {
             program: Path::new(opener()),

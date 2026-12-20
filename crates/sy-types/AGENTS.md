@@ -2,6 +2,8 @@
 
 `CliInstallStatus` distingue le mode copie (`uses_copy`) et la possibilité d’installer (`can_install`). Le texte explicatif n’est jamais un critère d’autorisation.
 
+`UpdateInfo.download_only` indique si l’utilisateur doit lancer le fichier téléchargé lui-même. Cette décision dépend de la plateforme du moteur.
+
 **Rôle** : types de domaine partagés par tous les crates et par l'UI (via ts-rs) : `Job`, `Stage`, `WritePlan`, `WriteOp`, `Usage`, `Event`, `PauseScope`, `EgressRecord`, `Sensitivity`, `DistillOutput`, trait `Provider`, `CancelToken`, `OllamaProbe` / `DetectedAgent` / `LlmDetection` (détection LLM), `BrainImportPreview` / `BrainVaultPreview` / `BrainVaultRole` (pont `agent-brain`).
 
 **Invariants**

@@ -238,6 +238,7 @@ pub fn describe(current: &str, m: &UpdateManifest, pubkey: &str) -> UpdateInfo {
         notes,
         published_at: m.pub_date.clone(),
         detail,
+        download_only: UpdateInfo::DOWNLOAD_ONLY,
     }
 }
 
