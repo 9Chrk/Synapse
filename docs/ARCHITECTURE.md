@@ -15,7 +15,7 @@ revue des écritures, jardinage du graphe. Elle remplace l'ancien pipeline Pytho
 
 | # | Principe | Conséquence concrète |
 |---|---|---|
-| P1 | **Local-first, zéro réseau propre** | L'app n'ouvre **aucune connexion** sauf vers les fournisseurs LLM que l'utilisateur a lui-même déclarés. Pas de télémétrie, pas de polices CDN, pas de mise à jour auto par défaut. |
+| P1 | **Fonctionnement local par défaut** | Les appels HTTP passent par `sy-llm`. Les fournisseurs déclarés, la capture web et les mises à jour ont des politiques distinctes. La synchronisation Git est facultative. Aucune télémétrie ni police distante. |
 | P2 | **Le LLM propose, le code écrit** (hérité de `kb/`) | Le LLM rend du JSON validé par schéma ; seul le module `sy-vault` touche aux fichiers du coffre. |
 | P3 | **Tout est un plan de modifications (`WritePlan`)** | Chaque écriture est un plan affichable, révisable, appliqué de façon atomique et annulable. |
 | P4 | **Couche brute immuable** | Le fichier d'origine est archivé tel quel ; toute note dérivée garde `source:` → tout est recréable. |
@@ -32,46 +32,35 @@ revue des écritures, jardinage du graphe. Elle remplace l'ancien pipeline Pytho
 | Shell desktop | **Tauri 2** | Binaire ~10 Mo, webview native, modèle de *capabilities* (permissions IPC fines), CSP stricte, packaging mac/win/linux intégré, sidecars supportés. | Electron (150 Mo, Node complet dans le process = surface d'attaque large). |
 | Cœur | **Rust** (workspace de crates) | Un seul binaire, pas de runtime Python à embarquer, concurrence sûre (watchers + file + LLM en parallèle), frontières de modules vérifiables à la compilation. | Garder Python en sidecar PyInstaller : possible en transition (§14) mais lourd et fragile à signer. |
 | UI | **React + TypeScript + Vite**, CSS tokens (pas de framework UI lourd) | C'est la stack que tous les agents de code connaissent le mieux → extension facile. | Svelte/Solid : plus légers mais moins « agent-friendly ». |
-| Typage IPC | **tauri-specta** : types TS générés depuis Rust | Une seule source de vérité ; l'agent ne peut pas désynchroniser front et back. | Types écrits à la main. |
+| Typage IPC | **ts-rs** | `just gen-bindings` produit les types TypeScript depuis les contrats Rust. | Déclarations maintenues à la main. |
 | Stockage interne | **SQLite** (rusqlite, WAL) | File de jobs, journal d'annulation, compteurs de tokens, audit. Déjà le choix de `kb/queue.py`. | — |
 | Secrets | **keyring** (Keychain macOS / Credential Manager Windows / Secret Service Linux) | Les clés API ne touchent jamais le disque en clair. | Fichier chiffré maison. |
 | Watchers | **notify** + debounce | Cross-platform (FSEvents / ReadDirectoryChanges / inotify). | Polling. |
-| Plugins (v2) | **WebAssembly (wasmtime + WASI sans réseau)** | Extensions écrites dans n'importe quel langage, *sandboxées par construction*. | Scripts Python/JS arbitraires (trop dangereux). |
-| Outils | `just` (tâches), `cargo-deny`, `clippy`, `vitest`, `playwright` | Reproductible, vérifiable. | — |
+| Plugins | **WebAssembly avec wasmi** | Modules sans import système ou réseau, avec limites de mémoire et de calcul. | Scripts arbitraires. |
+| Outils | `just`, `cargo-deny`, `clippy`, `vitest`, `agent-browser` | Tests locaux du cœur, de l’interface et des parcours headless. | — |
 
 Écarts retenus : cœur synchrone (ADR 0003), ts-rs (ADR 0004), wasmi (ADR 0005).
 
 ---
 
-## 3. Vue d'ensemble
+## 3. Vue d’ensemble
 
-```
-┌──────────────────────────── App Tauri (1 process) ─────────────────────────────┐
-│                                                                                │
-│  UI WebView (React)            IPC typé (commandes + événements)               │
-│  ┌──────────────────────┐     ┌────────────────────────────────────────────┐   │
-│  │ Fond ASCII (Worker)  │◄────│  sy-app : commandes minces, tray, hotkeys  │   │
-│  │ Drop zone · Feed     │────►│  (aucune logique métier ici)               │   │
-│  │ LLM live · Revue     │     └───────────────┬────────────────────────────┘   │
-│  │ Watchers · QCM       │                     │ bus d'événements (tokio)       │
-│  └──────────────────────┘                     ▼                                │
-│        CSP: connect-src ipc: only   ┌────────────────────────────────────┐     │
-│                                     │          sy-engine (orchestrateur) │     │
-│                                     └──┬──────┬──────┬──────┬──────┬─────┘     │
-│                                        │      │      │      │      │           │
-│   sy-watch ─► sy-ingest ─► sy-route ─► sy-llm ─► sy-plan ─► sy-vault ─► sy-garden
-│   (dossiers)  (convertir)  (règles)    (SEUL     (WritePlan) (SEUL      (liens,  │
-│                                         réseau)              écriture)  index)  │
-│        ▲                                  │                     │              │
-│   sy-queue (SQLite : jobs, pause, budgets, journal, audit)  ◄────┘              │
-│   sy-secrets (keyring)   sy-config (profil TOML + schéma)   sy-onboarding (QCM) │
-└──────────────────────────────────────┬─────────────────────────────────────────┘
-                                       │ uniquement vers les cibles déclarées
-            ┌──────────────────────────┼──────────────────────────────┐
-            ▼                          ▼                              ▼
-   API HTTP (Anthropic, OpenAI,   Local (Ollama, LM Studio,     Agent CLI en sous-process
-   Mistral, OpenRouter, …)        llama.cpp server)             (claude, codex, gemini…)
-                                                                → son réseau = le sien
+```mermaid
+flowchart TD
+    UI["Interface React"] <-->|Commandes et événements| Shell["Application Tauri"]
+    Shell --> Engine["sy-engine"]
+    CLI["CLI sy et serveur MCP"] --> Engine
+    Watch["Dossiers suivis · sy-watch"] --> Engine
+    Engine --> Profile["Profil et questionnaire · sy-config, sy-onboarding"]
+    Engine --> Queue["File, historique et audit · sy-queue"]
+    Engine --> Input["Conversion · sy-ingest"]
+    Engine --> Route["Règles · sy-route"]
+    Engine --> LLM["Accès HTTP · sy-llm"]
+    LLM --> Secrets["Trousseau · sy-secrets"]
+    Engine --> Agents["Outils locaux · sy-agents"]
+    Engine --> Plan["Propositions · sy-plan"]
+    Engine --> Vault["Application et annulation · sy-vault"]
+    Engine --> Garden["Qualité du graphe · sy-garden"]
 ```
 
 Le même cœur est exposé en **CLI headless `sy`** (serveurs, Linux sans GUI,
@@ -127,14 +116,21 @@ l'appliquer.
 
 ## 6. Pipeline d'ingestion
 
-```
-drop / watcher / CLI
-   │
-   ▼
-Detect ─► Convert ─► Archive ─► Redact ─► Route ─► Distill ─► Plan ─► Review ─► Apply ─► Garden
- type,     texte      brut       secrets   règles   LLM JSON   ops     auto ou   atomique  liens,
- hash,     + méta     immuable   + labels  puis LLM  validé    + diff  humain    + journal index
- dédup
+```mermaid
+flowchart LR
+    D["Détecter et dédupliquer"] --> C["Convertir"]
+    C --> A["Archiver la source"]
+    A --> R["Masquer les données sensibles"]
+    R --> T["Classer et aiguiller"]
+    T -->|Sans IA| P["Construire le WritePlan"]
+    T -->|Modèle autorisé| L["Valider le JSON proposé"]
+    L --> P
+    P --> V{"Politique du dossier"}
+    V -->|Revue| H["Examiner les changements"]
+    V -->|Automatique| W["Appliquer sous verrou"]
+    H -->|Accord| W
+    H -->|Refus| F["Fin sans appliquer"]
+    W --> G["Indexer et actualiser le graphe"]
 ```
 
 * Chaque étape est **idempotente** et son résultat persisté → reprise après crash,
@@ -149,12 +145,9 @@ Detect ─► Convert ─► Archive ─► Redact ─► Route ─► Distill �
 
 Synchro de cours : dossier surveillé `mirror = true`, `sy sync <watcher>` (verrou `kb_lock` respecté).
 
-Convertisseurs v1 : `md/txt` (natif), `pdf` (pdfium embarqué), `docx/odt` (XML
-du zip), `html` (readability → markdown, **sans télécharger les images
-distantes**), `csv/json`, export ChatGPT/Claude (port de `importers/chatgpt.py`).
-Optionnels si présents localement : OCR (`tesseract`), audio (`whisper.cpp`).
-**Une URL déposée n'est pas téléchargée par l'app** : elle est confiée à l'agent
-CLI de l'utilisateur s'il l'autorise, sinon refusée (P1).
+Les convertisseurs incluent le texte et Markdown, les PDF via `pdf-extract`, les fichiers DOCX et ODT, le HTML, les données CSV et JSON et les exports de conversations. L’OCR et la transcription audio utilisent des outils locaux facultatifs.
+
+Le collage de texte et la **capture web explicite** sont deux opérations différentes. Seule la seconde demande à `sy-llm` de charger une page HTTPS sous contrôle des adresses, des redirections, du délai et de la taille.
 
 ---
 
@@ -215,16 +208,17 @@ route vers lui. Un appel en cours peut être annulé (kill du process / abort HT
 
 ### 8.1 Garde-fou réseau (P1) — en profondeur
 
-Exception : `git push` opt-in des coffres (ADR 0007).
+La synchronisation Git facultative passe par `sy-agents` et le dépôt distant configuré par l’utilisateur (ADR 0007).
 
 | Couche | Mécanisme |
 |---|---|
 | Compilation | `deny.toml` (cargo-deny `bans` + `wrappers`) : `reqwest`, `hyper`, `ureq`, `tokio::net`… autorisés **uniquement** comme dépendances de `sy-llm`. Un autre crate qui les importe → CI rouge. |
 | Lint | `clippy.toml` `disallowed-methods` : `std::net::*`, `std::process::Command` hors `sy-agents`, `std::fs::write/remove*` hors `sy-vault`/`sy-queue`. |
-| Exécution | `sy-llm` construit les clients avec une **liste blanche d'hôtes** dérivée des fournisseurs déclarés ; refus des redirections vers un autre hôte ; HTTPS obligatoire sauf `127.0.0.1/::1`. |
+| Fournisseurs | `sy-llm` contrôle le fournisseur, le protocole, l’hôte et le port déclarés. HTTPS est obligatoire hors boucle locale. Toute redirection est refusée. |
 | WebView | CSP : `default-src 'self'; connect-src ipc: http://ipc.localhost; img-src 'self' data: blob:; script-src 'self'` — aucune URL distante, polices embarquées, pas de plugin Tauri `http`/`shell` exposé au front. |
-| Mises à jour | Désactivées par défaut. Si l'utilisateur les active : signées (minisign), affichées comme **la seule exception** dans l'écran Sécurité. |
-| Preuve | Écran **Audit** : chaque sortie réseau (heure, fournisseur, hôte, octets, tokens, hash du payload — jamais le contenu). Test d'intégration qui lance l'app sous un proxy espion et échoue si un hôte non déclaré est contacté. |
+| Capture web | Un GET explicite vers une page HTTPS publique. Les adresses privées et réservées sont refusées. Chaque redirection repasse les contrôles, avec au plus cinq sauts. |
+| Mises à jour | Vérification périodique désactivée par défaut. Les téléchargements exigent HTTPS sur le port 443 et un hôte GitHub autorisé à chaque saut. Seule une réponse 200 fournit un fichier. |
+| Preuve | **Réglages → Sécurité** et `sy audit` indiquent le fournisseur, l’hôte, les volumes, l’empreinte et la décision. Les tests réseau du client et le parcours `zero_network` de la CLI vérifient ces règles. |
 
 ### 8.2 Pare-feu de contexte (ce qui part vers un LLM)
 
@@ -234,7 +228,7 @@ Exception : `git push` opt-in des coffres (ADR 0007).
 * **Redact** avant tout envoi : regex (reprise de `secrets_regex` : IBAN, n° de
   registre national, `sk-…`, `ghp_…`, `AKIA…`) + détecteur d'entropie + règles
   utilisateur. Le texte masqué est ce qui part ; l'original reste local.
-* Option « voir ce qui part » : en mode revue, aperçu exact du prompt avant envoi.
+* La revue permet de consulter le prompt associé au traitement. Selon l’étape atteinte, le modèle peut déjà avoir reçu cette demande.
 
 ### 8.3 Secrets
 
@@ -285,41 +279,36 @@ sanitizer (pas de HTML brut, pas d'images distantes).
 
 ### 9.1 Écrans
 
-| Écran | Contenu |
+La [déclaration de navigation](../app/ui/src/nav.ts) associe chaque vue à son libellé et à ses raccourcis.
+
+| Écran | Utilisation |
 |---|---|
-| **Accueil** | Grande zone de dépôt au centre sur le fond ASCII ; à droite le fil d'activité (jobs qui avancent étape par étape) ; en-tête : état LLM, tokens du jour, bouton Pause global. |
-| **Dossiers suivis** | Liste des watchers : chemin, coffre cible, pipeline, sensibilité, politique (auto/revue), filtres glob, pause individuelle, dernier fichier vu. |
-| **LLM** | Cartes fournisseurs (API / local / agent CLI) : statut, modèle, tokens live, coût, budget, pause, test de connexion. Ajouter : formulaire guidé par type. |
-| **File** | Jobs par état, estimation tokens, réessayer / annuler / prioriser. |
-| **Revue** | Diff des `WritePlan` (avant/après Markdown), confiance, justification, aperçu du prompt envoyé ; accepter / modifier / rejeter / envoyer en Inbox. |
-| **Coffres** | Coffres enregistrés, dossiers autorisés + couleurs graphe, rapport qualité (port de `lint`), jardinage manuel. |
-| **Règles** | Routage déterministe éditable, avec test « où irait ce fichier ? ». |
-| **Audit & Sécurité** | Journal des sorties réseau, hôtes autorisés, état du keyring, exceptions actives. |
-| **Configuration (QCM)** | Rejouer le questionnaire, exporter/importer le profil. |
+| **Accueil** | Explorer Cortex, suivre l’ingestion puis vérifier les propositions en attente. |
+| **Déposer** | Ajouter des fichiers ou du texte au coffre sélectionné. |
+| **Rechercher** | Retrouver les notes, lire un résultat et explorer les liens du graphe. |
+| **À réviser** | Lire le diff, éditer une proposition ou vérifier les destinations d’un lot avant décision. |
+| **En cours** | Consulter la file et intervenir sur un traitement. |
+| **Historique** | Examiner les écritures et demander leur annulation. |
+| **Sources** | Configurer les dossiers suivis, leurs filtres et leurs règles de traitement. |
+| **Aiguillage** | Définir les règles et essayer un exemple de routage. |
+| **Modèles** | Tester les fournisseurs, suivre l’usage et régler les budgets. |
+| **Coffres** | Gérer les dossiers autorisés, les couleurs du graphe et les rapports de qualité. |
+| **Réglages** | Choisir l’apparence et la langue, gérer la CLI et les mises à jour. Les vues **Machine**, **Sécurité** et **Comment ça marche** détaillent les réglages et l’activité. |
+| **Configuration guidée** | Créer un profil, avec ou sans IA, à partir du questionnaire. |
 
-Palette de commandes `⌘/Ctrl+K`, tout au clavier, icône de tray (pause, état,
-ouvrir), notifications natives discrètes (fin de lot, budget atteint, revue en attente).
+La palette de commandes s’ouvre avec `⌘K` sur macOS ou `Ctrl+K` sous Windows et Linux. La touche `?` affiche les raccourcis.
 
-Écran **Historique** (fichiers écrits par job, diff, ouvrir dans Obsidian) : tray dynamique et régulation : [§18](#18-régulation-thermique).
+### 9.2 Réseau Cortex
 
-### 9.2 Fond ASCII animé
+Le [tableau de bord](../app/ui/src/features/dashboard/Dashboard.tsx) réserve la première section au graphe dès le chargement du profil. La scène occupe environ 65 % de la hauteur d’une fenêtre de bureau. Un coffre vide donne accès au premier dépôt. Le dernier graphe valide reste consultable si une actualisation échoue, avec une indication de retard et un bouton de reprise.
 
-Moteur dans `app/ui/src/ascii/` : grille de caractères (`" .·:-=+*#%@"`) pilotée
-par un champ de bruit (simplex), rendue dans un **Web Worker + OffscreenCanvas**
-(le thread UI reste fluide). L'animation **reflète l'état réel** :
+[Le moteur](../app/ui/src/features/dashboard/cortex/engine.ts) conserve la caméra entre les écrans. La rotation vise 30 images par seconde et les gestes jusqu’à 60. Une scène masquée ou hors champ suspend le rendu. Le mouvement réduit et le mode économie rendent les changements de vue sans interpolation. Un redimensionnement hors écran est pris en compte à la reprise.
 
-| État | Rendu |
-|---|---|
-| Repos | dérive lente, faible densité |
-| Fichier survolé | les glyphes convergent vers la zone de dépôt |
-| Ingestion | une onde part du centre à chaque job ; densité ∝ jobs actifs |
-| LLM actif | flux de glyphes dont la vitesse ∝ tokens/s |
-| Pause | gel + atténuation |
-| Erreur | bref glitch couleur d'alerte |
+Les rayons de dossier et les ponts entre pôles facilitent la lecture du volume 3D. Le panneau des notes liées ne recense que les liens reçus du coffre. Si le contexte WebGL manque ou se perd, la [carte 2D](../app/ui/src/features/dashboard/cortex/CortexMap.tsx) conserve la sélection, affiche jusqu’à six liens directs et permet d’ouvrir le détail ou de relancer la 3D. Les essais reproductibles se lancent avec `just audit-ui --cortex` et `just audit-ui --journeys`.
 
-30 fps max, arrêt quand la fenêtre est masquée, respect de
-`prefers-reduced-motion`, interrupteur dans les réglages, mode économie sur
-batterie. Thèmes clair/sombre par tokens CSS, police mono embarquée.
+### 9.3 Fond ASCII et textures
+
+[AsciiBackground](../app/ui/src/ascii/AsciiBackground.tsx) délègue le rendu à un worker si le navigateur prend en charge `OffscreenCanvas`. La [trame](../app/ui/src/ascii/Dither.tsx) tient compte de l’activité et de la réduction des animations. Le contenu et les commandes restent disponibles si l’effet est désactivé.
 
 ---
 
@@ -505,10 +494,14 @@ priority = 10      # défaut 100 ; plus petit = essayé d'abord (à type égal)
 
 Nouvelle étape `classify` (entre `redact` et `route`, optionnelle dans un pipeline).
 
-```
-redact ──► classify ──► route ──► distill(action) ──► plan(action) ──► review ──► apply
-             │             └ règles déterministes (sy-route), action choisie
-             └ Classification { kind, lang, sensitivity, length, has_code, has_math, source }
+```mermaid
+flowchart LR
+    Redact["Masquage"] --> Classify["Classification"]
+    Classify --> Route["Règles de sy-route"]
+    Route --> Action["Action et modèle autorisés"]
+    Action --> Plan["Construction du plan"]
+    Plan --> Review["Revue"]
+    Review --> Apply["Application"]
 ```
 
 * **Calcul déterministe** (toujours, pur, `sy-route::classify`) : `length`
@@ -713,28 +706,46 @@ Lissage CPU : moyenne mobile exponentielle, α = 0,3 par échantillon.
 
 ---
 
-## 19. Interface Liquid Glass
+## 19. Apparence et revue des écritures
 
-> Regroupe et finalise les travaux des brouillons **#17** (audit & spécification) et **#18** (fondations matériaux & fenêtre macOS) sur l'architecture courante de Synapse (Vagues 1–4, Cortex 3D Option A).
+La [direction artistique](design/DA.md) définit les deux thèmes, la grille et les contrastes. [Les préférences d’apparence](../app/ui/src/design/appearance.tsx) sont locales au poste (`sy.appearance`). Le thème sombre est initialement sélectionné. L’utilisateur peut passer au thème clair, couper le fond ASCII ou régler la trame et le grain. Le logo mauve, le favicon et les icônes de plateforme conservent le même emblème.
 
-### Principes directeurs
+La fenêtre démarre à 1 180 × 780 et accepte une taille minimale de 720 × 520. La barre latérale se replie. La fenêtre macOS réserve l’espace de ses contrôles natifs. Sous Windows et Linux, la configuration de la plateforme conserve le cadre natif opaque.
 
-1. **Opt-in strict (désactivé par défaut)** : le thème **Obsidienne** reste le thème par défaut au premier démarrage. L'utilisateur active Liquid Glass à volonté depuis **Réglages → Apparence → Liquid Glass (Apple)** (ou via `⌘K` → *Activer Liquid Glass*).
-   - Clé `localStorage` : `sy.liquid_glass` (`false` par défaut).
-   - Attribut racine : `html[data-material="liquid-glass"]` (absent lorsque désactivé → zéro impact CSS/GPU).
-2. **Hiérarchie optique « Verre Fumé Obsidienne »** (sombre, Apple Pro / visionOS dark) :
-   - **Niveau 0 (Canvas)** : obsidienne profonde `#040507`, faisceaux diagonaux de lumière (`body::before`) que les dalles réfractent, grain fractal SVG inline à 1,4 % ([Grain.tsx](../app/ui/src/components/Grain.tsx)). Le fond ASCII reste masqué sous le texte (`MASKED` / `MASKED_TEXT`) pour la lisibilité ; ses couleurs suivent `data-material` en direct.
-   - **Niveau 1 (Dalles de verre fumé)** : barre latérale, barre d'outils, panneaux, cartes, palette `⌘K`, tiroirs, toasts, dock & inspecteur Cortex, composeur de Recherche. Masse sombre absorbante (`blur(26px) saturate(175%) brightness(0.85)` + teinte noire basse opacité).
-   - **Biseau cristal 1 px directionnel** : `border: 1px solid transparent` + double couche `padding-box` / `border-box` (arête spéculaire haut-gauche → côtés sombres → rebond bas-droite), ménisque supérieur, densité d'ombre interne basse et ombre portée nette.
-   - **`.content` transparent** : plus de voile intermédiaire ni de *Backdrop Root* Chromium (`overflow` + `border-radius`) ; chaque dalle floute directement le canvas.
-   - ⚠️ CSS : dans un `background:` multi-couches, une couleur brute n'est valide que sur la **dernière** couche ; les couches intermédiaires utilisent `linear-gradient(c, c) padding-box`.
-3. **Contrôles « titane fumé »** :
-   - Bouton principal en cristal titane fumé (fini le bleu vif), segmentés et champs en puits d'onyx encastrés, interrupteur actif en améthyste fumée lumineuse.
-4. **Intégration fenêtre macOS (Tauri v2)** :
-   - `titleBarStyle: "Overlay"`, `hiddenTitle: true`, `transparent: true`, `windowEffects: { effects: ["sidebar"], state: "followsWindowActiveState" }`, `data-tauri-drag-region` + permission `core:window:allow-start-dragging`.
-   - Détection plateforme sans IPC ([platform.ts](../app/ui/src/platform.ts)) : décalage `padding-left: 84px` sous Tauri macOS pour les feux de signalisation.
-5. **Accessibilité** :
-   - Respect automatique de `prefers-reduced-transparency: reduce` (surfaces opaques, flou et grain désactivés) et `prefers-reduced-motion: reduce`.
+### 19.1 Décider sur l’aperçu affiché
+
+```mermaid
+sequenceDiagram
+    participant UI as Revue
+    participant E as sy-engine
+    participant Q as sy-queue
+    participant V as sy-vault
+    UI->>E: Ouvrir la proposition
+    E->>Q: Lire le plan enregistré
+    E->>V: Simuler les opérations
+    E-->>UI: Aperçu, plan et révision
+    opt Titre, emplacement ou contenu modifié
+        UI->>E: Demander un nouvel aperçu de cette révision
+        E->>V: Simuler les cibles et les liens modifiés
+        E-->>UI: Diff et empreintes des destinations
+    end
+    UI->>E: Accepter la révision affichée
+    E->>Q: Réserver la proposition si elle correspond encore
+    alt Plan ou destination modifiés
+        E-->>UI: Conflit et possibilité de relire le brouillon
+    else Proposition encore valide
+        E->>V: Contrôler les empreintes et appliquer sous verrou
+        E-->>UI: État réel du traitement
+    end
+```
+
+L’accueil et la revue ne proposent l’annulation qu’après confirmation de l’état `Applied`. Une erreur ou un retour en revue laisse la décision à reprendre. En édition, un changement de destination impose une nouvelle lecture du diff. Le brouillon reste disponible jusqu’à son acceptation ou son abandon.
+
+### 19.2 Traiter plusieurs propositions
+
+La sélection est limitée à la page affichée. La confirmation appelle `review_target` pour chaque identifiant retenu. Elle montre les destinations, les exclusions et la confiance sans charger le texte des notes ni les prompts. Une proposition arrivée ensuite ne rejoint pas le lot.
+
+Chaque décision transmet l’identifiant et la révision confirmée. Un refus ne nécessite aucune lecture du coffre. Une proposition absente, périmée ou déjà traitée ne compte pas comme un succès. L’interface actualise ensuite les listes et les compteurs.
 
 ---
 
@@ -792,8 +803,13 @@ Lissage CPU : moyenne mobile exponentielle, α = 0,3 par échantillon.
 
 **Contexte** : T-003 demande des mises à jour en un clic. Le plugin `tauri-plugin-updater` embarque son propre client HTTP (`reqwest`), refusé par `deny.toml` : le principe P1 réserve tout le réseau à `sy-llm`.
 **Options** : (a) autoriser `tauri-plugin-updater` par exception ; (b) faire passer la vérification et le téléchargement par le client gardé de `sy-llm`, vérifier la signature nous-mêmes et confier l'installeur à l'OS.
-**Décision** : (b). `sy-llm::update` interroge un manifeste unique figé à la compilation (`…/releases/latest/download/latest.json`), HTTPS seul, liste blanche fixe (`github.com`, `objects.githubusercontent.com`, `release-assets.githubusercontent.com`) revérifiée à chaque redirection (5 au plus), DNS filtré, tailles plafonnées, chaque requête inscrite dans l'audit (`provider = "updater"`). L'installeur n'est rendu qu'après vérification **minisign** avec la clé publique embarquée (`crates/sy-llm/update.pub`) ; clé absente ⇒ installation refusée. `sy-agents::installer` le dépose dans `~/Downloads` (nom strictement contrôlé, écriture atomique) et l'ouvre (`open`, `xdg-open`, `explorer.exe`) ; l'app se ferme. Le front n'a que trois commandes IPC (`check_for_update`, `install_update`, `set_auto_updates`) et ne fournit jamais d'URL ; aucune permission `updater:` ni plugin updater (contrôlé par `check-boundaries.sh`).
-**Conséquences** : opt-in (`app.updates = false` par défaut, aucune requête sans lui ; « Vérifier maintenant » reste une action explicite), au plus une vérification automatique toutes les 12 h (`meta` SQLite), jamais bloquante hors ligne. L'utilisateur termine l'installation dans l'installeur de son OS (glisser le `.app`, assistant `.msi`) plutôt qu'un remplacement silencieux. `synapse-release.yml` signe les installeurs (`tauri signer sign`, secrets `TAURI_SIGNING_PRIVATE_KEY[_PASSWORD]`) et publie `latest.json` ; sans clé, la release n'a pas de manifeste et l'app reste en mise à jour manuelle. Procédure : `docs/RELEASE.md`.
+**Décision.** Le client gardé de `sy-llm::update` interroge le manifeste de la version publiée et sa signature détachée, `latest.json` et `latest.json.sig`. Le client impose HTTPS, une liste fixe d’hôtes GitHub, le contrôle du DNS à chaque redirection, cinq sauts au maximum et des tailles plafonnées. Chaque requête apparaît dans l’audit sous `updater`. La fenêtre fournit uniquement les commandes `check_for_update`, `install_update` et `set_auto_updates`. Elle ne choisit aucune URL.
+
+Quand la clé publique est embarquée dans `crates/sy-llm/update.pub`, le client vérifie les octets du manifeste avant d’interpréter la version, les liens ou les notes. L’installation relit l’offre, exige la version affichée et vérifie aussi la signature du binaire. Sans clé, l’application peut afficher la version disponible et refuse l’installation intégrée. `sy-agents::installer` choisit un nom libre dans le dossier des téléchargements. Sous Linux, l’AppImage reste disponible sans lancement automatique. Sur Mac et Windows, Synapse demande au système d’ouvrir l’installeur puis se ferme.
+
+**Distribution.** Le tag de livraison déclenche la compilation sur trois plateformes. Un seul job réunit les paquets, les trois archives CLI et les inventaires CycloneDX. Il signe les installeurs proposés dans Synapse, le manifeste puis la liste des sommes. Le contrôle Python rapproche les fichiers, les noms et les empreintes. L’exemple Rust `verify_release` applique le même vérificateur de signatures que l’application. Le dernier job contrôle une copie téléchargée du brouillon privé. Les étapes de diffusion sont décrites dans [le guide de livraison](RELEASE.md).
+
+**Conséquences.** `app.updates` vaut `false` par défaut. L’utilisateur peut demander une vérification ponctuelle ou activer une vérification au plus toutes les douze heures. Il termine lui-même l’installation dans l’assistant du système. La signature locale de la candidate macOS sert uniquement aux essais. Les certificats de diffusion, la notarisation et la clé de confiance des mises à jour sont vérifiés séparément.
 
 ---
 
@@ -806,7 +822,7 @@ Ouvrir un *security advisory* privé sur le dépôt GitHub (pas d'issue publique
 
 | Garantie | Mécanisme | Preuve automatisée |
 |---|---|---|
-| Le client HTTP contrôle les connexions de Synapse | Liste blanche fournisseur+hôte+port+schéma, HTTPS hors boucle locale, aucune redirection, DNS filtré et aucun proxy implicite. Voir les options réseau ci-dessous. | Tests de `sy-llm` pour les hôtes déclarés et les redirections. Test du parcours local dans `sy-cli/tests/zero_network.rs`. |
+| Le client HTTP contrôle les connexions de Synapse | Fournisseurs déclarés sans redirection, destinations de capture et de mise à jour revalidées à chaque saut, HTTPS hors boucle locale, DNS filtré et aucun proxy implicite. | Tests de `sy-llm` et scénario local `crates/sy-cli/tests/zero_network.rs`. |
 | Pas de télémétrie ni ressource distante dans l'UI | CSP `connect-src ipc: http://ipc.localhost`, polices système, capabilities minimales (pas de http/shell/fs/updater) | `scripts/check-boundaries.sh` |
 | Clés API protégées | Trousseau OS (`sy-secrets`), écriture seule depuis l'UI, `Secret` non affichable, profil refusé s'il contient une clé | `sy-secrets` tests, `sy-config` `rejects_secret_in_profile`, test CLI `secrets_never_echoed…` |
 | Données sensibles non envoyées | Sensibilité par coffre/dossier/watcher ; `secret` ⇒ fournisseurs locaux uniquement ; dossiers secrets jamais proposés à un LLM cloud ; masquage (clés, IBAN, registre national, JWT, clés privées, cartes Luhn, entropie, motifs utilisateur) ; aperçu exact du prompt | `sy-engine` `secret_vault_never_goes_to_cloud`, `secrets_are_masked_before_sending`, `deterministic_rule_auto_applies_without_llm` |
