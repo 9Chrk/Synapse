@@ -3,6 +3,7 @@
 //   normal  (défaut) 3 coffres (etude, perso, travail), ~300 notes, ~1350 tâches dans tous les états
 //                    (≈ 900 en attente pour ≈ 15 M de tokens, ~90 en cours, ~200 en échec, des revues avec diffs),
 //                    historique, usage/coûts, audit réseau, dossiers suivis, fournisseurs variés.
+//   showcase         Démonstration stable avec une ingestion, deux revues et aucun échec.
 //   empty            Tout vide : 3 coffres sans note, aucune tâche, aucun historique, aucun usage.
 //                    Variante `&vaults=0` : aucun coffre du tout (déclenche l'onboarding).
 //   long             Textes très longs : noms de fichiers de 120 caractères, chemins profonds,
@@ -22,7 +23,7 @@
 // Tout est déterministe (PRNG à graine fixe) ; seuls les horodatages dépendent de l'heure de chargement.
 import type { JobState } from "../generated/JobState";
 
-export type ScenarioId = "normal" | "empty" | "long" | "many" | "errors" | "avalanche";
+export type ScenarioId = "normal" | "showcase" | "empty" | "long" | "many" | "errors" | "avalanche";
 
 export interface ScenarioSpec {
   id: ScenarioId;
@@ -51,6 +52,7 @@ const none: Record<JobState, number> = { queued: 0, running: 0, paused: 0, waiti
 const normalJobs: Record<JobState, number> = { queued: 900, running: 90, paused: 4, waiting_budget: 12, needs_review: 24, applied: 80, failed: 200, cancelled: 6, skipped: 40 };
 
 export const SCENARIOS: Record<ScenarioId, ScenarioSpec> = {
+  showcase: { id: "showcase", notes: 300, jobs: { ...none, queued: 2, running: 1, needs_review: 2, applied: 12 }, long: false, errors: false, empty: false, usage: 36, egress: 16, live: false, burst: false },
   normal: { id: "normal", notes: 300, jobs: normalJobs, long: false, errors: false, empty: false, usage: 600, egress: 400, live: true, burst: false },
   empty: { id: "empty", notes: 0, jobs: none, long: false, errors: false, empty: true, usage: 0, egress: 0, live: false, burst: false },
   long: { id: "long", notes: 300, jobs: { ...normalJobs, queued: 120, running: 12, failed: 40, applied: 30, skipped: 10 }, long: true, errors: false, empty: false, usage: 120, egress: 80, live: true, burst: false },
@@ -69,6 +71,6 @@ export interface ScenarioChoice {
 export function scenarioFromSearch(search: string): ScenarioChoice {
   const q = new URLSearchParams(search);
   const raw = q.get("scenario") ?? "normal";
-  const id = (raw in SCENARIOS ? raw : "normal") as ScenarioId;
+  const id = (Object.hasOwn(SCENARIOS, raw) ? raw : "normal") as ScenarioId;
   return { id, noVaults: id === "empty" && q.get("vaults") === "0" };
 }

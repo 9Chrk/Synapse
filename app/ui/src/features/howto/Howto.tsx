@@ -1,21 +1,25 @@
 import { useEffect, useState } from "react";
 import type { ScreenProps } from "../../nav";
 import { Panel } from "../../components/ui";
-import { HOWTO_STEPS, HOWTO_UI } from "./steps";
+import { howtoContent } from "./steps";
+import { useT } from "../../i18n";
 import "./howto.css";
 
-const STEP_MS = 4500;
+/** Lit la durée de lecture dans les jetons de mouvement. */
+const stepDuration = () => parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--motion-guide-step"));
 const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
 let rememberedStep: number | null = null;
 
 /** Comment ça marche : un fichier avance d'étape en étape (contenu : steps.ts). */
 export function Howto({ go, howtoStep }: ScreenProps) {
+  const { lang } = useT();
+  const { ui: HOWTO_UI, steps: HOWTO_STEPS } = howtoContent(lang);
   const n = HOWTO_STEPS.length;
   const calm = reduced();
   const initial = howtoStep ?? rememberedStep;
   const clampedInitial = initial !== null && initial >= 0 && initial < n ? initial : 0;
   const [i, setI] = useState(clampedInitial);
-  const [playing, setPlaying] = useState(!calm && initial === null);
+  const [playing, setPlaying] = useState(false);
   const step = HOWTO_STEPS[i];
 
   useEffect(() => {
@@ -31,7 +35,7 @@ export function Howto({ go, howtoStep }: ScreenProps) {
 
   useEffect(() => {
     if (!playing || calm) return;
-    const t = setTimeout(() => setI((x) => (x + 1) % n), STEP_MS);
+    const t = setTimeout(() => setI((x) => (x + 1) % n), stepDuration());
     return () => clearTimeout(t);
   }, [playing, calm, i, n]);
 
@@ -47,7 +51,7 @@ export function Howto({ go, howtoStep }: ScreenProps) {
   };
 
   return (
-    <div className="stack stagger howto">
+    <div className="stack howto">
       <Panel title={HOWTO_UI.eyebrow} help="pipeline" tour="howto-track">
         <p className="hint howto-intro">{HOWTO_UI.intro}</p>
         <div className="howto-track" style={{ ["--n" as string]: n, ["--i" as string]: i }}>
@@ -66,6 +70,13 @@ export function Howto({ go, howtoStep }: ScreenProps) {
                   aria-label={`${k + 1}. ${s.title}`}
                   title={s.title}
                   onClick={() => pick(k)}
+                  onKeyDown={(event) => {
+                    const target = event.key === "ArrowRight" ? Math.min(n - 1, k + 1) : event.key === "ArrowLeft" ? Math.max(0, k - 1) : event.key === "Home" ? 0 : event.key === "End" ? n - 1 : null;
+                    if (target === null) return;
+                    event.preventDefault();
+                    pick(target);
+                    event.currentTarget.closest("ol")?.querySelectorAll<HTMLButtonElement>("button")[target]?.focus();
+                  }}
                 >
                   <span className="howto-glyph" aria-hidden="true">
                     {s.glyph}

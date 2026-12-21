@@ -25,10 +25,10 @@ target_path: string,
  */
 bundled_path: string | null, 
 /**
- * Ligne prête à copier quand le dossier cible n'est pas dans le `PATH`.
+ * Dossier à ajouter au Path utilisateur sous Windows, ou commande pour le shell Unix.
  */
 path_hint: string | null, 
 /**
  * Résumé lisible de l'état.
  */
-detail: string, };
+detail: string, can_install: boolean, uses_copy: boolean, };

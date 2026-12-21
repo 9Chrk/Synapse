@@ -1,142 +1,187 @@
 name: Synapse release
-# Déclenché par un tag `sy-v*`. Signature : configurer les secrets listés ci-dessous
-# (sans eux, les installeurs sont produits NON signés).
-#   macOS  : APPLE_CERTIFICATE, APPLE_CERTIFICATE_PASSWORD, APPLE_SIGNING_IDENTITY, APPLE_ID, APPLE_PASSWORD, APPLE_TEAM_ID
-#   Windows: WINDOWS_CERTIFICATE, WINDOWS_CERTIFICATE_PASSWORD (voir docs Tauri « Windows code signing »)
+# Seul le dernier job peut créer un brouillon. Aucune publication automatique.
 on:
   push:
     tags: ["sy-v*"]
 permissions:
-  contents: write
+  contents: read
+concurrency:
+  group: synapse-release-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   verify-version:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Vérifier la cohérence tag / Cargo.toml / tauri.conf.json
-        run: ./scripts/check-release-version.sh "${{ github.ref_name }}"
+        with: { persist-credentials: false }
+      - name: Vérifier les versions, les notes et la clé publique embarquée
+        run: |
+          scripts/check-release-version.sh "$GITHUB_REF_NAME"
+          sh scripts/release-notes.sh "$GITHUB_REF_NAME" > /dev/null
+          grep -Eq '^[[:space:]]*[^#[:space:]]' crates/sy-llm/update.pub || {
+            echo "::error::Configurer la clé publique minisign avant de créer le tag."
+            exit 1
+          }
+      - run: sh scripts/test-release-scripts.sh
+
   build:
     needs: verify-version
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { os: macos-latest, args: "--target universal-apple-darwin", cli_asset: "sy-macos-universal.tar.gz" }
-          - { os: windows-latest, args: "", cli_asset: "sy-windows-x86_64.zip" }
-          - { os: ubuntu-22.04, args: "", cli_asset: "sy-linux-x86_64.tar.gz" }
+          - { os: macos-latest, platform: macos }
+          - { os: windows-latest, platform: windows }
+          - { os: ubuntu-22.04, platform: linux }
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
       - uses: dtolnay/rust-toolchain@stable
-        with: { targets: "${{ matrix.os == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}" }
-      - if: matrix.os == 'ubuntu-22.04'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libdbus-1-dev rpm
       - uses: actions/setup-node@v4
         with: { node-version: 24 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libdbus-1-dev rpm rpm2cpio cpio
       - run: npm --prefix app/ui ci
-      - name: Construire la CLI sy (macOS universal)
-        if: matrix.os == 'macos-latest'
+      - name: Compiler l'application et sa CLI universelle
+        if: runner.os == 'macOS'
+        env: { MACOSX_DEPLOYMENT_TARGET: "11.0" }
         run: |
-          cargo build --release --locked -p sy-cli --target aarch64-apple-darwin
-          cargo build --release --locked -p sy-cli --target x86_64-apple-darwin
-          mkdir -p cli-dist
-          lipo -create target/aarch64-apple-darwin/release/sy target/x86_64-apple-darwin/release/sy -output cli-dist/sy
-          tar -czf "cli-dist/${{ matrix.cli_asset }}" -C cli-dist sy
-      - name: Construire la CLI sy (Linux)
-        if: matrix.os == 'ubuntu-22.04'
-        run: |
-          cargo build --release --locked -p sy-cli
-          mkdir -p cli-dist
-          cp target/release/sy cli-dist/sy
-          tar -czf "cli-dist/${{ matrix.cli_asset }}" -C cli-dist sy
-      - name: Construire la CLI sy (Windows)
-        if: matrix.os == 'windows-latest'
-        shell: pwsh
-        run: |
-          cargo build --release --locked -p sy-cli
-          New-Item -ItemType Directory -Force -Path cli-dist | Out-Null
-          Compress-Archive -Path target\release\sy.exe -DestinationPath "cli-dist\${{ matrix.cli_asset }}" -Force
-      - name: Embarquer sy dans le bundle (macOS universal)
-        if: matrix.os == 'macos-latest'
-        run: sh scripts/prepare-sidecar.sh cli-dist/sy universal-apple-darwin
-      - name: Embarquer sy dans le bundle (Linux)
-        if: matrix.os == 'ubuntu-22.04'
-        run: sh scripts/prepare-sidecar.sh target/release/sy x86_64-unknown-linux-gnu
-      - name: Embarquer sy dans le bundle (Windows)
-        if: matrix.os == 'windows-latest'
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --locked --release -p sy-cli --target aarch64-apple-darwin --target x86_64-apple-darwin
+          /usr/bin/lipo -create target/aarch64-apple-darwin/release/sy target/x86_64-apple-darwin/release/sy -output target/sy
+          sh scripts/prepare-sidecar.sh target/sy universal-apple-darwin
+          cd app/src-tauri
+          ../ui/node_modules/.bin/tauri build --ci --no-bundle --no-sign --target universal-apple-darwin --config tauri.cli.conf.json -- --locked
+      - name: Compiler l'application et sa CLI native
+        if: runner.os != 'macOS'
         shell: bash
-        run: sh scripts/prepare-sidecar.sh target/release/sy.exe x86_64-pc-windows-msvc
-      - uses: tauri-apps/tauri-action@v0
+        run: |
+          sh scripts/prepare-sidecar.sh
+          cd app/src-tauri
+          ../ui/node_modules/.bin/tauri build --ci --no-bundle --no-sign --config tauri.cli.conf.json -- --locked
+      - name: Signer et notariser sur macOS
+        if: runner.os == 'macOS'
+        working-directory: app/src-tauri
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
           APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
           APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
           APPLE_ID: ${{ secrets.APPLE_ID }}
           APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          test -n "$APPLE_CERTIFICATE" && test -n "$APPLE_CERTIFICATE_PASSWORD" || exit 1
+          test -n "$APPLE_SIGNING_IDENTITY" && test -n "$APPLE_ID" || exit 1
+          test -n "$APPLE_PASSWORD" && test -n "$APPLE_TEAM_ID" || exit 1
+          ../ui/node_modules/.bin/tauri bundle --ci --target universal-apple-darwin --bundles app,dmg --config tauri.cli.conf.json
+      - name: Contrôler le bundle macOS et le ticket de notarisation
+        if: runner.os == 'macOS'
+        run: |
+          app=target/universal-apple-darwin/release/bundle/macos/Synapse.app
+          sh scripts/check-macos-app.sh "$app"
+          xcrun stapler validate "$app"
+          spctl --assess --type execute "$app"
+          hdiutil verify target/universal-apple-darwin/release/bundle/dmg/*.dmg
+      - name: Signer et vérifier la CLI, l'application et le MSI Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
           WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
           WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-        with:
-          projectPath: app/src-tauri
-          tauriScript: ../ui/node_modules/.bin/tauri
-          tagName: ${{ github.ref_name }}
-          releaseName: "Synapse ${{ github.ref_name }}"
-          releaseDraft: true
-          args: ${{ matrix.args }} --config tauri.cli.conf.json
-      - name: Signer l'installeur et écrire le fragment de mise à jour (ADR 0009)
+        run: ./scripts/bundle-windows.ps1
+      - name: Assembler les trois paquets Linux
+        if: runner.os == 'Linux'
+        working-directory: app/src-tauri
+        run: ../ui/node_modules/.bin/tauri bundle --ci --bundles appimage,deb,rpm --config tauri.cli.conf.json
+      - name: Essayer le binaire autonome dans un profil vierge
+        if: runner.os != 'macOS'
         shell: bash
+        run: |
+          cli=target/release/sy
+          if [[ "$RUNNER_OS" == Windows ]]; then cli+=.exe; fi
+          node scripts/test-bundled-cli.mjs "$cli"
+      - name: Extraire les paquets et tester les exécutables livrés
+        if: runner.os != 'macOS'
+        shell: bash
+        env: { PLATFORM: "${{ matrix.platform }}" }
+        run: python -B scripts/check_native_packages.py "$PLATFORM" --signed
+      - name: Préparer uniquement les fichiers attendus
+        shell: bash
+        env: { PLATFORM: "${{ matrix.platform }}" }
+        run: python -B scripts/stage_release.py "$PLATFORM" "${GITHUB_REF_NAME#sy-v}" target dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle-${{ matrix.platform }}
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  assemble:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: bundle-*
+          merge-multiple: true
+          path: dist
+      - name: Créer les trois inventaires CycloneDX et les notes
+        run: |
+          sh scripts/release-notes.sh "$GITHUB_REF_NAME" > notes.md
+          npm --prefix app/ui ci
+          npm --prefix app/ui sbom --sbom-format=cyclonedx --omit=dev > dist/synapse-ui.cdx.json
+          cargo install cargo-cyclonedx --locked --version 0.5.10
+          cargo cyclonedx --format json --spec-version 1.6 --target all --all --override-filename release-inventory
+          git diff --exit-code -- Cargo.lock
+          cp crates/sy-cli/release-inventory.json dist/sy-cli.cdx.json
+          cp app/src-tauri/release-inventory.json dist/synapse-app.cdx.json
+      - name: Signer les installeurs, le manifeste puis les sommes
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: bash scripts/sign-release.sh
+      - name: Vérifier l'ensemble et calculer les manifestes Homebrew et Winget
         run: |
-          mkdir -p update
-          case "${{ matrix.os }}" in
-            macos-latest) f=$(ls target/universal-apple-darwin/release/bundle/dmg/*.dmg | head -1); keys="darwin-aarch64 darwin-x86_64" ;;
-            windows-latest) f=$(ls target/release/bundle/msi/*.msi | head -1); keys="windows-x86_64" ;;
-            *) f=$(ls target/release/bundle/appimage/*.AppImage | head -1); keys="linux-x86_64" ;;
-          esac
-          code=0
-          sh scripts/update-manifest.sh fragment "$f" "${{ github.ref_name }}" $keys > "update/${{ matrix.os }}.json" || code=$?
-          if [ "$code" = 3 ]; then rm -f "update/${{ matrix.os }}.json"; echo "pas de clé de signature : pas de mise à jour automatique pour cette release"; elif [ "$code" != 0 ]; then exit "$code"; fi
+          sh scripts/check-release-assets.sh dist "$GITHUB_REF_NAME" --signed
+          version=${GITHUB_REF_NAME#sy-v}
+          sh scripts/package-manifests.sh "$GITHUB_REF_NAME" "dist/Synapse_${version}_universal.dmg" "dist/Synapse_${version}_x64_en-US.msi" manifests
       - uses: actions/upload-artifact@v4
         with:
-          name: update-${{ matrix.os }}
-          path: update/
-          if-no-files-found: ignore
-      - name: Publier l'archive CLI sy dans la release
-        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
-        run: gh release upload "${{ github.ref_name }}" "cli-dist/${{ matrix.cli_asset }}" --clobber
-  update-manifest:
-    needs: build
+          name: distribution-manifests
+          path: manifests/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distribution-verified
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    needs: assemble
     runs-on: ubuntu-latest
+    permissions: { contents: write }
     steps:
       - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: dtolnay/rust-toolchain@stable
       - uses: actions/download-artifact@v4
-        with: { pattern: "update-*", path: update, merge-multiple: true }
-      - name: Publier latest.json (mises à jour signées, ADR 0009)
-        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
+        with: { name: distribution-verified, path: dist }
+      - run: |
+          sh scripts/check-release-assets.sh dist "$GITHUB_REF_NAME" --signed
+          sh scripts/release-notes.sh "$GITHUB_REF_NAME" > notes.md
+      - name: Créer le brouillon et relire les fichiers effectivement déposés
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          ls update/*.json >/dev/null 2>&1 || { echo "aucun fragment signé : pas de latest.json"; exit 0; }
-          gh release view "${{ github.ref_name }}" --json body -q .body > notes.md || echo "" > notes.md
-          version=$(echo "${{ github.ref_name }}" | sed 's/^[^0-9]*//')
-          sh scripts/update-manifest.sh merge "$version" notes.md update/*.json > latest.json
-          gh release upload "${{ github.ref_name }}" latest.json --clobber
-  checksums-sbom:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: SBOM (CycloneDX)
-        run: |
-          cargo install cargo-cyclonedx --locked
-          cargo cyclonedx --format json
-      - name: Checksums des assets & SBOM
-        env: { GH_TOKEN: "${{ secrets.GITHUB_TOKEN }}" }
-        run: |
-          mkdir -p dl sbom
-          gh release download "${{ github.ref_name }}" -D dl
-          find crates app/src-tauri -name '*.cdx.json' -exec cp {} sbom/ \;
-          cp sbom/*.cdx.json dl/ 2>/dev/null || true
-          (cd dl && sha256sum * > SHA256SUMS)
-          gh release upload "${{ github.ref_name }}" dl/SHA256SUMS sbom/*.cdx.json --clobber
+          gh release create "$GITHUB_REF_NAME" dist/* --draft --verify-tag --title "Synapse ${GITHUB_REF_NAME#sy-v}" --notes-file notes.md
+          gh release download "$GITHUB_REF_NAME" --dir retrieved
+      - run: sh scripts/check-release-assets.sh retrieved "$GITHUB_REF_NAME" --signed

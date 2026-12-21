@@ -264,8 +264,8 @@ function docPools(): Record<string, Doc[]> {
   const filtered = etude.filter((d) => !(d.course?.dir.includes("F114") && (d.name === "Cours1.pdf" || d.name === "Cours10.pdf")));
   return {
     etude: filtered,
-    perso: PERSO_DOCS.map((n) => ({ name: n, path: `/Users/Jawad/Documents/Scans/${n}`, chapter: n.replace(/\.\w+$/, ""), course: null, vault: "perso" })),
-    travail: TRAVAIL_DOCS.map((n) => ({ name: n, path: `/Users/Jawad/Documents/Travail/${n}`, chapter: n.replace(/\.\w+$/, ""), course: null, vault: "travail" })),
+    perso: PERSO_DOCS.map((n) => ({ name: n, path: `/Users/demo/Documents/Scans/${n}`, chapter: n.replace(/\.\w+$/, ""), course: null, vault: "perso" })),
+    travail: TRAVAIL_DOCS.map((n) => ({ name: n, path: `/Users/demo/Documents/Travail/${n}`, chapter: n.replace(/\.\w+$/, ""), course: null, vault: "travail" })),
   };
 }
 
@@ -302,7 +302,7 @@ export const BURST_NAMES = [...Array.from({ length: 15 }, (_, i) => `Cours${i + 
 /** Transforme les premiers jobs en échec en rafale d'échecs consécutifs, les plus récents de la liste. */
 function applyBurst(jobs: Job[], meta: Map<string, JobMeta>, now: number): void {
   const f114 = COURSES[0];
-  const base = "/Users/Jawad/Documents/ULB - Sciences Informatiques/BA1/MATH/F114 Mathématiques Q2";
+  const base = "/Users/demo/Documents/ULB - Sciences Informatiques/BA1/MATH/F114 Mathématiques Q2";
   // Aucune tâche (en cours ou autre) ne doit être plus récente que la rafale (< 30 s).
   for (const j of jobs) if (j.state !== "failed" && Date.parse(j.updated_at) > now - 60_000) j.updated_at = iso(now - 60_000 - (hashStr(j.id) % 300_000));
   const failed = jobs.filter((j) => j.state === "failed");
@@ -337,8 +337,8 @@ export function buildJobs(spec: ScenarioSpec, r: Rng, now: number): { jobs: Job[
   const order = shuffle(r, states);
   const f114 = COURSES[0];
   const specials: Doc[] = [
-    { name: "Cours1.pdf", path: "/Users/Jawad/Documents/ULB - Sciences Informatiques/BA1/MATH/F114 Mathématiques Q2/Cours1.pdf", chapter: f114.chapters[0], course: f114, vault: "etude" },
-    { name: "Cours10.pdf", path: "/Users/Jawad/Documents/ULB - Sciences Informatiques/BA1/MATH/F114 Mathématiques Q2/Cours10.pdf", chapter: f114.chapters[9], course: f114, vault: "etude" },
+    { name: "Cours1.pdf", path: "/Users/demo/Documents/ULB - Sciences Informatiques/BA1/MATH/F114 Mathématiques Q2/Cours1.pdf", chapter: f114.chapters[0], course: f114, vault: "etude" },
+    { name: "Cours10.pdf", path: "/Users/demo/Documents/ULB - Sciences Informatiques/BA1/MATH/F114 Mathématiques Q2/Cours10.pdf", chapter: f114.chapters[9], course: f114, vault: "etude" },
   ];
   let specialIdx = 0;
   const pendingStates: JobState[] = ["queued", "running", "paused", "waiting_budget"];
@@ -383,6 +383,7 @@ export function buildJobs(spec: ScenarioSpec, r: Rng, now: number): { jobs: Job[
     const created = updated - (state === "queued" ? 0 : int(r, 1, 90) * MIN);
     let lastError: string | null = null;
     let stage = pick(r, STAGE_FOR[state]);
+    if (spec.id === "showcase" && state === "running") stage = "distill";
     let attempts = 0;
     if (state === "failed") {
       const f = special ? (doc.name === "Cours1.pdf" ? failureFor(() => 0, doc.name, doc.path, vaultId) : failureFor(() => 0.2, doc.name, doc.path, vaultId)) : failureFor(r, doc.name, doc.path, vaultId);
@@ -553,6 +554,23 @@ export function historyEntryFor(w: World, job: Job, plan: WritePlan, r: Rng): Hi
   return { job_id: job.id, source_name: job.source.name, state: "applied", updated_at: job.updated_at, vault_id: plan.vault, vault_name: vaultName, last_error: null, files };
 }
 
+/** L'historique montre aussi les fins sans écriture, sans leur attribuer de faux fichiers. */
+export function historyRows(w: World): HistoryEntry[] {
+  const applied = new Map(w.history.map((entry) => [entry.job_id, entry]));
+  return w.jobs.filter((job) => ["applied", "skipped", "failed", "cancelled"].includes(job.state))
+    .sort((a, b) => b.updated_at.localeCompare(a.updated_at))
+    .map((job) => {
+      const entry = applied.get(job.id);
+      if (job.state === "applied" && entry) return { ...entry, updated_at: job.updated_at };
+      const path = w.profile.vaults.find((v) => v.id === job.vault)?.path;
+      return {
+        job_id: job.id, source_name: job.source.name, state: job.state, updated_at: job.updated_at,
+        vault_id: job.vault, vault_name: path?.split("/").pop() ?? job.vault, last_error: job.last_error, files: [],
+      };
+    });
+}
+
+/** Crée les pièces justificatives des écritures de démonstration. */
 export function buildHistory(w: World): HistoryEntry[] {
   const r = mulberry32(777);
   return w.jobs

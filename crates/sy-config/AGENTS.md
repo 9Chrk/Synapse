@@ -32,3 +32,7 @@
 - `normalize_vault_path` : `~/…` sous le dossier personnel, répare la saisie `~/Users/moi/…`.
 
 **Presets embarqués** (`build.rs`, `presets.rs`) : tous les fichiers de `presets/` sont embarqués à la compilation via `EMBEDDED_PRESETS`. Résolution à 3 niveaux (`read_preset`, `list_presets`) : `<config>/presets/` (`PresetOrigin::User`) > dossier disque (`PresetOrigin::Disk`) > binaire (`PresetOrigin::Embedded`). `presets_source_summary` alimente `sy doctor`.
+
+**Budget** — Les plafonds monétaires doivent être finis et positifs ou nuls. Appliquer la même validation aux éditions TOML, au questionnaire et à la CLI.
+
+**Concurrence** — `save_checked_with` vérifie l’empreinte sur disque sous verrou avant d’appeler la préparation. Une préparation refusée laisse le profil sur disque intact. Ne pas reprendre le verrou de ce profil dans la fonction de préparation.

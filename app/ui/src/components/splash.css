@@ -1,87 +1,32 @@
-/* ---------- splash (écran de démarrage : diamant taillé + journal de boot) */
+/* Le journal avance uniquement au rythme de l’initialisation effective. */
 .splash {
-  --splash-ease: cubic-bezier(0.32, 0.72, 0, 1);
   position: fixed;
   inset: 0;
   z-index: 50;
   display: grid;
   place-items: center;
+  overflow: auto;
   background: var(--bg);
+  isolation: isolate;
+  transition: opacity var(--motion-base) var(--ease-exit);
 }
-/* sortie sobre : un fondu, le diamant recule légèrement (voir .splash-stage) */
-.splash.out { pointer-events: none; animation: splash-veil 420ms var(--splash-ease) forwards; }
-@keyframes splash-veil { 0% { opacity: 1; } 35% { opacity: 1; } 100% { opacity: 0; } }
-
-.splash-stage {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--space-4);
-  transition: transform 560ms var(--splash-ease), opacity 360ms var(--ease-out), filter 460ms var(--splash-ease);
-}
-.splash.out .splash-stage { transform: scale(0.96); opacity: 0; }
-
-.splash-mark {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 112px;
-  height: 112px;
-}
-.splash-aura {
-  position: absolute;
-  inset: -12px;
-  border-radius: 50%;
-  background: radial-gradient(circle, color-mix(in srgb, var(--signal) 34%, transparent) 0%, transparent 68%);
-  opacity: calc(0.28 + 0.72 * var(--boot, 0));
-  transform: scale(calc(0.86 + 0.22 * var(--boot, 0)));
-  transition: opacity 280ms var(--splash-ease), transform 360ms var(--splash-ease);
-}
-.splash-mark .logo-synapse {
-  position: relative;
-  filter: drop-shadow(0 8px 24px color-mix(in srgb, var(--signal) 30%, transparent));
-}
-
-.splash-name {
-  font: 600 18px/1 var(--font-ui);
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--fg);
-  padding-left: 0.14em;
-}
-
-/* journal : vraies étapes, horodatées depuis l'ouverture */
+.splash.out { pointer-events: none; opacity: 0; }
+.splash-stage { max-width: 100%; padding: var(--space-6); display: grid; justify-items: center; gap: var(--space-4); }
+.splash-name { font: 600 var(--font-size-xl)/var(--line-height-xl) var(--font-sans); letter-spacing: var(--letter-spacing-title); }
 .splash-log {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  width: 320px;
-  min-height: calc(5 * 18px);
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font: 12px/16px var(--font-mono);
-  color: var(--fg-faint);
-}
-.splash-log li {
   display: grid;
-  grid-template-columns: 7.5ch 1.6ch 1fr auto;
-  gap: 0 8px;
-  animation: splash-line 260ms var(--splash-ease) both;
+  gap: var(--space-2);
+  width: min(var(--size-preview), 85vw);
+  min-height: var(--size-plot);
+  align-content: start;
+  list-style: none;
+  padding: var(--space-4) 0;
+  margin: 0;
+  color: var(--text-muted);
+  font: var(--font-size-xs)/var(--line-height-sm) var(--font-mono);
 }
-.splash-log .ts { font-variant-numeric: tabular-nums; }
-.splash-log .in { text-align: right; }
-.splash-log li.done { color: var(--fg-muted); }
-.splash-log li.done .st { color: var(--fg-faint); }
-.splash-log li.cur { color: var(--fg); }
-.splash-log li.cur .st { color: var(--signal); }
-.splash-log li.ok { color: var(--fg); }
-.splash-log li.ok .st { color: var(--signal); }
-.splash-log .caret { display: inline-block; width: 0.6ch; height: 11px; vertical-align: -1px; background: currentColor; animation: splash-caret 1s steps(1) infinite; }
-@keyframes splash-line { from { opacity: 0; transform: translateY(4px); } }
-@keyframes splash-caret { 50% { opacity: 0; } }
-
-@media (prefers-reduced-motion: reduce) {
-  .splash, .splash-stage, .splash.out, .splash.out .splash-stage { transition: none; animation: none; transform: none; filter: none; }
-  .splash-log li, .splash-log .caret { animation: none; }
-}
+.splash-log li { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: var(--space-3); }
+.splash-log .cur, .splash-log .ok { color: var(--text); }
+.splash-log .cur .st { color: var(--accent); }
+.splash-log .ok .st { color: var(--success); }
+.splash-log .caret { display: inline-block; height: 1em; width: var(--border-width-indicator); background: currentColor; animation: pulse var(--motion-send) infinite; }

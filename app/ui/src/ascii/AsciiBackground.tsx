@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { SceneState } from "./engine";
 import { onFx } from "./bus";
+import { startCanvasWorker, stopOnCanvasError } from "./canvasWorker";
 import { normalizeRects, sameRects, type Rect } from "./mask";
 
 /** Éléments dont le survol fait réagir les glyphes (aura autour du contour). */
@@ -31,11 +32,6 @@ export function AsciiBackground({ state, enabled, suspended = false }: { state: 
   useEffect(() => {
     const host = ref.current;
     if (!enabled || !host || typeof Worker === "undefined" || !("transferControlToOffscreen" in HTMLCanvasElement.prototype)) return;
-    // Un canvas neuf par montage : un canvas ne peut être transféré qu'une fois.
-    const el = document.createElement("canvas");
-    host.appendChild(el);
-    const w = new Worker(new URL("./worker.ts", import.meta.url), { type: "module" });
-    worker.current = w;
     const colors = () => {
       const c = getComputedStyle(document.documentElement);
       return {
@@ -44,23 +40,20 @@ export function AsciiBackground({ state, enabled, suspended = false }: { state: 
         hot2: c.getPropertyValue("--glyph-hot2").trim() || "#fff",
       };
     };
-    const off = el.transferControlToOffscreen();
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
     const dark = window.matchMedia("(prefers-color-scheme: dark)");
-    w.postMessage(
-      {
-        type: "init",
-        canvas: off,
-        width: window.innerWidth,
-        height: window.innerHeight,
-        dpr: maxDpr(),
-        visible: !document.hidden && !suspendedRef.current,
-        reducedMotion: reduced.matches,
-        ...colors(),
-        font: getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim() || "monospace",
-      },
-      [off],
-    );
+    const layer = startCanvasWorker(host, () => new Worker(new URL("./worker.ts", import.meta.url), { type: "module" }), {
+      width: window.innerWidth,
+      height: window.innerHeight,
+      dpr: maxDpr(),
+      visible: !document.hidden && !suspendedRef.current,
+      reducedMotion: reduced.matches,
+      ...colors(),
+      font: getComputedStyle(document.documentElement).getPropertyValue("--font-mono").trim() || "monospace",
+    });
+    if (!layer) return;
+    const w = layer.worker;
+    worker.current = w;
     let onBattery = false;
     let disposed = false;
     let removeBatteryListener: (() => void) | undefined;
@@ -192,7 +185,7 @@ export function AsciiBackground({ state, enabled, suspended = false }: { state: 
       theme();
       mask();
     });
-    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme", "data-material"] });
+    themeObs.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
     // Mesure (DevTools / tests headless) : coût par image du Worker, en ms.
     const win = window as Window & { __syAsciiStats?: () => Promise<unknown> };
     win.__syAsciiStats = () =>
@@ -206,7 +199,7 @@ export function AsciiBackground({ state, enabled, suspended = false }: { state: 
         w.postMessage({ type: "stats" });
       });
     syncVisibility.current = vis;
-    return () => {
+    return stopOnCanvasError(layer, () => {
       disposed = true;
       syncVisibility.current = null;
       removeBatteryListener?.();
@@ -227,10 +220,8 @@ export function AsciiBackground({ state, enabled, suspended = false }: { state: 
       ro.disconnect();
       document.removeEventListener("animationend", mask, true);
       unFx();
-      w.terminate();
       worker.current = null;
-      el.remove();
-    };
+    });
   }, [enabled]);
 
   useEffect(() => {
@@ -245,7 +236,6 @@ export function AsciiBackground({ state, enabled, suspended = false }: { state: 
   return (
     <>
       <div ref={ref} className="ascii-bg" aria-hidden="true" style={suspended ? { display: "none" } : undefined} />
-      <div className="vignette" aria-hidden="true" style={suspended ? { display: "none" } : undefined} />
     </>
   );
 }

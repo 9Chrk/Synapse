@@ -3,49 +3,35 @@ import { useSy, type FeedItem } from "../store";
 import { Icon, type IconName } from "./Icon";
 import { useNotifications } from "../features/notifications/NotificationsProvider";
 import { MAX_TOASTS } from "../features/notifications/burst";
+import { frT, useT, type TFn } from "../i18n";
 
 const ICON: Record<FeedItem["level"], IconName> = { ok: "ok", error: "error", warn: "warn", info: "info" };
-const hhmm = (at: number) => new Date(at).toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
-
-/** Durée d'un tour du ticker (s) : lent et lisible, ~14 s par entrée, jamais moins de 90 s. */
-export const tickerDuration = (n: number) => Math.max(90, n * 14);
+/** Heure courte « 14:05 » dans la locale de l'interface. */
+const hhmm = (at: number, locale = "fr-FR") => new Date(at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
 
 /** Libellé du segment fixe de la barre d'état : « 208 échecs · voir » (null si 0). */
-export const failSegment = (n: number): string | null => (n > 0 ? `${n} ${n > 1 ? "échecs" : "échec"} · voir` : null);
+export const failSegment = (n: number, t: TFn = frT): string | null => (n > 0 ? t(n > 1 ? "shell.failSegMany" : "shell.failSegOne", { n }) : null);
 
-/**
- * Barre d'état : un segment fixe « N échecs · voir » (ouvre le tiroir), puis le journal
- * (info / ok uniquement) qui défile. Monochrome et atténué : aucune erreur brute ici.
- */
+/** Dernier événement utile et accès permanent aux échecs, sans erreur brute ni défilement. */
 export function Ticker() {
-  const { feed, status } = useSy();
+  const { t, locale } = useT();
+  const { feed, status, globalPaused } = useSy();
   const { failures, openCenter } = useNotifications();
-  const items = feed.filter((f) => f.level === "info" || f.level === "ok").slice(0, 14);
-  const idle = items.length === 0;
-  const seg = failSegment(failures);
+  const item = feed.find((f) => f.level === "info" || f.level === "ok");
+  const seg = failSegment(failures, t);
+  const running = status?.counts.running ?? 0;
+  const queued = status?.counts.queued ?? 0;
+  const state = !status ? t("shell.connecting") : globalPaused ? t("shell.pauseOn")
+    : running || queued ? t("shell.activeJobs", { running, queued }) : t("shell.idle");
   return (
-    <footer className={`ticker${idle ? " is-idle" : ""}`} aria-label="Journal en direct">
+    <footer className={`ticker${item ? "" : " is-idle"}`} aria-label={t("shell.liveLog")}>
       {seg && (
         <button className="ticker-fail" onClick={() => openCenter(undefined, "error")}>
           <span aria-hidden="true">⨯</span> {seg}
         </button>
       )}
       <div className="ticker-roll">
-        <div className="ticker-track" style={{ ["--ticker-dur" as string]: `${tickerDuration(items.length)}s` }}>
-          {idle ? (
-            <span>
-              <b>·</b>
-              {status ? `veille · ${status.vaults.length} coffre(s) · ${status.providers.length} modèle(s) · rien en cours` : "connexion au cœur…"}
-            </span>
-          ) : (
-            items.map((f) => (
-              <span key={f.at + f.text}>
-                <b>·</b>
-                {hhmm(f.at)} {f.text}
-              </span>
-            ))
-          )}
-        </div>
+        {item ? <span title={item.text}>{hhmm(item.at, locale)} {item.text}</span> : state}
       </div>
     </footer>
   );
@@ -53,6 +39,7 @@ export function Ticker() {
 
 /** Notifications éphémères : uniquement retours courts d'actions réussies (les erreurs et blocages vivent dans le tiroir Notifications). */
 export function Toasts() {
+  const { t } = useT();
   const { feed } = useSy();
   const { flash, dismissFlash, holdToasts } = useNotifications();
   const [, setTick] = useState(0);
@@ -82,16 +69,16 @@ export function Toasts() {
           <span className="toast-body">{flash.text}</span>
           {flash.undo && (
             <button className="toast-act" onClick={flash.undo}>
-              Annuler
+              {t("common.cancel")}
             </button>
           )}
-          <button className="toast-close" aria-label="Fermer" onClick={dismissFlash}>
+          <button className="toast-close" aria-label={t("common.close")} onClick={dismissFlash}>
             ×
           </button>
         </div>
       )}
       {live.slice(0, room).map((f) => (
-        <div key={f.at + f.text} className={`toast toast-${f.level}`}>
+        <div key={f.appliedJob ?? f.at + f.text} className={`toast toast-${f.level}`}>
           <Icon name={ICON[f.level]} size={16} className="glyph" />
           <span className="toast-body">{f.text}</span>
           {f.action && (

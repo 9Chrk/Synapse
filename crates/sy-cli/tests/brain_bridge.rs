@@ -51,12 +51,12 @@ HOOKS='format synapse guards'\n",
     let agent = profile.vault("agent").expect("coffre agent");
     assert_eq!(agent.policy, ReviewPolicy::Auto);
     assert!(agent.git_backup);
-    assert_eq!(agent.path, user_home.join("Coffres/AgentVault").display().to_string());
+    assert_eq!(Path::new(&agent.path), user_home.join("Coffres/AgentVault"));
 
     let personal = profile.vault("personal").expect("coffre personal");
     assert_eq!(personal.policy, ReviewPolicy::Review);
     assert!(!personal.git_backup);
-    assert_eq!(personal.path, user_home.join("Coffres/PersonalVault").display().to_string());
+    assert_eq!(Path::new(&personal.path), user_home.join("Coffres/PersonalVault"));
 }
 
 #[test]

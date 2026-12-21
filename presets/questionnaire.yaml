@@ -9,6 +9,7 @@
 
 - id: vault_path
   question: "Où se trouve ton coffre Obsidian ? (existant, ou dossier à créer)"
+  question_en: "Where is your Obsidian vault? (an existing folder or one to create)"
   kind: path
   default: "~/Obsidian/Main"
   effects:
@@ -16,61 +17,76 @@
 
 - id: usage
   question: "À quoi va servir ton coffre principalement ?"
+  question_en: "What will you mostly use your vault for?"
   kind: multi
   options:
-    - { id: cours,     label: "Cours / études",           effects: [{ preset: profiles/etudiant.toml }] }
-    - { id: dev,       label: "Mémoire technique de dev", effects: [{ preset: profiles/dev.toml }] }
-    - { id: recherche, label: "Recherche / lectures",     effects: [{ preset: profiles/chercheur.toml }] }
-    - { id: perso,     label: "Vie perso / admin",        effects: [{ preset: profiles/perso.toml }] }
-    - { id: pro,       label: "Travail / réunions / clients", effects: [{ preset: profiles/pro.toml }] }
-    - { id: veille,    label: "Lecture / veille (articles, newsletters)", effects: [{ preset: profiles/veille.toml }] }
-    - { id: journal,   label: "Journal du quotidien",     effects: [{ preset: profiles/journal.toml }] }
-    - { id: recettes,  label: "Recettes de cuisine",      effects: [{ preset: profiles/recettes.toml }] }
+    - { id: cours,     label: "Cours / études", label_en: "Courses and study",           effects: [{ preset: profiles/etudiant.toml }] }
+    - { id: dev,       label: "Mémoire technique de dev", label_en: "Developer knowledge base", effects: [{ preset: profiles/dev.toml }] }
+    - { id: recherche, label: "Recherche / lectures", label_en: "Research and reading",     effects: [{ preset: profiles/chercheur.toml }] }
+    - { id: perso,     label: "Vie perso / admin", label_en: "Personal records and admin",        effects: [{ preset: profiles/perso.toml }] }
+    - { id: pro,       label: "Travail / réunions / clients", label_en: "Work, meetings and clients", effects: [{ preset: profiles/pro.toml }] }
+    - { id: veille,    label: "Lecture / veille (articles, newsletters)", label_en: "Reading list and newsletters", effects: [{ preset: profiles/veille.toml }] }
+    - { id: journal,   label: "Journal du quotidien", label_en: "Daily journal",     effects: [{ preset: profiles/journal.toml }] }
+    - { id: recettes,  label: "Recettes de cuisine", label_en: "Recipes",      effects: [{ preset: profiles/recettes.toml }] }
 
 - id: structure
   question: "Quelle organisation de dossiers veux-tu ?"
+  question_en: "How would you like to organise your folders?"
   kind: single
   default: keep
   options:
-    - { id: para,   label: "PARA (Projets, Domaines, Ressources, Archives)", effects: [{ preset: profiles/para.toml }] }
-    - { id: zettel, label: "Zettelkasten (notes atomiques)",                 effects: [{ preset: profiles/zettel.toml }] }
-    - { id: johnny, label: "Johnny.Decimal (10-19, 20-29…)",                 effects: [{ preset: profiles/johnny.toml }] }
-    - { id: keep,   label: "Garde la mienne (détection automatique des dossiers)" }
+    - { id: para,   label: "PARA (Projets, Domaines, Ressources, Archives)", label_en: "PARA (Projects, Areas, Resources, Archives)", effects: [{ preset: profiles/para.toml }] }
+    - { id: zettel, label: "Zettelkasten (notes atomiques)", label_en: "Zettelkasten (atomic notes)",                 effects: [{ preset: profiles/zettel.toml }] }
+    - { id: johnny, label: "Johnny.Decimal (10-19, 20-29…)", label_en: "Johnny.Decimal (10–19, 20–29…)",                 effects: [{ preset: profiles/johnny.toml }] }
+    - { id: keep,   label: "Garde la mienne (détection automatique des dossiers)", label_en: "Keep my folders (detect them automatically)" }
 
 - id: llm_mode
   question: "Quel moteur d'IA veux-tu utiliser ?"
+  question_en: "Which AI engine would you like to use?"
   kind: single
   default: local
   options:
-    - { id: local, label: "100 % local (Ollama…) — rien ne sort", effects: [{ preset: providers/ollama.toml }, { set: { "llm.policy": "local_only" } }] }
-    - { id: api,   label: "Clé API (Anthropic, OpenAI, Mistral…)" }
-    - { id: agent, label: "Mon agent CLI (Claude Code, Codex, Gemini…)" }
-    - { id: none,  label: "Pas d'IA : classement par règles seulement", effects: [{ set: { "llm.policy": "off" } }] }
+    - { id: local, label: "100 % local (Ollama…) — rien ne sort", label_en: "Local only (Ollama) — nothing leaves your computer", effects: [{ preset: providers/ollama.toml }, { set: { "llm.policy": "local_only" } }] }
+    - { id: api,   label: "Clé API (Anthropic, OpenAI, Mistral…)", label_en: "API key (Anthropic, OpenAI, Mistral…)" }
+    - { id: agent, label: "Mon agent CLI (Claude Code, Codex, Gemini…)", label_en: "My CLI agent (Claude Code, Codex, Gemini…)" }
+    - { id: none,  label: "Pas d'IA : classement par règles seulement", label_en: "No AI — organise using rules only", effects: [{ set: { "llm.policy": "off" } }] }
   next: { api: api_provider, agent: agent_choice, local: local_model }
 
 - id: api_provider
   question: "Quel fournisseur API ? (la clé sera demandée ensuite et rangée dans le trousseau)"
+  question_en: "Which API provider? (you will save your key in the system keychain later)"
   kind: single
   only_if: "llm_mode=api"
   options:
-    - { id: anthropic,  label: "Anthropic",  effects: [{ preset: providers/anthropic.toml }] }
-    - { id: openai,     label: "OpenAI",     effects: [{ preset: providers/openai.toml }] }
-    - { id: mistral,    label: "Mistral",    effects: [{ preset: providers/mistral.toml }] }
-    - { id: openrouter, label: "OpenRouter", effects: [{ preset: providers/openrouter.toml }] }
-  next: { anthropic: sensitivity, openai: sensitivity, mistral: sensitivity, openrouter: sensitivity }
+    - { id: anthropic,  label: "Anthropic", label_en: "Anthropic",  effects: [{ preset: providers/anthropic.toml }] }
+    - { id: openai,     label: "OpenAI", label_en: "OpenAI",     effects: [{ preset: providers/openai.toml }] }
+    - { id: mistral,    label: "Mistral", label_en: "Mistral",    effects: [{ preset: providers/mistral.toml }] }
+    - { id: openrouter, label: "OpenRouter", label_en: "OpenRouter", effects: [{ preset: providers/openrouter.toml }] }
+
+- id: api_model
+  question: "Quel modèle veux-tu utiliser ?"
+  question_en: "Which model would you like to use?"
+  kind: text
+  only_if: "llm_mode=api"
+  help: "Indique l’identifiant exact donné par le fournisseur. Tu ajouteras la clé API séparément dans Modèles."
+  help_en: "Enter the exact model ID from your provider. You will add the API key separately in Models."
+  effects:
+    - set: { "providers.{{choice:api_provider}}.model_fast": "{{model}}" }
 
 - id: agent_choice
   question: "Quel agent CLI ? (il doit déjà être installé et connecté)"
+  question_en: "Which CLI agent? (it must already be installed and signed in)"
   kind: single
   only_if: "llm_mode=agent"
   options:
-    - { id: claude, label: "Claude Code", effects: [{ preset: providers/claude-cli.toml }] }
-    - { id: codex,  label: "Codex",       effects: [{ preset: providers/codex-cli.toml }] }
-    - { id: gemini, label: "Gemini CLI",  effects: [{ preset: providers/gemini-cli.toml }] }
+    - { id: claude, label: "Claude Code", label_en: "Claude Code", effects: [{ preset: providers/claude-cli.toml }] }
+    - { id: codex,  label: "Codex", label_en: "Codex",       effects: [{ preset: providers/codex-cli.toml }] }
+    - { id: gemini, label: "Gemini CLI", label_en: "Gemini CLI",  effects: [{ preset: providers/gemini-cli.toml }] }
   next: { claude: sensitivity, codex: sensitivity, gemini: sensitivity }
 
 - id: local_model
   question: "Quel modèle local utiliser ? (doit être installé dans Ollama)"
+  question_en: "Which local model? (it must be installed in Ollama)"
   kind: text
   only_if: "llm_mode=local"
   default: "qwen2.5:7b"
@@ -79,49 +95,55 @@
 
 - id: sensitivity
   question: "Par défaut, tes notes sont plutôt…"
+  question_en: "How private are your notes by default?"
   kind: single
   default: private
   help: "« secret » = ne quitte jamais la machine (LLM local uniquement)."
+  help_en: "Secret notes never leave your computer. Only a local model can process them."
   options:
-    - { id: public,  label: "Publiques (rien de sensible)", effects: [{ set: { "vaults.main.sensitivity": "public" } }] }
-    - { id: private, label: "Privées (cloud autorisé après masquage des secrets)", effects: [{ set: { "vaults.main.sensitivity": "private" } }] }
-    - { id: secret,  label: "Secrètes (100 % local)", effects: [{ set: { "vaults.main.sensitivity": "secret" } }] }
+    - { id: public,  label: "Publiques (rien de sensible)", label_en: "Public (no sensitive content)", effects: [{ set: { "vaults.main.sensitivity": "public" } }] }
+    - { id: private, label: "Privées (cloud autorisé après masquage des secrets)", label_en: "Private (cloud allowed after secrets are masked)", effects: [{ set: { "vaults.main.sensitivity": "private" } }] }
+    - { id: secret,  label: "Secrètes (100 % local)", label_en: "Secret (local only)", effects: [{ set: { "vaults.main.sensitivity": "secret" } }] }
 
 - id: automation
   question: "Quel niveau d'automatisation ?"
+  question_en: "How much would you like to automate?"
   kind: single
   default: review
   options:
-    - { id: review, label: "Je valide tout (recommandé au début)", effects: [{ set: { "vaults.main.policy": "review" } }] }
-    - { id: auto,   label: "Auto si la confiance est haute (≥ 0,8)", effects: [{ set: { "vaults.main.policy": "auto", "vaults.main.auto_threshold": 0.8 } }] }
-    - { id: full,   label: "Auto total (tout est appliqué, annulable)", effects: [{ set: { "vaults.main.policy": "auto", "vaults.main.auto_threshold": 0.0 } }] }
+    - { id: review, label: "Je valide tout (recommandé au début)", label_en: "I review everything (recommended to start)", effects: [{ set: { "vaults.main.policy": "review" } }] }
+    - { id: auto,   label: "Auto si la confiance est haute (≥ 0,8)", label_en: "Apply automatically at high confidence (at least 0.8)", effects: [{ set: { "vaults.main.policy": "auto", "vaults.main.auto_threshold": 0.8 } }] }
+    - { id: full,   label: "Auto total (tout est appliqué, annulable)", label_en: "Apply everything automatically (can be undone)", effects: [{ set: { "vaults.main.policy": "auto", "vaults.main.auto_threshold": 0.0 } }] }
 
 - id: file_types
   question: "Quels types de fichiers vas-tu déposer ?"
+  question_en: "What kinds of files will you add?"
   kind: multi
   options:
-    - { id: pdf,    label: "PDF",                         effects: [{ set: { "watchers.inbox.include": ["*.pdf", "*.md", "*.txt"] } }] }
-    - { id: office, label: "Word / LibreOffice",          effects: [{ set: { "watchers.inbox.include": ["*.pdf", "*.docx", "*.odt", "*.md", "*.txt"] } }] }
-    - { id: web,    label: "Pages web enregistrées (HTML)", effects: [{ set: { "watchers.inbox.include": ["*.html", "*.htm", "*.md", "*.txt", "*.pdf"] } }] }
-    - { id: all,    label: "Un peu de tout",              effects: [{ set: { "watchers.inbox.include": ["*"] } }] }
+    - { id: pdf,    label: "PDF", label_en: "PDF",                         effects: [{ set: { "watchers.inbox.include": ["*.pdf", "*.md", "*.txt"] } }] }
+    - { id: office, label: "Word / LibreOffice", label_en: "Word / LibreOffice",          effects: [{ set: { "watchers.inbox.include": ["*.pdf", "*.docx", "*.odt", "*.md", "*.txt"] } }] }
+    - { id: web,    label: "Pages web enregistrées (HTML)", label_en: "Saved web pages (HTML)", effects: [{ set: { "watchers.inbox.include": ["*.html", "*.htm", "*.md", "*.txt", "*.pdf"] } }] }
+    - { id: all,    label: "Un peu de tout", label_en: "A bit of everything",              effects: [{ set: { "watchers.inbox.include": ["*"] } }] }
 
 - id: watch_dir
   question: "Un dossier à surveiller ? (laisser vide pour aucun)"
+  question_en: "Which folder should Synapse watch? (leave blank for none)"
   kind: path
-  default: "~/Inbox-Obsidian"
   effects:
     - set: { "watchers.inbox.path": "{{value}}", "watchers.inbox.vault": "main", "watchers.inbox.exclude": [".*", "*.tmp"] }
 
 - id: language
-  question: "Langue des notes générées ?"
+  question: "Langue de l’interface et des nouvelles notes ?"
+  question_en: "Language for the interface and new notes?"
   kind: single
   default: fr
   options:
-    - { id: fr, label: "Français", effects: [{ set: { "app.language": "fr" } }] }
-    - { id: en, label: "English",  effects: [{ set: { "app.language": "en" } }] }
+    - { id: fr, label: "Français", label_en: "French", effects: [{ set: { "app.language": "fr" } }] }
+    - { id: en, label: "English", label_en: "English",  effects: [{ set: { "app.language": "en" } }] }
 
 - id: budget
   question: "Budget mensuel maximum pour les IA cloud (USD, 0 = pas de limite) ?"
+  question_en: "Maximum monthly cloud AI budget? (USD, 0 for no global limit)"
   kind: number
   default: "5"
   effects:
@@ -129,5 +151,7 @@
 
 - id: custom_needs
   question: "Un besoin que ces options ne couvrent pas ? (texte libre, facultatif)"
+  question_en: "Anything else you need? (optional)"
   kind: text
   help: "Génère CUSTOM_NEEDS.md + un prompt prêt à coller dans ton agent."
+  help_en: "Creates CUSTOM_NEEDS.md with a prompt you can paste into your agent."

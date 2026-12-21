@@ -9,9 +9,11 @@ import { KeyInput } from "./KeyInput";
 import { AddWizard } from "./AddWizard";
 import { EmbedModel } from "./EmbedModel";
 import "./llm.css";
+import { useT } from "../../i18n";
 
 /** Écran « Modèles » : compteurs du jour, observabilité coûts, détection automatique en 1 clic, fournisseurs par ordre de priorité. */
 export function Llm() {
+  const { t } = useT();
   const { b, status, toast, refresh } = useSy();
   const [usage, setUsage] = useState<Usage[]>([]);
   const [profile, setProfile] = useState<ProfileJson | null>(null);
@@ -111,7 +113,7 @@ export function Llm() {
       if (typeof bcfg.monthly_cost === "number" && bcfg.monthly_cost > 0) {
         const pct = Math.round((p.cost_month / bcfg.monthly_cost) * 100);
         if (pct >= 80) {
-          budgetAlerts.push({ key: `${p.id}:month`, text: `${p.id} (coût/mois) : ${pct} % atteint (${fmtCost(p.cost_month)} / ${fmtCost(bcfg.monthly_cost)})` });
+          budgetAlerts.push({ key: `${p.id}:month`, text: t("llm.budgetAlert", { id: p.id, pct, v2: fmtCost(p.cost_month), v3: fmtCost(bcfg.monthly_cost) }) });
         }
       }
     }
@@ -122,7 +124,7 @@ export function Llm() {
     setExportingUsage(fmt);
     try {
       const saved = await b.exportUsage(fmt, 5000);
-      if (saved) toast(`Usage exporté → ${saved}`, "ok");
+      if (saved) toast(t("llm.usageExported", { saved }), "ok");
     } catch (e) {
       toast(String(e), "error");
     } finally {
@@ -137,7 +139,7 @@ export function Llm() {
       const path = await b.savePricingToml(pricingDraft);
       setPricingFile({ content: pricingDraft, path, is_override: true });
       setPricingOpen(false);
-      toast(`Tarifs enregistrés → ${path}`, "ok");
+      toast(t("llm.pricingSaved", { path }), "ok");
       await refresh();
     } catch (e) {
       toast(String(e), "error");
@@ -155,7 +157,7 @@ export function Llm() {
       quickSuggestions.push({
         key: "ollama",
         title: "Ollama (local)",
-        detail: det.ollama.models[0] ? `Modèle détecté : ${det.ollama.models[0]}` : det.ollama.base_url,
+        detail: det.ollama.models[0] ? t("llm.detected", { v0: det.ollama.models[0] }) : det.ollama.base_url,
         kindLabel: "Local",
         build: () => draftFor("local", det, taken),
       });
@@ -177,8 +179,8 @@ export function Llm() {
     setQuickBusy(key);
     try {
       const clean = cleanCfg(cfg);
-      await b.saveProfileJson({ ...profile, providers: [...profile.providers, clean] });
-      toast(`Fournisseur ${clean.id} ajouté`, "ok");
+      await b.saveProfileJson({ ...profile, providers: [...profile.providers, clean] }, profile);
+      toast(t("llm.providerAdded", { id: clean.id }), "ok");
       await refresh();
     } catch (e) {
       toast(String(e), "error");
@@ -190,157 +192,46 @@ export function Llm() {
   const showObs = activeBreakdown !== null || budgetAlerts.length > 0 || typeof b?.exportUsage === "function" || typeof b?.pricingToml === "function";
 
   return (
-    <div className="stack stagger">
-      <div className="llm-stats" role="group" aria-label="Aujourd'hui">
+    <div className="stack llm-screen">
+      <p className="llm-intro">{t("llm.intro")}</p>
+      <div className="llm-stats" role="group" aria-label={t("llm.today")}>
         <div className="stat">
-          <span className="l">Actifs</span>
+          <span className="l">{t("llm.active")}</span>
           <span className="v">
             {sum.active}
-            <span className="muted" style={{ fontSize: 16 }}>
+            <span className="muted">
               {" "}
               / {sum.total}
             </span>
           </span>
-          <span className="d">fournisseurs prêts</span>
+          <span className="d">{t("llm.providersReady")}</span>
         </div>
         <div className="stat">
-          <span className="l">Tokens <Help term="token" /></span>
+          <span className="l">{t("llm.tokens")} <Help term="token" /></span>
           <span className="v">{fmtTokens(sum.tokens)}</span>
-          <span className="d">aujourd'hui</span>
+          <span className="d">{t("llm.todayLower")}</span>
         </div>
         <div className="stat">
-          <span className="l">Coût</span>
+          <span className="l">{t("llm.cost")}</span>
           <span className="v">{fmtCost(sum.cost)}</span>
-          <span className="d">aujourd'hui (estimé)</span>
+          <span className="d">{t("llm.todayEstimated")}</span>
         </div>
         <div className="stat">
-          <span className="l">Appels</span>
+          <span className="l">{t("llm.calls")}</span>
           <span className="v">{sum.calls}</span>
-          <span className="d">aujourd'hui</span>
+          <span className="d">{t("llm.todayLower")}</span>
         </div>
       </div>
-
-      {showObs && (
-        <Panel
-          title="Observabilité & coûts"
-          actions={
-            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-              <div className="chips" role="tablist" aria-label="Fenêtre d'observation">
-                {([14, 30] as const).map((d) => (
-                  <button
-                    key={d}
-                    type="button"
-                    role="tab"
-                    aria-selected={windowDays === d}
-                    className={`chip ${windowDays === d ? "on" : ""}`}
-                    onClick={() => setWindowDays(d)}
-                  >
-                    {d} j
-                  </button>
-                ))}
-              </div>
-              {typeof b?.exportUsage === "function" && (
-                <>
-                  <button type="button" className="btn btn-sm" disabled={exportingUsage !== null} onClick={() => void doExportUsage("csv")}>
-                    Exporter CSV
-                  </button>
-                  <button type="button" className="btn btn-sm" disabled={exportingUsage !== null} onClick={() => void doExportUsage("json")}>
-                    Exporter JSON
-                  </button>
-                </>
-              )}
-            </div>
-          }
-        >
-          {budgetAlerts.length > 0 && (
-            <div className="callout warn" role="status" style={{ marginBottom: 12 }}>
-              {budgetAlerts.map((a) => (
-                <div key={a.key}>⚠ {a.text}</div>
-              ))}
-            </div>
-          )}
-
-          {activeBreakdown && (
-            <>
-              <div className="llm-obs-grid">
-                <div className="llm-obs-box">
-                  <span className="l">Cumul du mois ({activeBreakdown.month})</span>
-                  <span className="v">{fmtCost(activeBreakdown.month_cost_usd)}</span>
-                  <span className="d">{fmtTokens(activeBreakdown.month_tokens)} tokens consommés</span>
-                </div>
-                <div className="llm-obs-box">
-                  <span className="l">Prévision fin de mois</span>
-                  <span className="v">{fmtCost(activeBreakdown.projected_month_cost_usd)}</span>
-                  <span className="d">
-                    ~{fmtTokens(activeBreakdown.projected_month_tokens)} tok · jour {activeBreakdown.day_of_month}/{activeBreakdown.days_in_month}
-                  </span>
-                </div>
-              </div>
-
-              {activeBreakdown.by_day.length > 0 && <DailyCostChart days={activeBreakdown.by_day} />}
-
-              <div className="llm-splits">
-                <BreakdownTable title="Par fournisseur" rows={activeBreakdown.by_provider} />
-                <BreakdownTable title="Par pipeline" rows={activeBreakdown.by_pipeline} />
-              </div>
-            </>
-          )}
-
-          {(pricingFile || typeof b?.pricingToml === "function") && (
-            <div className="llm-pricing-box">
-              <div className="row" style={{ justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
-                <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
-                  <b>Barème local (pricing.toml)</b>
-                  {pricingFile && (
-                    <span className={`tag ${pricingFile.is_override ? "tag-ok" : ""}`}>
-                      {pricingFile.is_override ? "surcharge locale active" : "barème par défaut"}
-                    </span>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  onClick={() => {
-                    if (!pricingOpen && pricingFile && pricingDraft === "") setPricingDraft(pricingFile.content);
-                    setPricingOpen((v) => !v);
-                  }}
-                >
-                  {pricingOpen ? "Masquer pricing.toml" : "Modifier pricing.toml"}
-                </button>
-              </div>
-              {pricingFile && <span className="hint mono">{pricingFile.path}</span>}
-              {pricingOpen && (
-                <>
-                  <textarea
-                    className="llm-pricing-edit"
-                    aria-label="Contenu pricing.toml"
-                    value={pricingDraft}
-                    onChange={(e) => setPricingDraft(e.target.value)}
-                  />
-                  <div className="row" style={{ gap: 8 }}>
-                    <button type="button" className="btn btn-sm btn-primary" disabled={savingPricing} onClick={() => void doSavePricing()}>
-                      {savingPricing ? "Enregistrement…" : "Enregistrer pricing.toml"}
-                    </button>
-                    <button type="button" className="btn btn-sm btn-ghost" disabled={savingPricing} onClick={() => setPricingOpen(false)}>
-                      Annuler
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          )}
-        </Panel>
-      )}
 
       {adding && profile && <AddWizard profile={profile} onClose={() => setAdding(false)} />}
 
       {!adding && quickSuggestions.length > 0 && (
-        <Panel title="Détectés sur ta machine" actions={<span className="hint">prêt à l'emploi en 1 clic</span>}>
+        <Panel title={t("llm.detectedOnMachine")} actions={<span className="hint">{t("llm.oneClick")}</span>}>
           <div className="llm-detect-grid">
             {quickSuggestions.map((s) => (
               <div key={s.key} className="llm-detect-card">
                 <div className="llm-detect-info">
-                  <div className="row" style={{ gap: 6 }}>
+                  <div className="row">
                     <b>{s.title}</b>
                     <span className="tag">{s.kindLabel}</span>
                   </div>
@@ -352,7 +243,7 @@ export function Llm() {
                   disabled={quickBusy !== null}
                   onClick={() => void quickAdd(s.key, s.build())}
                 >
-                  {quickBusy === s.key ? "Ajout…" : "+ Ajouter"}
+                  {quickBusy === s.key ? t("llm.adding") : t("llm.plusAdd")}
                 </button>
               </div>
             ))}
@@ -362,16 +253,16 @@ export function Llm() {
 
       <Panel
         plain
-        title="Fournisseurs"
+        title={t("llm.providers")}
         actions={
           <>
             <div className="toolbar-left">
-              <span className="llm-section-title">Fournisseurs configurés</span>
+              <span className="llm-section-title">{t("llm.configuredProviders")}</span>
               <Help term="fournisseur" />
             </div>
             {!adding && (
               <button className="btn btn-sm btn-primary" onClick={() => setAdding(true)} disabled={!profile}>
-                + Ajouter un modèle
+                {t("llm.addModelPlus")}
               </button>
             )}
           </>
@@ -380,11 +271,11 @@ export function Llm() {
         {providers.length === 0 ? (
           <div className="empty-state">
             <pre aria-hidden="true">{"⣿⣀⣿\n⠿⠀⠿"}</pre>
-            <b>Aucun modèle configuré</b>
-            <span>Ajoute un modèle local, une API ou un agent CLI : l'assistant détecte ce qui est déjà installé.</span>
+            <b>{t("llm.noModel")}</b>
+            <span>{t("llm.noModelHint")}</span>
             {!adding && (
               <button className="btn btn-primary" onClick={() => setAdding(true)} disabled={!profile}>
-                Ajouter un modèle
+                {t("llm.addModel")}
               </button>
             )}
           </div>
@@ -395,17 +286,132 @@ export function Llm() {
             ))}
           </div>
         )}
-        <p className="hint" style={{ marginTop: 12 }}>
-          Ordre = priorité (plus petit d'abord, à type égal). Un fournisseur désactivé est ignoré par la sélection et le routage.
+        <p className="hint">
+          {t("llm.orderHint")}
         </p>
       </Panel>
 
       <EmbedModel b={b} current={profile?.app.embed_model} det={det} toast={toast} onSaved={() => b?.profileJson().then(setProfile).catch(() => {})} />
+      {showObs && (
+        <Panel
+          title={t("llm.observability")}
+          actions={
+            <div className="row">
+              <div className="chips" role="group" aria-label={t("llm.window")}>
+                {([14, 30] as const).map((d) => (
+                  <button
+                    key={d}
+                    type="button"
+
+                    aria-pressed={windowDays === d}
+                    className={`chip ${windowDays === d ? "on" : ""}`}
+                    onClick={() => setWindowDays(d)}
+                  >
+                    {t("llm.days", { n: d })}
+                  </button>
+                ))}
+              </div>
+              {typeof b?.exportUsage === "function" && (
+                <>
+                  <button type="button" className="btn btn-sm" disabled={exportingUsage !== null} onClick={() => void doExportUsage("csv")}>
+                    {t("llm.exportCsv")}
+                  </button>
+                  <button type="button" className="btn btn-sm" disabled={exportingUsage !== null} onClick={() => void doExportUsage("json")}>
+                    {t("llm.exportJson")}
+                  </button>
+                </>
+              )}
+            </div>
+          }
+        >
+          {budgetAlerts.length > 0 && (
+            <div className="callout warn" role="status">
+              {budgetAlerts.map((a) => (
+                <div key={a.key}>⚠ {a.text}</div>
+              ))}
+            </div>
+          )}
+
+          {activeBreakdown && (
+            <>
+              <div className="llm-obs-grid">
+                <div className="llm-obs-box">
+                  <span className="l">{t("llm.monthTotal", { month: activeBreakdown.month })}</span>
+                  <span className="v">{fmtCost(activeBreakdown.month_cost_usd)}</span>
+                  <span className="d">{t("llm.tokensUsed", { n: fmtTokens(activeBreakdown.month_tokens) })}</span>
+                </div>
+                <div className="llm-obs-box">
+                  <span className="l">{t("llm.forecast")}</span>
+                  <span className="v">{fmtCost(activeBreakdown.projected_month_cost_usd)}</span>
+                  <span className="d">
+                    ~{fmtTokens(activeBreakdown.projected_month_tokens)} {t("llm.tokPerDay")} {activeBreakdown.day_of_month}/{activeBreakdown.days_in_month}
+                  </span>
+                </div>
+              </div>
+
+              {activeBreakdown.by_day.length > 0 && <DailyCostChart days={activeBreakdown.by_day} />}
+
+              <div className="llm-splits">
+                <BreakdownTable title={t("llm.byProvider")} rows={activeBreakdown.by_provider} />
+                <BreakdownTable title={t("llm.byPipeline")} rows={activeBreakdown.by_pipeline} />
+              </div>
+            </>
+          )}
+
+          {(pricingFile || typeof b?.pricingToml === "function") && (
+            <div className="llm-pricing-box">
+              <div className="row">
+                <div className="row">
+                  <b>{t("llm.pricing")}</b>
+                  {pricingFile && (
+                    <span className={`tag ${pricingFile.is_override ? "tag-ok" : ""}`}>
+                      {pricingFile.is_override ? t("llm.pricingOverride") : t("llm.defaultPricing")}
+                    </span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  onClick={() => {
+                    if (!pricingOpen && pricingFile && pricingDraft === "") setPricingDraft(pricingFile.content);
+                    setPricingOpen((v) => !v);
+                  }}
+                >
+                  {t(pricingOpen ? "llm.pricingHide" : "llm.pricingEdit")}
+                </button>
+              </div>
+              {pricingFile && <span className="hint mono">{pricingFile.path}</span>}
+              {pricingOpen && (
+                <>
+                  <textarea
+                    className="llm-pricing-edit"
+                    aria-label={t("llm.pricingContent")}
+                    value={pricingDraft}
+                    onChange={(e) => setPricingDraft(e.target.value)}
+                  />
+                  <div className="row">
+                    <button type="button" className="btn btn-sm btn-primary" disabled={savingPricing} onClick={() => void doSavePricing()}>
+                      {savingPricing ? t("llm.saving") : t("llm.savePricing")}
+                    </button>
+                    <button type="button" className="btn btn-sm btn-ghost" disabled={savingPricing} onClick={() => setPricingOpen(false)}>
+                      {t("common.cancel")}
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </Panel>
+      )}
+
+
     </div>
   );
 }
 
+/** Trace les coûts ou les tokens réellement observés sur la période. */
 function DailyCostChart({ days }: { days: UsageBreakdown["by_day"] }) {
+  const { t } = useT();
   const hasCost = days.some((d) => d.cost_usd > 0);
   const maxVal = Math.max(...days.map((d) => (hasCost ? d.cost_usd : d.tokens)), 0);
   const w = Math.max(days.length * 14, 140);
@@ -413,12 +419,12 @@ function DailyCostChart({ days }: { days: UsageBreakdown["by_day"] }) {
   return (
     <div className="llm-chart-wrap">
       <div className="llm-chart-head">
-        <span>Évolution sur {days.length} jours ({hasCost ? "coût USD" : "tokens"})</span>
+        <span>{t(hasCost ? "llm.trendCost" : "llm.trendTokens", { n: days.length })}</span>
         <span>
           {days[0]?.day} → {days[days.length - 1]?.day}
         </span>
       </div>
-      <svg className="llm-chart" viewBox={`0 0 ${w} 84`} role="img" aria-label={`Histogramme sur ${days.length} jours`}>
+      <svg className="llm-chart" viewBox={`0 0 ${w} 84`} role="img" aria-label={t("llm.histogram", { v0: days.length })}>
         {days.map((d, i) => {
           const val = hasCost ? d.cost_usd : d.tokens;
           const h = maxVal > 0 && val > 0 ? Math.max(3, Math.round((val / maxVal) * 76)) : 2;
@@ -433,22 +439,24 @@ function DailyCostChart({ days }: { days: UsageBreakdown["by_day"] }) {
   );
 }
 
+/** Répartition des mesures réelles par fournisseur ou pipeline. */
 function BreakdownTable({ title, rows }: { title: string; rows: UsageBreakdown["by_provider"] }) {
+  const { t } = useT();
   return (
     <div className="llm-obs-box">
-      <span className="l" style={{ marginBottom: 6 }}>
+      <span className="l">
         {title}
       </span>
       {rows.length === 0 ? (
-        <span className="hint">Aucune donnée sur la période.</span>
+        <span className="hint">{t("llm.noData")}</span>
       ) : (
         <table className="table">
           <thead>
             <tr>
-              <th>Nom</th>
-              <th>Tokens</th>
-              <th>Coût</th>
-              <th>Appels</th>
+              <th>{t("llm.name")}</th>
+              <th>{t("llm.tokens")}</th>
+              <th>{t("llm.cost")}</th>
+              <th>{t("llm.calls")}</th>
             </tr>
           </thead>
           <tbody>
@@ -469,7 +477,9 @@ function BreakdownTable({ title, rows }: { title: string; rows: UsageBreakdown["
   );
 }
 
+/** Contrôles d’un fournisseur, de sa clé et de son activité. */
 function ProviderCard({ p, rank, usage, now, profile }: { p: ProviderStatus; rank: number; usage: Usage[]; now: number; profile: ProfileJson | null }) {
+  const { t } = useT();
   const { b, toast, refresh } = useSy();
   const [confirmingKey, setConfirmingKey] = useState(false);
   const [confirmRemove, setConfirmRemove] = useState(false);
@@ -483,7 +493,7 @@ function ProviderCard({ p, rank, usage, now, profile }: { p: ProviderStatus; ran
     b
       ?.toggleProvider(p.id, !p.enabled)
       .then(() => {
-        toast(`${p.id} ${p.enabled ? "désactivé" : "activé"}`, "ok");
+        toast(`${p.id} ${p.enabled ? t("llm.disabledToast") : t("llm.enabledToast")}`, "ok");
         return refresh();
       })
       .catch((e) => toast(String(e), "error"));
@@ -497,7 +507,7 @@ function ProviderCard({ p, rank, usage, now, profile }: { p: ProviderStatus; ran
   const test = () =>
     b
       ?.testProvider(p.id)
-      .then((u) => toast(`${p.id} répond en ${u.latency_ms} ms`, "ok"))
+      .then((u) => toast(t("llm.responds", { id: p.id, latency_ms: u.latency_ms }), "ok"))
       .catch((e) => toast(`${p.id} : ${e}`, "error"));
 
   const confirmBinding = () => {
@@ -505,7 +515,7 @@ function ProviderCard({ p, rank, usage, now, profile }: { p: ProviderStatus; ran
     setConfirmingKey(true);
     b.confirmSecretBinding(p.id)
       .then(() => {
-        toast(`Clé confirmée pour ${p.id}`, "ok");
+        toast(t("llm.keyConfirmed", { id: p.id }), "ok");
         return refresh();
       })
       .catch((e) => toast(String(e), "error"))
@@ -520,8 +530,8 @@ function ProviderCard({ p, rank, usage, now, profile }: { p: ProviderStatus; ran
         setConfirmRemove(false);
         toast(
           deleteSecret
-            ? `${p.id} retiré et clé API supprimée du trousseau`
-            : `${p.id} retiré${p.kind === "api" ? " (clé conservée dans le trousseau)" : ""}`,
+            ? t("llm.removedWithKey", { id: p.id })
+            : t("llm.removed", { id: p.id, v1: p.kind === "api" ? t("llm.keyKept") : "" }),
           "ok",
         );
         return refresh();
@@ -536,7 +546,7 @@ function ProviderCard({ p, rank, usage, now, profile }: { p: ProviderStatus; ran
   return (
     <article className={`card llm-card${p.enabled ? "" : " off"}${p.paused ? " paused" : ""}`}>
       <header className="llm-head">
-        <span className="llm-idx" title={`priorité ${p.priority}`}>
+        <span className="llm-idx" title={t("llm.priority", { priority: p.priority })}>
           #{rank}
         </span>
         <b className="llm-id">{p.id}</b>
@@ -546,66 +556,66 @@ function ProviderCard({ p, rank, usage, now, profile }: { p: ProviderStatus; ran
           className="switch"
           role="switch"
           aria-checked={p.enabled}
-          aria-label={`${p.enabled ? "Désactiver" : "Activer"} ${p.id}`}
-          title={p.enabled ? "Activé" : "Désactivé"}
+          aria-label={`${p.enabled ? t("llm.disable") : t("llm.enable")} ${p.id}`}
+          title={p.enabled ? t("common.on") : t("common.off")}
           onClick={toggle}
         />
       </header>
       <div className="llm-meta-row">
-        <div className="llm-model">{p.model || "modèle non renseigné"}</div>
+        <div className="llm-model" data-i18n-data>{p.model || t("llm.noModelSet")}</div>
         {(keyError || missingKey || p.key_needs_confirm || (p.paused && p.enabled)) && (
           <div className="llm-badges">
             {keyError && (
               <span className="tag tag-warn" title={keyError}>
-                trousseau indisponible
+                {t("llm.keychainDown")}
               </span>
             )}
-            {missingKey && <span className="tag tag-danger">clé manquante</span>}
-            {p.key_needs_confirm && <span className="tag tag-warn">clé à confirmer</span>}
-            {p.paused && p.enabled && <span className="tag tag-warn">en pause</span>}
+            {missingKey && <span className="tag tag-danger">{t("llm.keyMissing")}</span>}
+            {p.key_needs_confirm && <span className="tag tag-warn">{t("llm.keyToConfirm")}</span>}
+            {p.paused && p.enabled && <span className="tag tag-warn">{t("common.paused")}</span>}
           </div>
         )}
       </div>
       {keyError && (
         <div className="callout warn" role="alert">
-          Trousseau indisponible : {keyError}
+          {t("llm.keychainDownLabel")} {keyError}
         </div>
       )}
       {p.key_needs_confirm && (
         <div className="callout warn" role="alert">
           <p>
-            L'origine ou le protocole de <b>{p.id}</b> a changé depuis l'enregistrement de sa clé API. Vérifie la configuration avant de confirmer.
+            {t("llm.originChanged", { id: p.id })}
           </p>
           <button type="button" className="btn btn-sm" disabled={confirmingKey} onClick={confirmBinding}>
-            {confirmingKey ? "Confirmation…" : "Confirmer la clé"}
+            {confirmingKey ? t("llm.confirming") : t("llm.confirmKey")}
           </button>
         </div>
       )}
       <div className="llm-spark">
-        <span className="dots" role="img" aria-label={`${fmtTokens(lastHalfHour)} tokens sur les 30 dernières minutes`}>
+        <span className="dots" role="img" aria-label={t("llm.last30", { v0: fmtTokens(lastHalfHour) })}>
           {heights.map((h, i) => (
             <i key={i} className={h === 0 ? "cold" : undefined} style={{ "--h": h } as CSSProperties} />
           ))}
         </span>
         <span className="l">
-          tok/min
+          {t("llm.tokPerMin")}
           <br />
           30 min
         </span>
       </div>
       <dl className="kv">
-        <dt>Aujourd'hui</dt>
+        <dt>{t("llm.today")}</dt>
         <dd>
-          {fmtTokens(p.tokens_today)} tok · {fmtCost(p.cost_today)} · {p.calls_today} appel(s)
+          {t(p.calls_today === 1 ? "llm.todayLineOne" : "llm.todayLine", { tokens: fmtTokens(p.tokens_today), cost: fmtCost(p.cost_today), calls: p.calls_today })}
         </dd>
-        <dt>Ce mois</dt>
+        <dt>{t("llm.thisMonth")}</dt>
         <dd>
           {fmtTokens(p.tokens_month)} tok · {fmtCost(p.cost_month)}
         </dd>
         {cfg?.budget && (
           <>
             <dt>
-              Budget <Help term="budget" />
+              {t("llm.budget")} <Help term="budget" />
             </dt>
             <dd>
               {cfg.budget.daily_tokens ? `${fmtTokens(cfg.budget.daily_tokens)} tok/j ` : ""}
@@ -614,42 +624,42 @@ function ProviderCard({ p, rank, usage, now, profile }: { p: ProviderStatus; ran
           </>
         )}
       </dl>
-      {p.kind === "agent" && <p className="hint">L'app ne filtre pas le réseau de l'agent : c'est l'agent que tu as choisi qui contacte son fournisseur.</p>}
+      {p.kind === "agent" && <p className="hint">{t("llm.agentNetwork")}</p>}
       {p.kind === "api" && <KeyInput provider={p.id} />}
       <footer className="llm-foot">
         {showPause && (
           <button className="btn btn-sm" onClick={pause} disabled={!p.enabled && !p.paused}>
-            {p.paused ? "▶ Reprendre" : "⏸ Pause"}
+            {p.paused ? t("llm.resume") : t("llm.pause")}
           </button>
         )}
         <button className="btn btn-sm" onClick={test} disabled={!p.enabled || missingKey || !!keyError || p.key_needs_confirm}>
-          Tester
+          {t("common.test")}
         </button>
         <span className="spacer" />
         {confirmRemove ? (
-          <span className="row" role="alertdialog" aria-label={`Supprimer ${p.id}`} style={{ flexWrap: "wrap", gap: 6 }}>
-            <span className="muted">Retirer {p.id} ?</span>
+          <span className="row" role="alertdialog" aria-label={t("llm.removeLabel", { id: p.id })}>
+            <span className="muted">{t("common.remove")} {p.id} ?</span>
             {p.kind === "api" ? (
               <>
                 <button type="button" className="btn btn-sm" disabled={removing} onClick={() => doRemove(false)}>
-                  Retirer (garder la clé)
+                  {t("llm.removeKeepKey")}
                 </button>
                 <button type="button" className="btn btn-sm btn-danger" disabled={removing} onClick={() => doRemove(true)}>
-                  Retirer et supprimer la clé
+                  {t("llm.removeDeleteKey")}
                 </button>
               </>
             ) : (
               <button type="button" className="btn btn-sm btn-danger" disabled={removing} onClick={() => doRemove(false)}>
-                Confirmer
+                {t("llm.confirm")}
               </button>
             )}
             <button type="button" className="btn btn-sm btn-ghost" disabled={removing} onClick={() => setConfirmRemove(false)}>
-              Annuler
+              {t("common.cancel")}
             </button>
           </span>
         ) : (
           <button type="button" className="btn btn-sm btn-ghost danger-text" onClick={() => setConfirmRemove(true)}>
-            Supprimer
+            {t("common.delete")}
           </button>
         )}
       </footer>

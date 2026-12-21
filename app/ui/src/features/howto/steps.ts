@@ -1,5 +1,7 @@
 // Contenu de l'écran « Comment ça marche » (lot C3) : le parcours d'un fichier, aligné sur les étapes du vrai pipeline
 // (crates/sy-types : Stage). Ajouter une étape = une entrée ici ; aucun texte dans le composant.
+import { HOWTO_STEPS_EN, HOWTO_UI_EN } from "./steps.en";
+
 export interface HowtoWhere {
   /** Id de page (nav.ts). */
   page: string;
@@ -20,7 +22,7 @@ export interface HowtoStep {
 
 export const HOWTO_UI = {
   eyebrow: "Le parcours d'un fichier",
-  intro: "Voici ce qui arrive à un fichier, de son arrivée jusqu'à la note dans ton coffre. Clique sur une étape, ou laisse la lecture défiler.",
+  intro: "Voici ce qui arrive à un fichier, de son arrivée jusqu'à la note dans ton coffre. Choisis une étape ou lance la lecture.",
   file: "Ton fichier",
   prev: "Étape précédente",
   next: "Étape suivante",
@@ -92,14 +94,14 @@ export const HOWTO_STEPS: HowtoStep[] = [
     glyph: "▤",
     title: "Plan d'écriture",
     body: "Les notes à créer sont rassemblées dans un plan précis : quels fichiers, où, avec quel contenu. C'est ce plan, et lui seul, qui peut toucher ton coffre.",
-    where: [{ page: "review", label: "À réviser" }],
+    where: [{ page: "review", label: "Revue" }, { page: "home", label: "Accueil" }],
   },
   {
     id: "review",
     glyph: "◇",
     title: "Ta revue, si besoin",
     body: "Si la note est délicate ou que l'app hésite, elle te montre le plan avant d'écrire. Tu acceptes, tu modifies ou tu refuses.",
-    where: [{ page: "review", label: "À réviser" }],
+    where: [{ page: "review", label: "Revue" }, { page: "home", label: "Accueil" }],
   },
   {
     id: "write",
@@ -111,4 +113,23 @@ export const HOWTO_STEPS: HowtoStep[] = [
       { page: "vaults", label: "Coffres" },
     ],
   },
+  {
+    id: "find",
+    glyph: "⌕",
+    title: "Retrouver, ici ou depuis un agent",
+    body: "La recherche hybride mêle mots exacts et sens proche pour retrouver une note même mal nommée. Un agent de code peut faire la même recherche avec `sy mcp`, et proposer une note qui passera par ta revue.",
+    where: [{ page: "search", label: "Rechercher" }],
+  },
+  {
+    id: "maintain",
+    glyph: "✿",
+    title: "Entretenir et sauvegarder",
+    body: "Le jardinage ajoute des liens et colore le graphe ; la consolidation archive les vieux récaps et fusionne les doublons. Chaque coffre peut aussi être sauvegardé dans Git, et poussé vers ton dépôt si tu le décides.",
+    where: [{ page: "vaults", label: "Coffres" }],
+  },
 ];
+
+/** Contenu de l'écran dans la langue demandée (repli sur le français). */
+export function howtoContent(lang: string): { ui: typeof HOWTO_UI; steps: HowtoStep[] } {
+  return lang === "en" ? { ui: HOWTO_UI_EN, steps: HOWTO_STEPS_EN } : { ui: HOWTO_UI, steps: HOWTO_STEPS };
+}

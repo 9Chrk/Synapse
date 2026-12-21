@@ -15,13 +15,21 @@ ui_deps() { [ -d "$UI/node_modules" ] || npm --prefix "$UI" ci --no-audit --no-f
 # job_lint : format, clippy strict et frontières des crates.
 job_lint() {
   mkdir -p "$UI/dist"
+  node scripts/design-tokens.mjs --check
+  cargo run --quiet --locked -p sy-onboarding --example questionnaire_ui -- --check
   cargo fmt --all --check
   cargo clippy --locked --workspace --all-targets -- -D warnings
   ./scripts/check-boundaries.sh
+  sh scripts/test-release-scripts.sh
 }
 
 # job_test_core : tests du cœur (unitaires, sécurité, bout en bout, zéro réseau).
-job_test_core() { cargo test --locked --workspace --exclude synapse-app; }
+job_test_core() {
+  cargo test --locked --workspace --exclude synapse-app
+  cargo test --locked -p sy-llm --example verify_release
+  cargo build --locked -p sy-cli
+  node scripts/test-bundled-cli.mjs "$CARGO_TARGET_DIR/debug/sy"
+}
 
 # job_ui : tests, typecheck et build de l'interface.
 job_ui() {
@@ -29,20 +37,15 @@ job_ui() {
   npm --prefix "$UI" test -- --run
   npm --prefix "$UI" run typecheck
   npm --prefix "$UI" run build
+  node app/ui/preview/build.mjs --check
 }
 
-# job_tauri_check : compilation de l'app Tauri.
-job_tauri_check() { mkdir -p "$UI/dist"; cargo check --locked -p synapse-app; }
+# job_tauri_check : compilation et tests de l'app Tauri.
+job_tauri_check() { mkdir -p "$UI/dist"; cargo test --locked -p synapse-app; }
 
 # job_bindings : les types TypeScript générés depuis Rust sont à jour.
 job_bindings() {
-  rm -rf "$UI/src/ipc/generated"
-  cargo test -q --locked -p sy-types -p sy-engine --features ts export_bindings
-  perl -pi -e 's/\bbigint\b/number/g' "$UI"/src/ipc/generated/*.ts
-  if [ -n "$(git status --porcelain -- "$UI/src/ipc/generated")" ]; then
-    git status --short -- "$UI/src/ipc/generated"
-    return 1
-  fi
+  sh scripts/bindings.sh --check
 }
 
 # job_supply_chain : licences, sources et avis de sécurité (Rust et npm).
@@ -52,9 +55,9 @@ job_supply_chain() {
   npm --prefix "$UI" audit --audit-level=low
 }
 
-# job_windows_check : le cœur compile pour Windows (compilation croisée x86_64-pc-windows-gnu).
+# job_windows_check : le cœur et ses tests compilent aussi pour Windows.
 job_windows_check() {
-  cargo check --locked --workspace --exclude synapse-app --target x86_64-pc-windows-gnu
+  cargo check --locked --workspace --all-targets --exclude synapse-app --target x86_64-pc-windows-gnu
 }
 
 # shellcheck source=ci/steps-lib.sh

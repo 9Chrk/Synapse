@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 import type { LintReport, LlmPolicy, ProfileJson, VaultBackup, VaultCandidate, VaultCfg, VaultDetection, VaultHealth } from "../../ipc/api";
 import type { ScreenProps } from "../../nav";
 import { useSy } from "../../store";
 import { Icon, type IconName } from "../../components/Icon";
 import { Help } from "../../components/Help";
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { LoadingBlock } from "../../components/ui";
 import { readPref, writePref } from "../../components/collapse";
 import { Decode } from "../../components/Decode";
@@ -35,6 +36,7 @@ import {
   type Role,
 } from "./model";
 import "./vaults.css";
+import { useT } from "../../i18n";
 
 type Edit = (f: (p: ProfileJson) => ProfileJson) => void;
 type SetV = (x: Partial<VaultCfg>) => void;
@@ -48,19 +50,40 @@ const SEL_KEY = "sy.vaults.sel";
  * dans l'ordre où l'on se pose les questions : ce qui y arrive, ce qui en sort (confidentialité,
  * revue), comment il se range ; le reste est replié dans « Avancé ».
  */
-export function Vaults({ go }: ScreenProps) {
+export function Vaults({ go, activeVault, selectVault }: ScreenProps) {
+  const { t } = useT();
   const { b, toast, refresh, profile: cachedProfile, setCachedProfile } = useSy();
   const [p, setP] = useState<ProfileJson | null>(() => cachedProfile ?? null);
   const [saved, setSaved] = useState(() => (cachedProfile ? JSON.stringify(cachedProfile) : ""));
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const saveLock = useRef(false);
+  const loadVersion = useRef(0);
+  const draftRef = useRef(p);
+  const savedRef = useRef(saved);
+  draftRef.current = p;
+  savedRef.current = saved;
   const [health, setHealth] = useState<Record<string, VaultHealth>>({});
-  const [wanted, setWanted] = useState<string | null>(() => readPref<string | null>(SEL_KEY, null));
+  const [localVault, setLocalVault] = useState<string | null>(() => readPref<string | null>(SEL_KEY, null));
+
+  const wanted = selectVault ? activeVault ?? null : localVault;
+  const setWanted = (id: string | null) => {
+    if (selectVault) selectVault(id ?? "");
+    else setLocalVault(id);
+  };
 
   const load = useCallback(async () => {
     if (!b) return;
+    const version = ++loadVersion.current;
     const profPromise = b.profileJson().then((prof) => {
+      if (version !== loadVersion.current) return;
       setCachedProfile?.(prof);
-      setP(prof);
-      setSaved(JSON.stringify(prof));
+      // Une relecture tardive ne remplace jamais les modifications locales.
+      if (!draftRef.current || JSON.stringify(draftRef.current) === savedRef.current) {
+        setP(prof);
+        setSaved(JSON.stringify(prof));
+      }
+      setLoadError(null);
     });
     const healthPromise = b
       .vaultsHealth()
@@ -70,7 +93,7 @@ export function Vaults({ go }: ScreenProps) {
     void healthPromise;
   }, [b, toast, setCachedProfile]);
   useEffect(() => {
-    load().catch((e) => toast(String(e), "error"));
+    load().catch((e) => { setLoadError(String(e)); toast(String(e), "error"); });
   }, [load, toast]);
 
   const dirty = useMemo(() => p !== null && JSON.stringify(p) !== saved, [p, saved]);
@@ -85,14 +108,29 @@ export function Vaults({ go }: ScreenProps) {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [dirty]);
-  if (!p || !b) return <LoadingBlock label="Chargement des coffres…" rows={3} />;
+  if (!p || !b) return loadError ? <div className="callout warn" role="alert"><p>{t("vaults.loadFailed")} {loadError}</p><button className="btn" onClick={() => void load().catch((error: unknown) => setLoadError(String(error)))}>{t("common.refresh")}</button></div> : <LoadingBlock label={t("vaults.loading")} rows={3} />;
 
   const edit: Edit = (f) => setP((cur) => (cur ? f(cur) : cur));
-  const save = () =>
-    b
-      .saveProfileJson(p)
-      .then(() => (setCachedProfile?.(p), toast("Enregistré", "ok"), load(), refresh()))
-      .catch((e) => toast(String(e), "error"));
+  /** Enregistre un instantané du brouillon sans relecture susceptible de perdre une sélection. */
+  const save = async () => {
+    if (saveLock.current) return;
+    saveLock.current = true;
+    loadVersion.current += 1;
+    setSaving(true);
+    const snapshot = p;
+    try {
+      await b.saveProfileJson(snapshot, JSON.parse(saved) as ProfileJson);
+      setCachedProfile?.(snapshot);
+      setSaved(JSON.stringify(snapshot));
+      toast(t("common.saved"), "ok");
+      refresh();
+    } catch (error) {
+      toast(String(error), "error");
+    } finally {
+      saveLock.current = false;
+      setSaving(false);
+    }
+  };
   saveRef.current = save;
   // Ajout / renommage / retrait : opérations côté moteur sur le profil enregistré.
   const structural = (op: Promise<ProfileJson>, ok: string): Promise<boolean> =>
@@ -109,7 +147,7 @@ export function Vaults({ go }: ScreenProps) {
       });
   const select = (id: string) => {
     setWanted(id);
-    writePref(SEL_KEY, id);
+    if (!selectVault && id !== ADD) writePref(SEL_KEY, id);
   };
 
   const selId = wanted === ADD || p.vaults.length === 0 ? ADD : pickSelected(p, wanted);
@@ -127,20 +165,23 @@ export function Vaults({ go }: ScreenProps) {
   };
 
   return (
-    <>
+    <div className="vx-screen">
+      <p className="vx-intro">{t("vaults.intro")}</p>
+      {loadError && <p className="callout warn" role="alert">{t("vaults.loadFailed")} {loadError}</p>}
+      <fieldset className="vx-editor" disabled={saving}>
       <div className="vx">
-        <aside className="vx-list" aria-label="Tes coffres" data-ascii-mask>
+        <aside className="vx-list" aria-label={t("vaults.yourVaults")} data-ascii-mask>
           <header className="vx-list-head">
             <span className="vx-kicker">
-              {p.vaults.length} coffre{p.vaults.length > 1 ? "s" : ""} <Help term="coffre" />
+              {p.vaults.length} {t("vaults.vaultWord")}{p.vaults.length > 1 ? "s" : ""} <Help term="coffre" />
             </span>
-            <button className={`vx-add-btn${selId === ADD ? " on" : ""}`} onClick={() => setWanted(ADD)} title="Ajouter un coffre Obsidian existant">
-              <Icon name="plus" size={14} /> Ajouter
+            <button className={`vx-add-btn${selId === ADD ? " on" : ""}`} onClick={() => select(ADD)} title={t("vaults.addExistingTitle")}>
+              <Icon name="plus" size={14} /> {t("common.add")}
             </button>
           </header>
-          <ol className="vx-items" onKeyDown={onListKey} aria-label="Coffres (↑ ↓ pour passer de l'un à l'autre)">
+          <ol className="vx-items" onKeyDown={onListKey} aria-label={t("vaults.listLabel")}>
             {p.vaults.map((x) => {
-              const hl = healthOf(health[x.id]);
+              const hl = healthOf(health[x.id], t);
               const on = x.id === selId;
               return (
                 <li key={x.id}>
@@ -148,7 +189,7 @@ export function Vaults({ go }: ScreenProps) {
                     <span className="vx-item-top">
                       <b>{x.id}</b>
                       {x.id === def && (
-                        <span className="vx-star" title="Reçoit ce qui n'a pas de destination">
+                        <span className="vx-star" title={t("vaults.defaultTip")}>
                           ★
                         </span>
                       )}
@@ -162,7 +203,7 @@ export function Vaults({ go }: ScreenProps) {
                         ))}
                       </span>
                       <span className="vx-item-meta">
-                        <span aria-hidden="true">{SENS_GLYPH[x.sensitivity]}</span> {SENS_LABEL[x.sensitivity]}
+                        <span aria-hidden="true">{SENS_GLYPH[x.sensitivity]}</span> {t(SENS_LABEL[x.sensitivity])}
                       </span>
                     </span>
                   </button>
@@ -171,7 +212,7 @@ export function Vaults({ go }: ScreenProps) {
             })}
           </ol>
           <p className="vx-legend">
-            Chaque source mène à un coffre ; une règle peut rediriger ailleurs. <b>★</b> reçoit ce qui n'a pas de destination.
+            {t("vaults.flowHint")} <b>★</b> {t("vaults.defaultReceives")}
           </p>
         </aside>
 
@@ -181,11 +222,11 @@ export function Vaults({ go }: ScreenProps) {
               taken={p.vaults.map((x) => x.id)}
               blocked={dirty}
               onAdd={(list) =>
-                structural(b.addVaults(list), `${list.length} ajouté(s)`).then((ok) => {
+                structural(b.addVaults(list), t("vaults.added", { v0: list.length })).then((ok) => {
                   if (ok && list[0]) select(list[0].id);
                 })
               }
-              onCancel={p.vaults.length ? () => setWanted(readPref<string | null>(SEL_KEY, null)) : undefined}
+              onCancel={p.vaults.length ? () => select(pickSelected(p, null) ?? p.vaults[0].id) : undefined}
             />
           ) : (
             <VaultDetail
@@ -196,11 +237,11 @@ export function Vaults({ go }: ScreenProps) {
               blocked={dirty}
               go={go}
               onRename={(next) =>
-                structural(b.renameVault(v.id, next), `Renommé en « ${next} »`).then((ok) => {
+                structural(b.renameVault(v.id, next), t("vaults.renamed", { next })).then((ok) => {
                   if (ok) select(next);
                 })
               }
-              onRemove={() => structural(b.removeVault(v.id), `« ${v.id} » retiré de l'app (fichiers intacts)`)}
+              onRemove={() => structural(b.removeVault(v.id), t("vaults.removed", { id: v.id }))}
               onLint={() =>
                 b.lint(v.id).catch((e) => {
                   toast(String(e), "error");
@@ -210,12 +251,12 @@ export function Vaults({ go }: ScreenProps) {
               onGarden={() =>
                 b
                   .garden(v.id)
-                  .then((n) => toast(`${n} fichier(s) mis à jour (annulable)`, "ok"))
+                  .then((n) => toast(t("vaults.gardened", { n }), "ok"))
                   .catch((e) => toast(String(e), "error"))
               }
               onBackup={(push = false) =>
                 (dirty && push && typeof b.saveProfileJson === "function"
-                  ? b.saveProfileJson(p).then(() => {
+                  ? b.saveProfileJson(p, JSON.parse(saved) as ProfileJson).then(() => {
                       setCachedProfile?.(p);
                       setSaved(JSON.stringify(p));
                     })
@@ -223,7 +264,7 @@ export function Vaults({ go }: ScreenProps) {
                 )
                   .then(() => b.backupVaults(v.id, push))
                   .then((reports) => {
-                    const fb = backupFeedback(reports);
+                    const fb = backupFeedback(reports, t);
                     toast(fb.text, fb.level);
                     return reports[0] ?? null;
                   })
@@ -237,20 +278,21 @@ export function Vaults({ go }: ScreenProps) {
         </section>
       </div>
 
+      </fieldset>
       {dirty && (
         <div className="vx-savebar" role="status">
           <span className="vx-savebar-text">
-            <i aria-hidden="true" /> Modifications non enregistrées
+            <i aria-hidden="true" /> {t("vaults.unsaved")}
           </span>
-          <button className="btn btn-sm btn-ghost" onClick={() => setP(JSON.parse(saved))}>
-            Annuler
+          <button className="btn btn-sm btn-ghost" disabled={saving} onClick={() => setP(JSON.parse(saved))}>
+            {t("common.cancel")}
           </button>
-          <button className="btn btn-sm btn-primary" onClick={save}>
-            Enregistrer <span className="kbd vx-kbd">⌘S</span>
+          <button className="btn btn-sm btn-primary" disabled={saving} onClick={() => void save()}>
+            {t(saving ? "vaults.saving" : "common.save")}
           </button>
         </div>
       )}
-    </>
+    </div>
   );
 }
 
@@ -267,6 +309,7 @@ function AddExisting({
   onAdd: (l: { id: string; path: string; folders: string[] }[]) => void;
   onCancel?: () => void;
 }) {
+  const { t } = useT();
   const { b, toast } = useSy();
   const [path, setPath] = useState("~/Obsidian");
   const [det, setDet] = useState<VaultDetection | null>(null);
@@ -284,7 +327,7 @@ function AddExisting({
   const cands = det ? candidatesOf(det) : [];
   const chosen = cands.filter((c) => !c.already && pick[c.path]?.on);
   const ids = chosen.map((c) => pick[c.path].id);
-  const errs = Object.fromEntries(chosen.map((c, i) => [c.path, idError(ids[i], [...taken, ...ids.filter((_, j) => j !== i)])]));
+  const errs = Object.fromEntries(chosen.map((c, i) => [c.path, idError(ids[i], [...taken, ...ids.filter((_, j) => j !== i)], t)]));
   const ok = chosen.length > 0 && Object.values(errs).every((e) => !e) && !blocked;
 
   useEffect(() => {
@@ -297,19 +340,19 @@ function AddExisting({
   }, [onCancel]);
 
   return (
-    <div className="vx-card vx-add" aria-label="Ajouter un coffre existant">
+    <div className="vx-card vx-add" aria-label={t("vaults.addExisting")}>
       <header className="vx-head">
         <div className="vx-head-main">
-          <span className="vx-kicker">Nouveau</span>
-          <h2 className="vx-title">Ajouter un coffre existant</h2>
+          <span className="vx-kicker">{t("vaults.new")}</span>
+          <h2 className="vx-title">{t("vaults.addExisting")}</h2>
           <p className="vx-lede">
-            Indique un coffre, ou un dossier qui en contient plusieurs : l'app repère les dossiers <code>.obsidian/</code>. Rien n'est modifié sur le disque.
+            {t("vaults.addLede1")} <code>.obsidian/</code>{t("vaults.addLede2")}
           </p>
         </div>
         {onCancel && (
           <div className="vx-tools">
             <button className="btn btn-sm btn-ghost" onClick={onCancel}>
-              Fermer
+              {t("common.close")}
             </button>
           </div>
         )}
@@ -321,12 +364,12 @@ function AddExisting({
           detect();
         }}
       >
-        <input value={path} onChange={(e) => setPath(e.target.value)} placeholder="~/Obsidian" spellCheck={false} aria-label="Dossier à analyser" autoFocus />
-        <button className="btn btn-primary">Détecter</button>
+        <input value={path} onChange={(e) => setPath(e.target.value)} placeholder="~/Obsidian" spellCheck={false} aria-label={t("vaults.scanFolder")} autoFocus />
+        <button className="btn btn-primary">{t("vaults.detect")}</button>
       </form>
       {det && (
         <div className="sy-detect">
-          <p className={det.kind === "none" ? "sy-warn" : ""}>{detectionTitle(det)}</p>
+          <p className={det.kind === "none" ? "sy-warn" : ""}>{detectionTitle(det, t)}</p>
           {cands.length > 0 && (
             <ul className="sy-cands">
               {cands.map((c: VaultCandidate) => {
@@ -348,9 +391,9 @@ function AddExisting({
                       <b>{c.name}</b>
                     </label>
                     <code>{c.path}</code>
-                    <span className="muted">{c.folders.length} dossier(s)</span>
+                    <span className="muted">{c.folders.length} {t("vaults.folderCount")}</span>
                     {c.already ? (
-                      <span className="tag">déjà là · {c.already}</span>
+                      <span className="tag">{t("vaults.alreadyThere")} {c.already}</span>
                     ) : (
                       <label className="sy-id">
                         <span>id</span>
@@ -387,9 +430,9 @@ function AddExisting({
                   )
                 }
               >
-                Ajouter {chosen.length || ""}
+                {t("common.add")} {chosen.length || ""}
               </button>
-              {blocked && <span className="muted">Enregistre d'abord les modifications en cours.</span>}
+              {blocked && <span className="muted">{t("vaults.saveFirst")}</span>}
             </div>
           )}
         </div>
@@ -415,7 +458,9 @@ interface DetailProps {
 }
 
 function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLint, onGarden, onBackup }: DetailProps) {
+  const { t } = useT();
   const [renaming, setRenaming] = useState<string | null>(null);
+  const [removing, setRemoving] = useState<string | null>(null);
   const [lint, setLint] = useState<LintReport | null>(null);
   const [syncing, setSyncing] = useState(false);
   const [syncReport, setSyncReport] = useState<VaultBackup | null>(null);
@@ -435,23 +480,24 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
       ? idError(
           renaming,
           p.vaults.filter((x) => x.id !== v.id).map((x) => x.id),
+          t,
         )
       : null;
-  const hl = healthOf(health);
+  const hl = healthOf(health, t);
 
   return (
     <article className="vx-card" aria-label={v.id}>
       <header className="vx-head">
         <div className="vx-head-main">
-          <span className="vx-kicker">Coffre{refs.is_default ? " · par défaut" : ""}</span>
+          <span className="vx-kicker">{t("common.vault")}{refs.is_default ? t("vaults.defaultSuffix") : ""}</span>
           {renaming === null ? (
             <h2 className="vx-title">
               <Decode text={v.id} />
               <button
                 className="vx-icon-btn"
                 disabled={blocked}
-                title={blocked ? "Enregistre d'abord" : "Renommer : change l'identifiant partout (sources, règles, historique)"}
-                aria-label="Renommer"
+                title={blocked ? t("vaults.saveFirst") : t("vaults.renameTitle")}
+                aria-label={t("common.rename")}
                 onClick={() => setRenaming(v.id)}
               >
                 <Icon name="pencil" size={14} />
@@ -466,12 +512,12 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
                 setRenaming(null);
               }}
             >
-              <input autoFocus value={renaming} onChange={(e) => setRenaming(e.target.value)} aria-invalid={!!renameErr} aria-label="Nouvel identifiant" />
+              <input autoFocus value={renaming} onChange={(e) => setRenaming(e.target.value)} aria-invalid={!!renameErr} aria-label={t("vaults.newId")} />
               <button className="btn btn-sm" disabled={!!renameErr || renaming === v.id}>
                 OK
               </button>
               <button type="button" className="btn btn-sm btn-ghost" onClick={() => setRenaming(null)}>
-                Annuler
+                {t("common.cancel")}
               </button>
               {renameErr && <em>{renameErr}</em>}
             </form>
@@ -486,8 +532,8 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
           <input
             className="vx-desc"
             value={v.desc ?? ""}
-            placeholder="Ajoute une phrase : à quoi sert ce coffre ? (aide l'aiguillage à choisir)"
-            aria-label="Description du coffre"
+            placeholder={t("vaults.descPlaceholder")}
+            aria-label={t("vaults.descLabel")}
             onChange={(e) => set({ desc: e.target.value || null })}
           />
         </div>
@@ -500,60 +546,55 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
               })
             }
           >
-            <Icon name="report" size={14} /> Rapport qualité
+            <Icon name="report" size={14} /> {t("vaults.qualityReport")}
           </button>
-          <button className="btn btn-sm btn-ghost" onClick={onGarden} title="Relie les notes entre elles et colore le graphe (annulable)">
-            <Icon name="leaf" size={14} /> Jardiner
+          <button className="btn btn-sm btn-ghost" onClick={onGarden} title={t("vaults.gardenTitle")}>
+            <Icon name="leaf" size={14} /> {t("vaults.garden")}
           </button>
-          <button className="btn btn-sm btn-ghost" onClick={() => void runSync(false)} title="Crée un instantané Git local de ce coffre">
-            <Icon name="history" size={14} /> Sauvegarder
+          <button className="btn btn-sm btn-ghost" onClick={() => void runSync(false)} title={t("vaults.backupTitle")}>
+            <Icon name="history" size={14} /> {t("vaults.backup")}
           </button>
         </div>
       </header>
 
       {lint && <Lint r={lint} onClose={() => setLint(null)} />}
 
-      <Block n="01" title="Ce qui y arrive" hint="Les entrées qui alimentent ce coffre, de la plus automatique à la plus ciblée.">
+      <Block n="01" title={t("vaults.inflowTitle")} hint={t("vaults.inflowHint")}>
         <Feeds p={p} v={v} roles={rolesOf(refs)} edit={edit} go={go} />
       </Block>
 
-      <Block n="02" title="Confidentialité et revue" hint="Ce qui peut quitter la machine, et ce qui t'attend avant d'être écrit.">
+      <Block n="02" title={t("vaults.privacyTitle")} hint={t("vaults.privacyHint")}>
         <Choice
-          legend="Sensibilité"
+          legend={t("common.sensitivity")}
           value={v.sensitivity}
           onPick={(s) => set({ sensitivity: s })}
           options={(["public", "private", "secret"] as const).map((s) => ({
             id: s,
             glyph: SENS_GLYPH[s],
-            title: SENS_LABEL[s],
-            sub: SENS_HELP[s],
+            title: t(SENS_LABEL[s]),
+            sub: t(SENS_HELP[s]),
           }))}
         />
         <Choice
-          legend="Revue"
+          legend={t("vaults.reviewLabel")}
           value={v.policy}
           onPick={(s) => set({ policy: s })}
           options={(["review", "auto", "never_llm"] as const).map((s) => ({
             id: s,
             glyph: POLICY_GLYPH[s],
-            title: POLICY_LABEL[s],
-            sub: POLICY_HELP[s],
+            title: t(POLICY_LABEL[s]),
+            sub: t(POLICY_HELP[s]),
           }))}
         />
         {v.policy === "auto" && (
           <label className="vx-threshold">
-            <span>Seuil de confiance</span>
+            <span>{t("vaults.confidence")}</span>
             <input
               type="range"
               min={0.5}
               max={1}
               step={0.05}
               value={v.auto_threshold}
-              style={
-                {
-                  "--pct": `${Math.round(((v.auto_threshold - 0.5) / 0.5) * 100)}%`,
-                } as CSSProperties
-              }
               onChange={(e) => set({ auto_threshold: Number(e.target.value) })}
             />
             <b>{v.auto_threshold.toFixed(2).replace(".", ",")}</b>
@@ -561,48 +602,48 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
         )}
       </Block>
 
-      <Block n="03" title="Rangement" hint="Les dossiers du coffre, leur couleur dans le graphe et le type de note qu'ils reçoivent.">
+      <Block n="03" title={t("vaults.layoutTitle")} hint={t("vaults.layoutHint")}>
         <Folders v={v} set={set} />
       </Block>
 
-      <Block n="04" title="Synchronisation Git" hint="Sauvegardes locales et synchronisation distante multi-machines via Git.">
+      <Block n="04" title={t("vaults.gitTitle")} help="synchro-git" hint={t("vaults.gitHint")}>
         <div className="vx-maint">
           <label>
             <Toggle
               on={Boolean(v.git_backup)}
-              label="Commit local auto"
+              label={t("vaults.autoCommit")}
               onChange={(x) => set(x ? { git_backup: true } : { git_backup: false, git_push: false })}
             />
             <span>
-              <b>Commit local auto</b> crée un commit Git local toutes les 10 minutes si des notes ont changé
+              <b>{t("vaults.autoCommit")}</b> {t("vaults.autoCommitHint")}
             </span>
           </label>
           <label>
             <Toggle
               on={Boolean(v.git_push)}
-              label="Synchroniser avec origin"
+              label={t("vaults.syncOrigin")}
               onChange={(x) => set(x ? { git_backup: true, git_push: true } : { git_push: false })}
             />
             <span>
-              <b>Synchroniser avec origin</b>{" "}
+              <b>{t("vaults.syncOrigin")}</b>{" "}
               {v.sensitivity === "secret"
-                ? "bloqué sur un coffre secret (aucune donnée secrète ne sort sur le réseau)"
-                : "tire les changements distants (pull --rebase) et pousse vers origin"}
+                ? t("vaults.syncBlocked")
+                : t("vaults.syncHint")}
             </span>
           </label>
         </div>
-        <div className="row" style={{ marginTop: 10, gap: 10, flexWrap: "wrap" }}>
+        <div className="row" >
           <button
             type="button"
             className="btn btn-sm btn-primary"
             disabled={syncing || !v.git_backup}
             onClick={() => void runSync(Boolean(v.git_push))}
           >
-            <Icon name="history" size={14} /> {syncing ? "Synchronisation…" : "Synchroniser maintenant"}
+            <Icon name="history" size={14} /> {syncing ? t("vaults.syncing") : t("vaults.syncNow")}
           </button>
           {syncReport && (
             <span className={syncReport.conflict || syncReport.error ? "callout warn" : "hint"} role="status">
-              {backupFeedback([syncReport]).text}
+              {backupFeedback([syncReport], t).text}
             </span>
           )}
         </div>
@@ -611,8 +652,8 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
       <details className="vx-more">
         <summary>
           <span className="vx-n">05</span>
-          <b>Avancé</b>
-          <span className="vx-more-sub">modèles par tâche, types de notes, entretien</span>
+          <b>{t("vaults.advanced")}</b>
+          <span className="vx-more-sub">{t("vaults.advancedHint")}</span>
           <Icon name="chevron" size={14} className="chev" />
         </summary>
         <Advanced p={p} v={v} set={set} />
@@ -620,30 +661,39 @@ function VaultDetail({ p, v, health, edit, blocked, go, onRename, onRemove, onLi
 
       <footer className="vx-danger">
         <p>
-          <b>Retirer de l'app</b>
-          <span>Le dossier et ses notes restent intacts sur le disque.</span>
+          <b>{t("vaults.removeTitle")}</b>
+          <span>{t("vaults.removeHint")}</span>
         </p>
         <button
           className="btn btn-sm btn-ghost btn-danger"
           disabled={blocked}
-          title={blocked ? "Enregistre d'abord" : undefined}
-          onClick={() => {
-            if (window.confirm(`Retirer « ${v.id} » de l'app ? Les fichiers du dossier restent intacts.`)) onRemove();
-          }}
+          title={blocked ? t("vaults.saveFirst") : undefined}
+          onClick={() => setRemoving(v.id)}
         >
-          Retirer « {v.id} »
+          {t("vaults.removeNamed", { id: v.id })}
         </button>
+        {removing === v.id && (
+          <ConfirmDialog title={t("vaults.removeNamed", { id: v.id })} description={t("vaults.removeConfirm", { id: v.id })}
+            confirm={t("vaults.removeTitle")} disabled={blocked} danger cancel={() => setRemoving(null)}
+            accept={() => { setRemoving(null); onRemove(); }}>
+            <code data-i18n-data>{v.path}</code>
+          </ConfirmDialog>
+        )}
       </footer>
     </article>
   );
 }
 
-function Block({ n, title, hint, children }: { n: string; title: string; hint?: string; children: ReactNode }) {
+/** Bloc numéroté d'un coffre (titre, aide « ? » facultative, phrase d'explication). */
+function Block({ n, title, hint, help, children }: { n: string; title: string; hint?: string; help?: string; children: ReactNode }) {
   return (
     <section className="vx-block" aria-label={title}>
       <header className="vx-block-head">
         <span className="vx-n">{n}</span>
-        <h3>{title}</h3>
+        <h3>
+          {title}
+          {help && <Help term={help} />}
+        </h3>
         {hint && <p>{hint}</p>}
       </header>
       {children}
@@ -688,6 +738,7 @@ function Choice<K extends string>({
  * reliés par une arête qui descend jusqu'au coffre (nœud violet, comme dans le cortex).
  */
 function Feeds({ p, v, roles, edit, go }: { p: ProfileJson; v: VaultCfg; roles: Role[]; edit: Edit; go: ScreenProps["go"] }) {
+  const { t } = useT();
   const watchers = p.watchers.filter((w) => w.vault === v.id);
   const rules = p.routing.rules.filter((r) => r.vault === v.id);
   const role = (r: Role, on: boolean) => edit((cur) => setRole(cur, v.id, r, on));
@@ -698,16 +749,16 @@ function Feeds({ p, v, roles, edit, go }: { p: ProfileJson; v: VaultCfg; roles: 
       <FeedRow
         icon="drop"
         on={isDefault}
-        title="Dépôts sans destination"
-        sub={isDefault ? "Dépôt « Automatique » sans règle, texte collé, CLI." : ROLE_HELP.default}
+        title={t("vaults.noDestTitle")}
+        sub={isDefault ? t("vaults.noDestSub") : t(ROLE_HELP.default)}
         action={
           isDefault ? (
-            <span className="vx-lock" title="Il faut toujours un coffre par défaut : active-le sur un autre pour le déplacer.">
-              par défaut
+            <span className="vx-lock" title={t("vaults.defaultLock")}>
+              {t("common.default")}
             </span>
           ) : (
             <button className="btn btn-sm btn-ghost" onClick={() => role("default", true)}>
-              En faire le défaut
+              {t("vaults.makeDefault")}
             </button>
           )
         }
@@ -715,27 +766,27 @@ function Feeds({ p, v, roles, edit, go }: { p: ProfileJson; v: VaultCfg; roles: 
       <FeedRow
         icon="watch"
         on={watchers.length > 0}
-        title="Dossiers suivis"
+        title={t("vaults.watchedFolders")}
         sub={
           watchers.length ? (
             <span className="vx-chips">
               {watchers.map((w) => (
                 <code key={w.id} title={w.path}>
                   {w.id}
-                  {w.paused ? " · en pause" : ""}
+                  {w.paused ? t("vaults.pausedSuffix") : ""}
                 </code>
               ))}
             </span>
           ) : (
-            "Aucun : rien n'arrive ici tout seul."
+            t("vaults.noWatch")
           )
         }
-        action={<GoLink label="Sources" onClick={() => go("watch")} />}
+        action={<GoLink label={t("common.sources")} onClick={() => go("watch")} />}
       />
       <FeedRow
         icon="routing"
         on={rules.length > 0}
-        title="Règles d'aiguillage"
+        title={t("vaults.routingRules")}
         sub={
           rules.length ? (
             <span className="vx-chips">
@@ -746,30 +797,30 @@ function Feeds({ p, v, roles, edit, go }: { p: ProfileJson; v: VaultCfg; roles: 
               ))}
             </span>
           ) : (
-            "Aucune règle ne mène ici."
+            t("vaults.noRule")
           )
         }
-        action={<GoLink label="Aiguillage" onClick={() => go("routing")} />}
+        action={<GoLink label={t("common.routing")} onClick={() => go("routing")} />}
       />
       <FeedRow
         icon="models"
         on={roles.includes("agent_memory")}
-        title="Sessions d'agents"
-        sub={ROLE_HELP.agent_memory}
-        action={<Toggle on={roles.includes("agent_memory")} label="Mémoire des agents" onChange={(x) => role("agent_memory", x)} />}
+        title={t("vaults.agentSessions")}
+        sub={t(ROLE_HELP.agent_memory)}
+        action={<Toggle on={roles.includes("agent_memory")} label={t("vaults.agentMemory")} onChange={(x) => role("agent_memory", x)} />}
       />
       <FeedRow
         icon="settings"
         on={roles.includes("preferences")}
-        title="Préférences repérées"
-        sub={ROLE_HELP.preferences}
-        action={<Toggle on={roles.includes("preferences")} label="Préférences" onChange={(x) => role("preferences", x)} />}
+        title={t("vaults.prefsFound")}
+        sub={t(ROLE_HELP.preferences)}
+        action={<Toggle on={roles.includes("preferences")} label={t("vaults.prefs")} onChange={(x) => role("preferences", x)} />}
       />
       <li className="vx-sink" aria-hidden="true">
         <i />
         <b>{v.id}</b>
         <span>
-          arrive dans <code>{v.inbox_dir}</code>
+          {t("vaults.arrivesIn")} <code>{v.inbox_dir}</code>
         </span>
       </li>
     </ol>
@@ -805,6 +856,7 @@ function GoLink({ label, onClick }: { label: string; onClick: () => void }) {
 // ------------------------------------------------------------------ 03 · rangement
 
 function Folders({ v, set }: { v: VaultCfg; set: SetV }) {
+  const { t } = useT();
   const [n, setN] = useState("");
   const names = Object.keys(v.folders);
   const setF = (name: string, k: string, val: string | undefined) =>
@@ -817,10 +869,10 @@ function Folders({ v, set }: { v: VaultCfg; set: SetV }) {
   return (
     <div className="vx-folders">
       <p className="vx-sentence">
-        Les nouvelles notes arrivent dans
-        <input list={`vx-dirs-${v.id}`} value={v.inbox_dir} onChange={(e) => set({ inbox_dir: e.target.value })} aria-label="Dossier d'arrivée" />
-        et les anciennes partent dans
-        <input list={`vx-dirs-${v.id}`} value={v.archive_dir} onChange={(e) => set({ archive_dir: e.target.value })} aria-label="Dossier d'archives" />.
+        {t("vaults.newNotesIn")}
+        <input list={`vx-dirs-${v.id}`} value={v.inbox_dir} onChange={(e) => set({ inbox_dir: e.target.value })} aria-label={t("vaults.inboxDir")} />
+        {t("vaults.oldNotesIn")}
+        <input list={`vx-dirs-${v.id}`} value={v.archive_dir} onChange={(e) => set({ archive_dir: e.target.value })} aria-label={t("vaults.archiveDir")} />.
         <datalist id={`vx-dirs-${v.id}`}>
           {names.map((x) => (
             <option key={x} value={x} />
@@ -830,26 +882,26 @@ function Folders({ v, set }: { v: VaultCfg; set: SetV }) {
       <ul className="vx-dirs">
         <li className="vx-dirs-head" aria-hidden="true">
           <span />
-          <span>Dossier</span>
-          <span>Type de note</span>
-          <span>Sensibilité</span>
+          <span>{t("common.folder")}</span>
+          <span>{t("vaults.noteType")}</span>
+          <span>{t("common.sensitivity")}</span>
         </li>
         {Object.entries(v.folders).map(([name, f]) => (
           <li key={name} className="vx-dir">
-            <label className="vx-color" style={{ background: f.color ?? "transparent" }} title="Couleur dans le graphe">
-              <input type="color" value={f.color ?? "#888888"} onChange={(e) => setF(name, "color", e.target.value)} aria-label={`Couleur ${name}`} />
+            <label className="vx-color" style={{ background: f.color ?? "transparent" }} title={t("vaults.graphColor")}>
+              <input type="color" value={f.color ?? "#888888"} onChange={(e) => setF(name, "color", e.target.value)} aria-label={t("vaults.colorOf", { name })} />
             </label>
             <code>
               {name}
-              {name === v.inbox_dir && <em>arrivées</em>}
-              {name === v.archive_dir && <em>archives</em>}
+              {name === v.inbox_dir && <em>{t("vaults.inbox")}</em>}
+              {name === v.archive_dir && <em>{t("vaults.archives")}</em>}
             </code>
-            <input value={f.default_type ?? ""} placeholder="note" onChange={(e) => setF(name, "default_type", e.target.value)} aria-label={`Type par défaut ${name}`} />
-            <select value={f.sensitivity ?? ""} onChange={(e) => setF(name, "sensitivity", e.target.value)} aria-label={`Sensibilité ${name}`}>
-              <option value="">comme le coffre</option>
-              <option value="public">publique</option>
-              <option value="private">privée</option>
-              <option value="secret">secrète</option>
+            <input value={f.default_type ?? ""} placeholder="note" onChange={(e) => setF(name, "default_type", e.target.value)} aria-label={t("vaults.defaultType", { name })} />
+            <select value={f.sensitivity ?? ""} onChange={(e) => setF(name, "sensitivity", e.target.value)} aria-label={t("vaults.sensitivityOf", { name })}>
+              <option value="">{t("vaults.likeVault")}</option>
+              <option value="public">{t("common.public")}</option>
+              <option value="private">{t("common.private")}</option>
+              <option value="secret">{t("common.secret")}</option>
             </select>
           </li>
         ))}
@@ -862,9 +914,9 @@ function Folders({ v, set }: { v: VaultCfg; set: SetV }) {
           setN("");
         }}
       >
-        <input value={n} onChange={(e) => setN(e.target.value)} placeholder="05-Projets" pattern="[^/\\.][^/\\\\]*" aria-label="Nouveau dossier" />
+        <input value={n} onChange={(e) => setN(e.target.value)} placeholder="05-Projets" pattern="[^/\\.][^/\\\\]*" aria-label={t("vaults.newFolder")} />
         <button className="btn btn-sm btn-ghost" disabled={!n.trim()}>
-          <Icon name="plus" size={13} /> Dossier
+          <Icon name="plus" size={13} /> {t("common.folder")}
         </button>
       </form>
     </div>
@@ -886,14 +938,15 @@ function Field({ label, help, children }: { label: string; help?: string; childr
 }
 
 function Advanced({ p, v, set }: { p: ProfileJson; v: VaultCfg; set: SetV }) {
+  const { t } = useT();
   const [ty, setTy] = useState("");
   const routing = v.llm_routing ?? {};
   const types = v.note_types ?? {};
   return (
     <div className="sy-form">
-      <Field label="Politique IA" help={v.sensitivity === "secret" ? "Sensibilité secrète : seul un modèle local sera utilisé, quoi qu'il arrive." : undefined}>
+      <Field label={t("vaults.aiPolicy")} help={v.sensitivity === "secret" ? t("vaults.secretLocal") : undefined}>
         <select
-          aria-label="Politique IA du coffre"
+          aria-label={t("vaults.aiPolicyLabel")}
           value={v.llm_policy ?? ""}
           onChange={(e) =>
             set({
@@ -901,29 +954,29 @@ function Advanced({ p, v, set }: { p: ProfileJson; v: VaultCfg; set: SetV }) {
             })
           }
         >
-          <option value="">comme le réglage global ({LLM_POLICY_LABEL[p.llm.policy]})</option>
+          <option value="">{t("vaults.likeGlobal")}{t(LLM_POLICY_LABEL[p.llm.policy])})</option>
           {(Object.keys(LLM_POLICY_LABEL) as LlmPolicy[]).map((k) => (
             <option key={k} value={k}>
-              {LLM_POLICY_LABEL[k]}
+              {t(LLM_POLICY_LABEL[k])}
             </option>
           ))}
         </select>
       </Field>
-      <Field label="Modèle par tâche">
+      <Field label={t("vaults.taskModel")}>
         <div className="sy-tasks">
-          {TASKS.map((t) => (
-            <label key={t} className="sy-inline">
-              {TASK_LABEL[t]}
+          {TASKS.map((task) => (
+            <label key={task} className="sy-inline">
+              {t(TASK_LABEL[task])}
               <select
-                value={routing[t] ?? ""}
+                value={routing[task] ?? ""}
                 onChange={(e) => {
                   const next = { ...routing };
-                  if (e.target.value) next[t] = e.target.value;
-                  else delete next[t];
+                  if (e.target.value) next[task] = e.target.value;
+                  else delete next[task];
                   set({ llm_routing: next });
                 }}
               >
-                <option value="">global{p.llm.routing[t] ? ` (${p.llm.routing[t]})` : ""}</option>
+                <option value="">{t("vaults.global")}{p.llm.routing[task] ? ` (${p.llm.routing[task]})` : ""}</option>
                 {p.providers.map((pr) => (
                   <option key={pr.id} value={pr.id}>
                     {pr.id}
@@ -934,14 +987,14 @@ function Advanced({ p, v, set }: { p: ProfileJson; v: VaultCfg; set: SetV }) {
           ))}
         </div>
       </Field>
-      <Field label="Types de notes" help="Champs d'en-tête exigés par type, propres à ce coffre (prioritaires sur les types communs).">
+      <Field label={t("vaults.noteTypes")} help={t("vaults.noteTypesHelp")}>
         <div className="sy-types">
-          {Object.entries(types).map(([name, t]) => (
+          {Object.entries(types).map(([name, nt]) => (
             <div key={name} className="row">
               <code>{name}</code>
               <input
                 className="sy-wide"
-                value={t.required.join(", ")}
+                value={nt.required.join(", ")}
                 onChange={(e) =>
                   set({
                     note_types: {
@@ -950,11 +1003,11 @@ function Advanced({ p, v, set }: { p: ProfileJson; v: VaultCfg; set: SetV }) {
                     },
                   })
                 }
-                aria-label={`Champs requis ${name}`}
+                aria-label={t("vaults.requiredFields", { name })}
               />
               <button
                 className="btn btn-sm btn-ghost"
-                aria-label={`Supprimer le type ${name}`}
+                aria-label={t("vaults.deleteType", { name })}
                 onClick={() => {
                   const next = { ...types };
                   delete next[name];
@@ -974,25 +1027,25 @@ function Advanced({ p, v, set }: { p: ProfileJson; v: VaultCfg; set: SetV }) {
               setTy("");
             }}
           >
-            <input value={ty} onChange={(e) => setTy(e.target.value)} placeholder="fiche, runbook…" aria-label="Nouveau type de note" />
+            <input value={ty} onChange={(e) => setTy(e.target.value)} placeholder={t("vaults.typePlaceholder")} aria-label={t("vaults.newType")} />
             <button className="btn btn-sm btn-ghost">
-              <Icon name="plus" size={13} /> Type
+              <Icon name="plus" size={13} /> {t("common.type")}
             </button>
           </form>
         </div>
       </Field>
-      <Field label="Entretien">
+      <Field label={t("vaults.upkeep")}>
         <div className="vx-maint">
           <label>
-            <Toggle on={v.gardened ?? true} label="Liens automatiques" onChange={(x) => set({ gardened: x })} />
+            <Toggle on={v.gardened ?? true} label={t("vaults.autoLinks")} onChange={(x) => set({ gardened: x })} />
             <span>
-              <b>Liens automatiques</b> le jardinage relie les notes (à couper pour un coffre synchronisé à ne pas retoucher)
+              <b>{t("vaults.autoLinks")}</b> <Help term="consolidation" /> {t("vaults.autoLinksHint")}
             </span>
           </label>
           <label>
-            <Toggle on={v.git_snapshot} label="Instantané git" onChange={(x) => set({ git_snapshot: x })} />
+            <Toggle on={v.git_snapshot} label={t("vaults.gitSnapshot")} onChange={(x) => set({ git_snapshot: x })} />
             <span>
-              <b>Instantané git</b> avant chaque lot d'écritures
+              <b>{t("vaults.gitSnapshot")}</b> {t("vaults.gitSnapshotHint")}
             </span>
           </label>
         </div>
@@ -1002,6 +1055,7 @@ function Advanced({ p, v, set }: { p: ProfileJson; v: VaultCfg; set: SetV }) {
 }
 
 function Lint({ r, onClose }: { r: LintReport; onClose: () => void }) {
+  const { t } = useT();
   useEffect(() => {
     const onEsc = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -1014,32 +1068,32 @@ function Lint({ r, onClose }: { r: LintReport; onClose: () => void }) {
     <div className="vx-lint">
       <div className="vx-lint-head">
         <b>
-          {r.notes} notes · {total ? `${total} point${total > 1 ? "s" : ""} à reprendre` : "rien à reprendre"}
+          {r.notes} {t("vaults.notesSep")} {total ? t(total > 1 ? "vaults.toFixMany" : "vaults.toFixOne", { n: total }) : t("vaults.nothingToFix")}
         </b>
-        <button className="btn btn-sm btn-ghost" onClick={onClose} aria-label="Fermer le rapport">
-          Fermer
+        <button className="btn btn-sm btn-ghost" onClick={onClose} aria-label={t("vaults.closeReport")}>
+          {t("common.close")}
         </button>
       </div>
       {total > 0 && (
         <ul>
           {r.missing_fields.map(([n, m]) => (
             <li key={n}>
-              <span>champs manquants</span> {n} : {m.join(", ")}
+              <span>{t("vaults.missingFields")}</span> {n} : {m.join(", ")}
             </li>
           ))}
           {r.broken_links.map(([n, l]) => (
             <li key={n + l}>
-              <span>lien cassé</span> {n} → [[{l}]]
+              <span>{t("vaults.brokenLink")}</span> {n} → [[{l}]]
             </li>
           ))}
           {r.orphans.map((n) => (
             <li key={n}>
-              <span>orpheline</span> {n}
+              <span>{t("vaults.orphan")}</span> {n}
             </li>
           ))}
           {r.outside_allowed.map((n) => (
             <li key={n}>
-              <span>hors dossiers</span> {n}
+              <span>{t("vaults.outsideFolders")}</span> {n}
             </li>
           ))}
         </ul>

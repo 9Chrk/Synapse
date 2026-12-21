@@ -21,4 +21,11 @@ pub struct UpdateInfo {
     pub published_at: Option<String>,
     /// Résumé lisible (erreur réseau, déjà à jour, clé absente…).
     pub detail: String,
+    // L’AppImage Linux se télécharge sans ouvrir un second processus ni quitter l’application.
+    pub download_only: bool,
+}
+
+impl UpdateInfo {
+    /// La remise à l’assistant système est réservée au DMG macOS et au MSI Windows.
+    pub const DOWNLOAD_ONLY: bool = !cfg!(any(target_os = "macos", windows));
 }

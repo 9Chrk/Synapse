@@ -57,6 +57,10 @@ export const EMPTY: Record<string, EmptyText> = {
     why: "L'app ne peut contacter aucun site. Les hôtes s'ajoutent quand tu configures un modèle en ligne.",
     action: { label: "Configurer un modèle", to: "models" },
   },
+  plugins: {
+    title: "Aucun plugin installé",
+    why: "Un plugin transforme le texte d'un fichier avant qu'il arrive dans le coffre, dans un bac à sable sans réseau ni accès disque. Pose un dossier de plugin dans plugins/ ou dans ton dossier de configuration, puis recharge.",
+  },
   activity: {
     title: "Rien en cours",
     why: "Chaque étape d'un fichier s'affichera ici dès qu'il arrive.",

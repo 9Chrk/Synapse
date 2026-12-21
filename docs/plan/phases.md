@@ -13,7 +13,7 @@ timeline
     Vague 1 (V1) : Autonomie complète, Auto-update 1 clic, Pont agent-brain, Multi-machines
     Vague 2 (V2) : MCP natif, Mémoire vivante, Recherche hybride, Batch review, Résilience
     Vague 3 (V3) : Polish pixel-perfect, WCAG AA, Perf 10k notes, i18n FR/EN, Distribution
-    Livraison : Release v1.0.0 prête pour tous
+    Livraison : Contrôles natifs, signatures puis publication de la v1.0.0
 ```
 
 ## Vague 1 — Autonomie & zéro friction (V1)
@@ -41,16 +41,19 @@ timeline
 
 ## Vague 3 — Pixel-perfect, accessibilité, performance & distribution (V3)
 
-- [ ] Audit & polish pixel-perfect des 16 écrans (clair/sombre, responsive, zéro warning build) — `T-018`
+- [x] Refonte des écrans et dialogues en clair et sombre, contrôles de 720 à 2 560 px, compilation sans avertissement — `T-018` (branche de revue)
 - [x] Accessibilité WCAG AA complète & navigation 100 % clavier — `T-019` (#27)
 - [x] Performance gros coffres (10 000+ notes), virtualisation & sobriété Cortex 3D — `T-020` (PR #19)
 - [x] Support i18n propre (FR / EN) & polissage natif macOS / Windows / Linux — `T-021` (#28)
-- [ ] Visite guidée (`Tour`), centre d’aide (`Howto`) & script de captures README — `T-022`
+- [x] Visite guidée (`Tour`), centre d’aide (`Howto`) & script de captures README — `T-022` (#29)
+- [x] Écrans et aide en français et anglais — `T-025` (#30)
 - [ ] Suite E2E complète, tests adversariaux parsers & CI 3 OS bétonnée — `T-023`
 - [ ] Distribution complète (Homebrew Cask, Winget, notes de release auto) & livraison `v1.0.0` — `T-024`
 
 ## Phase 7 — Livraison finale
 
 - [ ] `just ci` vert sur macOS, Linux et Windows (incluant `zero_network`, E2E et `check-boundaries.sh`)
-- [ ] `README.md`, `INSTALL.md`, `docs/ARCHITECTURE.md`, `docs/RELEASE.md` et `CHANGELOG.md` à jour
+- [x] `README.md`, `INSTALL.md`, `docs/ARCHITECTURE.md`, `docs/RELEASE.md` et `CHANGELOG.md` à jour pour la candidate 1.0.0
+- [x] Archive macOS universelle d'essai extraite et vérifiée, CLI Apple Silicon et Intel sous Rosetta
+- [ ] Identités de diffusion, clé publique de mise à jour et essais sur machines vierges
 - [ ] Release `sy-v1.0.0` publiée avec installeurs, `latest.json` signé, `sy` autonome, Cask/Winget et `SHA256SUMS`

@@ -1,6 +1,7 @@
 // Normalisation des messages d'erreur et classement par règles connues.
 // Pur : aucune dépendance React.
 import type { Job } from "../../ipc/generated/Job";
+import { frT, type Key, type TFn } from "../../i18n";
 
 export type RuleId =
   | "ocr_pdf" | "pdf_broken" | "pdf_locked" | "tag_invalid" | "budget" | "rate_limit"
@@ -134,3 +135,24 @@ export function shortPath(job: Pick<Job, "source" | "vault" | "id">): string {
   const name = jobFileName(job);
   return job.vault ? `${name} · ${job.vault}` : name;
 }
+
+const SESSION_KEYS: Record<string, Key> = {
+  "Alertes de la session": "notif.sessionError",
+  "À surveiller": "notif.sessionWarn",
+  Informations: "notif.sessionInfo",
+};
+
+/**
+ * Titre et cause affichés dans la langue de l'interface. La classification reste en français
+ * (titres et clés de regroupement stables) : on traduit à l'affichage, d'après la règle.
+ */
+export function localizeNotice(rule: RuleId | string, title: string, cause: string, t: TFn = frT): { title: string; cause: string } {
+  const id = rule.startsWith("rule:") ? rule.slice(5) : rule;
+  if (RULES.some((r) => r.id === id)) {
+    return { title: t(`notif.${id}T` as Key), cause: t(`notif.${id}C` as Key) };
+  }
+  const shownTitle = title === GENERIC_TITLE ? t("notif.genericT") : SESSION_KEYS[title] ? t(SESSION_KEYS[title]) : title;
+  const shownCause = cause === "Aucun détail n'a été fourni par le moteur." ? t("notif.noDetail") : cause;
+  return { title: shownTitle, cause: shownCause };
+}
+

@@ -17,8 +17,12 @@ pub struct CliInstallStatus {
     pub target_path: String,
     /// Binaire embarqué dans le bundle ; absent en développement.
     pub bundled_path: Option<String>,
-    /// Ligne prête à copier quand le dossier cible n'est pas dans le `PATH`.
+    /// Dossier à ajouter au Path utilisateur sous Windows, ou commande pour le shell Unix.
     pub path_hint: Option<String>,
     /// Résumé lisible de l'état.
     pub detail: String,
+    // La cible est libre ou correspond exactement à la dernière installation gérée.
+    pub can_install: bool,
+    // Une copie reste disponible hors du montage temporaire du paquet.
+    pub uses_copy: bool,
 }

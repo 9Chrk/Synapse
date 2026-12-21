@@ -31,4 +31,4 @@ published_at: string | null,
 /**
  * Résumé lisible (erreur réseau, déjà à jour, clé absente…).
  */
-detail: string, };
+detail: string, download_only: boolean, };

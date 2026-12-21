@@ -1,52 +1,57 @@
 import { useEffect, useState } from "react";
 import type { VaultScan } from "../../ipc/api";
 import { useSy } from "../../store";
-import { Pre } from "../../components/ui";
-import { schemaLines, showVaultList, verdict } from "./vaultScan";
+import { showVaultList, verdict } from "./vaultScan";
+import { useT } from "../../i18n";
 
 /** Sous le champ « chemin du coffre » : analyse (lecture seule) du dossier + choix d'un coffre si plusieurs. */
-export function VaultPicker({ value, onPick }: { value: string; onPick: (path: string) => void }) {
+export function VaultPicker({ value, onPick, onValid }: {
+  value: string; onPick: (path: string) => void; onValid: (path: string | null) => void;
+}) {
+  const { t } = useT();
   const { b } = useSy();
+  const [retry, setRetry] = useState(0);
   const [res, setRes] = useState<{ typed: string; scan: VaultScan } | null>(null);
   const [parent, setParent] = useState<{ typed: string; scan: VaultScan } | null>(null);
 
   useEffect(() => {
     const typed = value.trim();
-    if (!typed || !b) {
+    onValid(null);
+    if (!typed || !b?.scanVaultPath) {
       setRes(null);
       return;
     }
     let live = true;
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       b.scanVaultPath(typed)
         .then((s) => {
           if (!live) return;
           if (s.kind === "parent") setParent({ typed, scan: s });
           setRes({ typed, scan: s });
+          if (["vault", "missing", "empty"].includes(s.kind)) onValid(typed);
         })
         .catch(
           () =>
             live &&
-            setRes({ typed, scan: { path: typed, kind: "invalid", vaults: [], truncated: false, message: "Analyse impossible pour le moment." } }),
+            setRes({ typed, scan: { path: typed, kind: "invalid", vaults: [], truncated: false, message: t("onb.scanFailed") } }),
         );
     }, 300);
     return () => {
       live = false;
-      clearTimeout(t);
+      clearTimeout(timer);
     };
-  }, [b, value]);
+  }, [b, value, onValid, retry, t]);
 
   // Tant que la saisie est le dossier parent (ou un de ses coffres), on garde la liste pour pouvoir changer d'avis.
   const list = showVaultList(parent, value) ? parent : null;
   // Pas de verdict périmé : on n'affiche que l'analyse de la saisie actuelle.
   const scan = res && res.typed === value.trim() ? res.scan : null;
-  const shown = list ? list.scan : scan;
-  if (!shown) return null;
-  const v = verdict(shown);
-  const lines = schemaLines(shown);
+  if (!value.trim() || !b?.scanVaultPath) return null;
+  if (!scan) return <p className="panel onb-vp hint" role="status">{t("onb.scanning")}</p>;
+  const v = verdict(scan, t);
 
   return (
-    <section className={`panel onb-vp ${v.tone}`} aria-live="polite" aria-label="Analyse du dossier">
+    <section className={`panel onb-vp ${v.tone}`} aria-live="polite" aria-label={t("onb.scanTitle")}>
       <p className="onb-vp-title">
         <span aria-hidden="true">{v.tone === "ok" ? "✓" : v.tone === "warn" ? "!" : v.tone === "error" ? "✕" : "·"} </span>
         {v.title}
@@ -54,7 +59,7 @@ export function VaultPicker({ value, onPick }: { value: string; onPick: (path: s
       <p className="hint">{v.detail}</p>
       {list && (
         <fieldset className="onb-vp-list">
-          <legend className="hint">Coffres trouvés</legend>
+          <legend className="hint">{t("onb.found")}</legend>
           {list.scan.vaults.map((f) => (
             <label key={f.path} className={`onb-vp-row${value.trim() === f.path ? " on" : ""}`}>
               <input type="radio" name="vault-pick" checked={value.trim() === f.path} onChange={() => onPick(f.path)} />
@@ -64,7 +69,12 @@ export function VaultPicker({ value, onPick }: { value: string; onPick: (path: s
           ))}
         </fieldset>
       )}
-      {lines.length > 0 && <Pre className="pre onb-vp-tree" text={lines.join("\n")} />}
+      {scan.kind === "inside_vault" && scan.vaults[0] && (
+        <button type="button" className="btn btn-sm" onClick={() => onPick(scan.vaults[0].path)}>{t("onb.useRoot")}</button>
+      )}
+      {scan.kind === "invalid" && (
+        <button type="button" className="btn btn-sm" onClick={() => { setRes(null); setRetry((n) => n + 1); }}>{t("common.retry")}</button>
+      )}
     </section>
   );
 }

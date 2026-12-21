@@ -5,10 +5,10 @@
 //!   résolution DNS filtrée (aucune adresse privée), aucune URL fournie par l'interface.
 //! * Taille plafonnée, chaque requête (autorisée ou refusée) inscrite dans l'audit réseau
 //!   (`provider = "updater"`).
-//! * Signature minisign **obligatoire** avant de rendre un octet d'installeur : la clé publique
-//!   est embarquée ([`UPDATE_PUBKEY`]) ; tant qu'elle est vide, l'installation est refusée.
+//! * Signature minisign du manifeste et de l'installeur avec la clé embarquée
+//!   ([`UPDATE_PUBKEY`]). Tant qu'elle est vide, seule la consultation est possible.
 
-use crate::egress::{validate_public_url, AllowedHost, EgressGuard, EgressSink, GuardedHttp};
+use crate::egress::{is_redirect, validate_public_url, AllowedHost, EgressGuard, EgressSink, GuardedHttp};
 use base64::Engine as _;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -17,6 +17,7 @@ use std::io::Read;
 use std::sync::Arc;
 use std::time::Duration;
 use sy_types::{now_iso, EgressRecord, SyError, SyResult, UpdateInfo};
+use ureq::OrAnyStatus;
 use url::Url;
 
 /// Manifeste des releases (produit par `synapse-release.yml`).
@@ -109,7 +110,7 @@ pub fn verify_signature(pubkey: &str, signature: &str, data: &[u8]) -> SyResult<
 /// URL d'une étape de téléchargement : HTTPS public **et** hôte de la liste blanche.
 fn check_update_url(url: &str) -> SyResult<(Url, AllowedHost)> {
     let (u, mut host) = validate_public_url(url)?;
-    if !UPDATE_HOSTS.contains(&host.host.as_str()) {
+    if host.port != 443 || !UPDATE_HOSTS.contains(&host.host.as_str()) {
         return Err(SyError::Egress(format!("mise à jour : hôte non autorisé ({})", host.host)));
     }
     host.provider = "updater".into();
@@ -143,37 +144,76 @@ fn read_bounded(reader: impl Read, max: usize) -> SyResult<Vec<u8>> {
 
 /// GET gardé avec redirections revalidées à chaque saut (hôtes de [`UPDATE_HOSTS`] seulement).
 pub fn fetch_update_bytes(sink: Arc<dyn EgressSink>, url: &str, max: usize) -> SyResult<Vec<u8>> {
+    let http = GuardedHttp::new(EgressGuard::default(), sink.clone());
+    fetch_with(sink, url, max, |host, current| {
+        http.agent(host, TIMEOUT).get(current.as_str()).set("user-agent", "Synapse-updater").call().or_any_status().map_err(|t| t.kind())
+    })
+}
+
+/// Rejoue également le trajet du manifeste hors ligne avec un transport de test.
+fn fetch_with(
+    sink: Arc<dyn EgressSink>,
+    url: &str,
+    max: usize,
+    mut request: impl FnMut(&AllowedHost, &Url) -> Result<ureq::Response, ureq::ErrorKind>,
+) -> SyResult<Vec<u8>> {
     let sha = hex::encode(Sha256::digest(url.as_bytes()));
     let (mut current, mut host) = check_update_url(url).inspect_err(|e| record(&sink, "", 0, &sha, false, &e.to_string()))?;
+    let mut visited = std::collections::HashSet::new();
+    current.set_fragment(None);
+    visited.insert(current.clone());
     for hop in 0..=MAX_REDIRECTS {
-        let http = GuardedHttp::new(EgressGuard::default(), sink.clone());
-        let res = http.agent(&host, TIMEOUT).get(current.as_str()).set("user-agent", "Synapse-updater").call();
-        match res {
-            Ok(r) => {
+        match request(&host, &current) {
+            Ok(r) if r.status() == 200 => {
                 let body = read_bounded(r.into_reader(), max).inspect_err(|e| record(&sink, &host.host, 0, &sha, false, &e.to_string()))?;
                 record(&sink, &host.host, body.len() as u64, &sha, true, "ok");
                 return Ok(body);
             }
-            Err(ureq::Error::Status(st, r)) if matches!(st, 301 | 302 | 303 | 307 | 308) && hop < MAX_REDIRECTS => {
-                let loc = r.header("location").unwrap_or_default().trim().to_string();
-                let next = current.join(&loc).map_err(|e| SyError::Egress(format!("redirection invalide : {e}")))?;
-                let (u, h) = check_update_url(next.as_str())
-                    .inspect_err(|e| record(&sink, next.host_str().unwrap_or(""), 0, &sha, false, &e.to_string()))?;
-                record(&sink, &host.host, 0, &sha, true, &format!("redirect {st}"));
+            Ok(r) if is_redirect(r.status()) => {
+                let (u, h) = checked_redirect(&current, &r, hop, &mut visited)
+                    .inspect_err(|e| record(&sink, &host.host, 0, &sha, false, &e.to_string()))?;
+                record(&sink, &host.host, 0, &sha, true, &format!("redirect {}", r.status()));
                 current = u;
                 host = h;
             }
-            Err(ureq::Error::Status(st, _)) => {
+            Ok(r) => {
+                let st = r.status();
                 record(&sink, &host.host, 0, &sha, false, &format!("HTTP {st}"));
                 return Err(SyError::Egress(format!("mise à jour : HTTP {st}")));
             }
-            Err(ureq::Error::Transport(t)) => {
-                record(&sink, &host.host, 0, &sha, false, &format!("transport : {t}"));
-                return Err(SyError::Other(format!("mise à jour : réseau indisponible ({t})")));
+            Err(t) => {
+                // L’erreur complète peut contenir l’URL temporaire de l’asset.
+                let reason = format!("mise à jour : réseau indisponible ({t:?})");
+                record(&sink, &host.host, 0, &sha, false, &reason);
+                return Err(SyError::Other(reason));
             }
         }
     }
     Err(SyError::Egress("mise à jour : trop de redirections".into()))
+}
+
+/// Vérifie chaque destination avant toute connexion, y compris les liens relatifs.
+fn checked_redirect(
+    current: &Url,
+    response: &ureq::Response,
+    hop: usize,
+    visited: &mut std::collections::HashSet<Url>,
+) -> SyResult<(Url, AllowedHost)> {
+    if hop >= MAX_REDIRECTS {
+        return Err(SyError::Egress("mise à jour : trop de redirections".into()));
+    }
+    let location = response
+        .header("location")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| SyError::Egress("mise à jour : redirection sans destination".into()))?;
+    let mut next = current.join(location).map_err(|_| SyError::Egress("mise à jour : redirection invalide".into()))?;
+    next.set_fragment(None);
+    let checked = check_update_url(next.as_str())?;
+    if !visited.insert(next) {
+        return Err(SyError::Egress("mise à jour : boucle de redirection".into()));
+    }
+    Ok(checked)
 }
 
 /// Compare le manifeste à la version courante et décrit l'état (pur, testable).
@@ -198,13 +238,26 @@ pub fn describe(current: &str, m: &UpdateManifest, pubkey: &str) -> UpdateInfo {
         notes,
         published_at: m.pub_date.clone(),
         detail,
+        download_only: UpdateInfo::DOWNLOAD_ONLY,
     }
+}
+
+/// Authentifie la version, les notes et les liens avant d'afficher une offre installable.
+fn verified_manifest(raw: &[u8], signature: &[u8], public: &str) -> SyResult<UpdateManifest> {
+    let signature = std::str::from_utf8(signature).map_err(|_| SyError::Other("signature du manifeste illisible".into()))?;
+    verify_signature(public, signature, raw)?;
+    parse_manifest(std::str::from_utf8(raw).map_err(|_| SyError::Other("encodage du manifeste invalide".into()))?)
 }
 
 /// Vérifie en ligne la dernière version publiée.
 pub fn check(sink: Arc<dyn EgressSink>, current: &str) -> SyResult<(UpdateInfo, UpdateManifest)> {
-    let raw = fetch_update_bytes(sink, MANIFEST_URL, MANIFEST_MAX_BYTES)?;
-    let m = parse_manifest(&String::from_utf8_lossy(&raw))?;
+    let raw = fetch_update_bytes(sink.clone(), MANIFEST_URL, MANIFEST_MAX_BYTES)?;
+    let m = if pubkey_configured(UPDATE_PUBKEY) {
+        let signature = fetch_update_bytes(sink, &format!("{MANIFEST_URL}.sig"), 32768)?;
+        verified_manifest(&raw, &signature, UPDATE_PUBKEY)?
+    } else {
+        parse_manifest(std::str::from_utf8(&raw).map_err(|_| SyError::Other("encodage du manifeste invalide".into()))?)?
+    };
     Ok((describe(current, &m, UPDATE_PUBKEY), m))
 }
 

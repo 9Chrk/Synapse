@@ -101,6 +101,7 @@ fn boot_engine(paths: AppPaths, presets: PathBuf, secrets: Arc<dyn sy_secrets::S
         Ok(bytes) => {
             let text = String::from_utf8(bytes)
                 .map_err(|err| mk_err("profile_read", format!("{profile_path_str}: UTF-8 invalide : {err}"), false))?;
+            sy_types::toml_depth::check(&text).map_err(|err| mk_err("profile_parse", err.to_string(), true))?;
             let raw: toml::Value = toml::from_str(&text).map_err(|err| mk_err("profile_parse", format!("TOML invalide : {err}"), true))?;
             let migrated = sy_config::migrate(raw).map_err(|err| mk_err("profile_validate", err.to_string(), true))?;
             let profile: Profile = migrated.try_into().map_err(|err| mk_err("profile_parse", format!("profil invalide : {err}"), true))?;
@@ -266,6 +267,13 @@ fn list_jobs_by_states(s: State<'_, ManagedState>, states: Vec<JobState>, limit:
     ready_engine(&s)?.engine.queue.list_states_paged(&states, limit.unwrap_or(200), offset.unwrap_or(0)).map_err(e)
 }
 
+/// Retrouve la page d'un traitement sans transmettre toutes les pages précédentes.
+#[tauri::command]
+async fn job_location(s: State<'_, ManagedState>, job: String, states: Vec<JobState>) -> R<Option<(JobState, Option<usize>)>> {
+    let eng = ready_engine(&s)?.engine;
+    tauri::async_runtime::spawn_blocking(move || eng.queue.job_location(&job, &states).map_err(e)).await.map_err(e)?
+}
+
 #[tauri::command]
 async fn submit_paths(s: State<'_, ManagedState>, paths: Vec<String>, vault: Option<String>) -> R<DropReport> {
     let eng = ready_engine(&s)?.engine;
@@ -368,33 +376,52 @@ async fn review_snapshot(s: State<'_, ManagedState>, job: String) -> R<sy_engine
     tauri::async_runtime::spawn_blocking(move || eng.review_snapshot(&job)).await.map_err(e)?.map_err(e)
 }
 
+/// Renvoie uniquement les métadonnées nécessaires au dialogue d’action groupée.
 #[tauri::command]
-async fn approve(s: State<'_, ManagedState>, job: String, plan: Option<WritePlan>, expected_revision: Option<String>) -> R<Job> {
+async fn review_target(s: State<'_, ManagedState>, job: String, action: sy_types::ReviewAction) -> R<sy_engine::ReviewTarget> {
     let eng = ready_engine(&s)?.engine;
-    tauri::async_runtime::spawn_blocking(move || eng.approve_review(&job, plan, expected_revision.as_deref())).await.map_err(e)?.map_err(e)
+    tauri::async_runtime::spawn_blocking(move || eng.review_target(&job, action)).await.map_err(e)?.map_err(e)
+}
+
+/// N’accepte que la révision relue par l’interface et ses éventuelles destinations éditées.
+#[tauri::command]
+async fn approve(s: State<'_, ManagedState>, job: String, plan: Option<WritePlan>, expected_revision: String) -> R<Job> {
+    let eng = ready_engine(&s)?.engine;
+    tauri::async_runtime::spawn_blocking(move || eng.approve_review(&job, plan, Some(&expected_revision))).await.map_err(e)?.map_err(e)
+}
+
+/// Un refus de l'interface vise uniquement le plan affiché.
+#[tauri::command]
+fn reject(s: State<'_, ManagedState>, job: String, expected_revision: String) -> R<()> {
+    ready_engine(&s)?.engine.reject_revision(&job, Some(&expected_revision)).map_err(e)
 }
 
 #[tauri::command]
-fn reject(s: State<'_, ManagedState>, job: String) -> R<()> {
-    ready_engine(&s)?.engine.reject(&job).map_err(e)
+async fn send_to_inbox(s: State<'_, ManagedState>, job: String, expected_revision: String) -> R<Job> {
+    let eng = ready_engine(&s)?.engine;
+    tauri::async_runtime::spawn_blocking(move || eng.send_review_to_inbox(&job, Some(&expected_revision))).await.map_err(e)?.map_err(e)
 }
 
+/// Prévisualise une édition et renvoie la base nécessaire à l’approbation.
 #[tauri::command]
-async fn send_to_inbox(s: State<'_, ManagedState>, job: String, expected_revision: Option<String>) -> R<Job> {
+async fn preview_edited(s: State<'_, ManagedState>, job: String, plan: WritePlan, expected_revision: String) -> R<sy_engine::EditedReview> {
     let eng = ready_engine(&s)?.engine;
-    tauri::async_runtime::spawn_blocking(move || eng.send_review_to_inbox(&job, expected_revision.as_deref())).await.map_err(e)?.map_err(e)
+    tauri::async_runtime::spawn_blocking(move || eng.preview_edited_snapshot(&job, plan, Some(&expected_revision)))
+        .await
+        .map_err(e)?
+        .map_err(e)
 }
 
+/// Exécute seulement les décisions dont la révision a été confirmée dans le récapitulatif.
 #[tauri::command]
-async fn preview_edited(s: State<'_, ManagedState>, job: String, plan: WritePlan) -> R<Vec<sy_types::OpPreview>> {
+async fn batch_review(
+    s: State<'_, ManagedState>,
+    job_ids: Vec<String>,
+    action: sy_types::ReviewAction,
+    revisions: std::collections::BTreeMap<String, String>,
+) -> R<sy_types::BatchReviewReport> {
     let eng = ready_engine(&s)?.engine;
-    tauri::async_runtime::spawn_blocking(move || eng.preview_edited(&job, plan)).await.map_err(e)?.map_err(e)
-}
-
-#[tauri::command]
-async fn batch_review(s: State<'_, ManagedState>, job_ids: Vec<String>, action: sy_types::ReviewAction) -> R<sy_types::BatchReviewReport> {
-    let eng = ready_engine(&s)?.engine;
-    tauri::async_runtime::spawn_blocking(move || eng.batch_review(&job_ids, action)).await.map_err(e)?.map_err(e)
+    tauri::async_runtime::spawn_blocking(move || eng.batch_review_checked(&job_ids, action, Some(&revisions))).await.map_err(e)?.map_err(e)
 }
 
 #[tauri::command]
@@ -552,11 +579,11 @@ fn get_profile(s: State<'_, ManagedState>) -> R<String> {
 }
 
 #[tauri::command]
-fn save_profile(app_handle: AppHandle, s: State<'_, ManagedState>, toml: String) -> R<()> {
+fn save_profile(app_handle: AppHandle, s: State<'_, ManagedState>, toml: String, expected: String) -> R<()> {
     let app = ready_engine(&s)?;
     let p = Profile::parse(&toml).map_err(e)?;
     let app_cfg = p.app.clone();
-    app.engine.set_profile(p).map_err(e)?;
+    app.engine.set_profile_if_current(p, &expected).map_err(e)?;
     sync_global_shortcuts(&app_handle, &app_cfg);
     restart_daemon(&app)
 }
@@ -567,11 +594,12 @@ async fn profile_json(s: State<'_, ManagedState>) -> R<Profile> {
     tauri::async_runtime::spawn_blocking(move || eng.profile()).await.map_err(e)
 }
 
+/// Compare le profil lu par le formulaire sous le même verrou que la sauvegarde.
 #[tauri::command]
-fn save_profile_json(app_handle: AppHandle, s: State<'_, ManagedState>, profile: Profile) -> R<()> {
+fn save_profile_json(app_handle: AppHandle, s: State<'_, ManagedState>, profile: Profile, expected: Profile) -> R<()> {
     let app = ready_engine(&s)?;
     let app_cfg = profile.app.clone();
-    app.engine.set_profile(profile).map_err(e)?;
+    app.engine.set_profile_if_current(profile, &expected.to_toml().map_err(e)?).map_err(e)?;
     sync_global_shortcuts(&app_handle, &app_cfg);
     restart_daemon(&app)
 }
@@ -938,12 +966,7 @@ fn finish_onboarding(s: State<'_, ManagedState>, answers: BTreeMap<String, Answe
         }
     }
     sy_onboarding::detect_folders(&mut p);
-    app.engine.set_profile(p.clone()).map_err(e)?;
-    for v in &p.vaults {
-        if !cur.vaults.iter().any(|old| old.id == v.id) {
-            app.engine.bootstrap_vault(&v.id).map_err(e)?;
-        }
-    }
+    app.engine.install_onboarding_profile(p.clone(), &cur).map_err(e)?;
     restart_daemon(&app)?;
     if let Some(Answer::Free(need)) = answers.get(sy_onboarding::CUSTOM_NEEDS_ID) {
         if !need.trim().is_empty() {
@@ -1009,14 +1032,16 @@ fn sync_global_shortcuts(app: &AppHandle, cfg: &sy_config::AppCfg) {
     }
 }
 
-fn presets_dir(app: &AppHandle) -> PathBuf {
-    if let Ok(r) = app.path().resource_dir() {
-        let p = r.join("presets");
-        if p.join("questionnaire.yaml").is_file() {
-            return p;
-        }
+/// Utilise les ressources du paquet, puis les données embarquées. Seul le développement consulte le dépôt.
+fn presets_dir(app: &AppHandle) -> std::io::Result<PathBuf> {
+    let path = match app.path().resource_dir() {
+        Ok(root) => root.join("presets"),
+        Err(_) => std::env::current_exe()?.with_file_name("presets"),
+    };
+    if cfg!(debug_assertions) && !path.join("questionnaire.yaml").is_file() {
+        return Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../presets"));
     }
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../presets")
+    Ok(path)
 }
 
 pub(crate) fn toggle_pause(engine: &Engine) {
@@ -1121,7 +1146,7 @@ pub fn run() {
                 .build(),
         )
         .setup(move |app| {
-            let presets = presets_dir(app.handle());
+            let presets = presets_dir(app.handle())?;
             let secrets: Arc<dyn sy_secrets::SecretStore> = Arc::from(sy_secrets::default_store());
             let boot_state = match AppPaths::resolve() {
                 Err(err) => BootState::Recovery(RecoveryCtx {
@@ -1184,6 +1209,7 @@ pub fn run() {
             status,
             list_jobs,
             list_jobs_by_states,
+            job_location,
             submit_paths,
             pick_files,
             pick_folder,
@@ -1193,6 +1219,7 @@ pub fn run() {
             plan_of,
             prompt_of,
             review_snapshot,
+            review_target,
             approve,
             reject,
             send_to_inbox,

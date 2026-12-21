@@ -40,6 +40,8 @@ pub struct Opt {
     pub id: String,
     pub label: String,
     #[serde(default)]
+    pub label_en: Option<String>,
+    #[serde(default)]
     pub effects: Vec<Effect>,
 }
 
@@ -47,9 +49,13 @@ pub struct Opt {
 pub struct Question {
     pub id: String,
     pub question: String,
+    #[serde(default)]
+    pub question_en: Option<String>,
     pub kind: Kind,
     #[serde(default)]
     pub help: Option<String>,
+    #[serde(default)]
+    pub help_en: Option<String>,
     #[serde(default)]
     pub options: Vec<Opt>,
     /// Effets d'une réponse libre (text/path/number), `{{value}}` substitué.
@@ -205,14 +211,20 @@ impl Questionnaire {
             b.default_vault_id().map(String::from)
         });
         let mut v = toml::Value::try_from(base.cloned().unwrap_or_default()).map_err(|e| SyError::Config(e.to_string()))?;
+        let mut choices = BTreeMap::new();
         for q in self.active_questions(answers) {
-            let Some(a) = answers.get(&q.id) else { continue };
+            let answer = answers.get(&q.id);
+            q.check_answer(answer)?;
+            let Some(a) = answer else { continue };
             let effects: Vec<(&Effect, Option<String>)> = match a {
                 Answer::Choices(ids) => {
                     for id in ids {
                         if !q.options.iter().any(|o| &o.id == id) {
                             return Err(SyError::Config(format!("{} : option inconnue {id}", q.id)));
                         }
+                    }
+                    if q.kind == Kind::Single {
+                        choices.insert(q.id.as_str(), ids[0].as_str());
                     }
                     q.options.iter().filter(|o| ids.contains(&o.id)).flat_map(|o| o.effects.iter().map(|e| (e, None))).collect()
                 }
@@ -227,6 +239,7 @@ impl Questionnaire {
                         }
                         let (text, _) = sy_config::presets::read_preset(user_presets, Some(presets_dir), preset)
                             .ok_or_else(|| SyError::Config(format!("{preset} : introuvable")))?;
+                        sy_types::toml_depth::check(&text)?;
                         let mut frag: toml::Value = toml::from_str(&text).map_err(|e| SyError::Config(format!("{preset} : {e}")))?;
                         // La table `[preset]` (nom, résumé) décrit le preset pour l'UI : pas du profil.
                         if let Some(t) = frag.as_table_mut() {
@@ -239,6 +252,7 @@ impl Questionnaire {
                     }
                     Effect::Set { set } => {
                         for (path, val) in set {
+                            let path = effects::resolve_target(path, &choices)?;
                             let mut tv = yaml_to_toml(val, value.as_deref())?;
                             let mapped_path = match remap_main.as_deref() {
                                 Some(tid) if path.starts_with("vaults.main.") => {
@@ -315,10 +329,12 @@ fn yaml_to_toml(v: &serde_yaml::Value, free: Option<&str>) -> SyResult<toml::Val
         Y::Number(n) => {
             n.as_i64().map(toml::Value::Integer).or_else(|| n.as_f64().map(toml::Value::Float)).unwrap_or(toml::Value::Integer(0))
         }
+        Y::String(s) if s == "{{model}}" => toml::Value::String(free.unwrap_or_default().trim().to_string()),
         Y::String(s) if s == "{{number}}" => {
             let n = free
                 .and_then(|f| f.trim().replace(',', ".").parse::<f64>().ok())
-                .ok_or_else(|| SyError::Config("nombre attendu".into()))?;
+                .filter(|n| n.is_finite())
+                .ok_or_else(|| SyError::Config("nombre fini attendu".into()))?;
             toml::Value::Float(n)
         }
         Y::String(s) => toml::Value::String(match free {
@@ -640,6 +656,7 @@ pub fn write_custom_needs(path: &Path, content: &str) -> SyResult<()> {
 }
 
 pub mod brain_bridge;
+mod effects;
 pub mod presets;
 pub mod scan;
 pub use brain_bridge::{

@@ -4,6 +4,8 @@ import { isTauri, type ProfileJson, type WatcherCfg } from "../../ipc/api";
 import { useSy } from "../../store";
 import { Empty, LoadingBlock, Panel } from "../../components/ui";
 import { Help } from "../../components/Help";
+import { useT } from "../../i18n";
+import "./watch.css";
 
 type GlobField = "include" | "exclude";
 type GlobDrafts = Record<string, Partial<Record<GlobField, string>>>;
@@ -43,9 +45,17 @@ function parseGlobs(raw: string): string[] {
 
 /** Dossiers suivis : nom éditable, dossier (avec sélecteur natif), coffre, pipeline, sensibilité, politique, filtres, pause. */
 export function Watchers({ go }: ScreenProps) {
+  const { t } = useT();
   const { b, status, toast, refresh, profile: cachedProfile, setCachedProfile } = useSy();
   const [p, setP] = useState<ProfileJson | null>(() => cachedProfile ?? null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const base = useRef<ProfileJson | null>(cachedProfile ?? null);
+  const draft = useRef(p);
+  draft.current = p;
+  const savingRef = useRef(false);
+  const revision = useRef(0);
   const [drafts, setDrafts] = useState<GlobDrafts>({});
   const rowKeysRef = useRef<string[]>([]);
   const keySeq = useRef(0);
@@ -63,36 +73,39 @@ export function Watchers({ go }: ScreenProps) {
   useEffect(() => {
     if (!b) return;
     let cancelled = false;
+    const request = revision.current;
     setLoadError(null);
     b.profileJson()
       .then((prof) => {
-        if (cancelled) return;
+        if (cancelled || revision.current !== request || draft.current !== base.current) return;
+        base.current = prof;
         setCachedProfile?.(prof);
         setP(prof);
       })
       .catch((e) => {
-        if (cancelled) return;
+        if (cancelled || revision.current !== request) return;
         setLoadError(String(e));
         toast(String(e), "error");
       });
     return () => {
       cancelled = true;
     };
-  }, [b, toast, setCachedProfile]);
+  }, [b, toast, setCachedProfile, loadAttempt]);
 
   if (loadError && !p) {
     return (
-      <Panel plain title="Surveillés" help="dossier-suivi">
+      <Panel plain title={t("watch.watched")} help="dossier-suivi">
         <div className="callout warn" role="alert">
-          Impossible de charger les dossiers suivis : {loadError}
+          {t("watch.loadError")} {loadError}
+          <button type="button" className="btn btn-sm" onClick={() => setLoadAttempt((attempt) => attempt + 1)}>{t("watch.retry")}</button>
         </div>
       </Panel>
     );
   }
   if (!p) {
     return (
-      <Panel plain title="Surveillés" help="dossier-suivi">
-        <LoadingBlock label="Chargement des dossiers suivis…" rows={2} />
+      <Panel plain title={t("watch.watched")} help="dossier-suivi">
+        <LoadingBlock label={t("watch.loading")} rows={2} />
       </Panel>
     );
   }
@@ -119,30 +132,40 @@ export function Watchers({ go }: ScreenProps) {
     const seen = new Set<string>();
     for (const w of watchers) {
       const id = w.id.trim();
-      if (!id) return "Chaque source doit avoir un nom.";
-      if (!WATCHER_ID_RE.test(id)) return `Nom de source invalide « ${id} » (lettres, chiffres, « - » et « _ » uniquement).`;
-      if (seen.has(id)) return `Deux sources portent le même nom « ${id} ».`;
+      if (!id) return t("watch.nameRequired");
+      if (!WATCHER_ID_RE.test(id)) return t("watch.nameInvalid", { id });
+      if (seen.has(id)) return t("watch.nameDuplicate", { id });
       seen.add(id);
     }
     return null;
   };
 
   const save = async (next: ProfileJson, msg: string) => {
+    if (savingRef.current || !base.current) return;
     const resolved = materialize(next);
     const err = validateWatchers(resolved.watchers);
     if (err) {
       toast(err, "error");
       return;
     }
+    savingRef.current = true;
+    revision.current++;
+    setSaving(true);
     try {
-      await b!.saveProfileJson(resolved);
+      await b!.saveProfileJson(resolved, base.current);
+      base.current = resolved;
       setCachedProfile?.(resolved);
-      setP(resolved);
-      setDrafts({});
+      if (draft.current === next) {
+        setP(resolved);
+        setDrafts({});
+      }
       toast(msg, "ok");
       refresh();
     } catch (e) {
       toast(String(e), "error");
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
   const update = (i: number, w: Partial<WatcherCfg>) => setP({ ...p, watchers: p.watchers.map((x, k) => (k === i ? { ...x, ...w } : x)) });
@@ -197,7 +220,7 @@ export function Watchers({ go }: ScreenProps) {
   return (
     <Panel
       plain
-      title="Surveillés"
+      title={t("watch.watched")}
       help="dossier-suivi"
       actions={
         <div className="toolbar-right">
@@ -222,14 +245,15 @@ export function Watchers({ go }: ScreenProps) {
               });
             }}
           >
-            + Ajouter
+            {t("watch.add")}
           </button>
-          <button className="btn btn-sm btn-primary" onClick={() => save(p, "Sources enregistrées (redémarrage des watchers)")}>
-            Enregistrer
+          <button className="btn btn-sm btn-primary" disabled={saving} onClick={() => save(p, t("watch.saved"))}>
+            {t("common.save")}
           </button>
         </div>
       }
     >
+      <p className="hint watch-intro">{t("watch.intro")}</p>
       {p.watchers.length === 0 && <Empty kind="watch" go={go} />}
       {p.watchers.map((w, i) => {
         const rk = rowKeys[i];
@@ -237,76 +261,81 @@ export function Watchers({ go }: ScreenProps) {
         const duplicate = trimmed.length > 0 && p.watchers.some((other, k) => k !== i && other.id.trim() === trimmed);
         const badName = trimmed.length === 0 || !WATCHER_ID_RE.test(trimmed);
         return (
-          <fieldset key={rk} className="form watcher">
+          <fieldset key={rk} className="watch-source">
             <legend>
-              {trimmed || "Nouvelle source"} {sourcePaused(w.id) && <span className="tag tag-paused">en pause</span>}
+              {trimmed || t("watch.newSource")} {sourcePaused(w.id) && <span className="tag tag-paused">{t("common.paused")}</span>}
             </legend>
+            <div className="watch-primary">
             <label>
-              <span>Nom</span>
+              <span>{t("watch.name")}</span>
               <input
                 value={w.id}
                 onChange={(e) => update(i, { id: e.target.value })}
-                placeholder="ex. cours-ba2, telechargements…"
-                aria-label="Nom de la source"
+                placeholder={t("watch.namePlaceholder")}
+                aria-label={t("watch.nameLabel")}
                 aria-invalid={badName || duplicate}
                 spellCheck={false}
               />
               {(badName || duplicate) && (
                 <span className="job-err" role="alert">
-                  {duplicate ? "Ce nom est déjà utilisé par une autre source." : "Lettres, chiffres, « - » et « _ » uniquement."}
+                  {duplicate ? t("watch.nameTaken") : t("watch.nameHint")}
                 </span>
               )}
             </label>
             <label>
-              <span>Dossier</span>
-              <span className="row" style={{ gap: 6, flexWrap: "nowrap" }}>
+              <span>{t("common.folder")}</span>
+              <span className="watch-path">
                 <input
                   value={w.path}
                   onChange={(e) => update(i, { path: e.target.value })}
                   placeholder="~/Documents/Cours"
-                  style={{ flex: 1 }}
+                  className="watch-path-input"
                 />
                 {tauri && b?.pickFolder && (
                   <button type="button" className="btn" onClick={() => void pickFolderFor(i, w)}>
-                    Parcourir…
+                    {t("watch.browse")}
                   </button>
                 )}
               </span>
             </label>
             <label>
-              <span>Coffre</span>
+              <span>{t("common.vault")}</span>
               <select value={w.vault} onChange={(e) => update(i, { vault: e.target.value })}>
                 {p.vaults.map((v) => (
                   <option key={v.id}>{v.id}</option>
                 ))}
               </select>
             </label>
+            </div>
+            <details className="watch-advanced">
+              <summary>{t("watch.advanced")}</summary>
+              <div className="watch-options">
             <label>
-              <span>Pipeline</span>
+              <span>{t("watch.pipeline")}</span>
               <input value={w.pipeline} onChange={(e) => update(i, { pipeline: e.target.value })} />
             </label>
             <label>
               <span>
-                Sensibilité <Help term="sensibilite" />
+                {t("common.sensitivity")} <Help term="sensibilite" />
               </span>
               <select value={w.sensitivity ?? ""} onChange={(e) => update(i, { sensitivity: (e.target.value || undefined) as WatcherCfg["sensitivity"] })}>
-                <option value="">(celle du coffre)</option>
-                <option value="public">publique</option>
-                <option value="private">privée</option>
-                <option value="secret">secrète (local uniquement)</option>
+                <option value="">{t("watch.vaultDefault")}</option>
+                <option value="public">{t("watch.public")}</option>
+                <option value="private">{t("watch.private")}</option>
+                <option value="secret">{t("watch.secret")}</option>
               </select>
             </label>
             <label>
-              <span>Politique</span>
+              <span>{t("watch.policy")}</span>
               <select value={w.policy ?? ""} onChange={(e) => update(i, { policy: (e.target.value || undefined) as WatcherCfg["policy"] })}>
-                <option value="">(celle du coffre)</option>
-                <option value="review">tout valider</option>
-                <option value="auto">auto si confiance haute</option>
-                <option value="never_llm">règles seulement</option>
+                <option value="">{t("watch.vaultDefault")}</option>
+                <option value="review">{t("watch.reviewAll")}</option>
+                <option value="auto">{t("watch.autoHigh")}</option>
+                <option value="never_llm">{t("watch.rulesOnly")}</option>
               </select>
             </label>
             <label>
-              <span>Inclure</span>
+              <span>{t("watch.include")}</span>
               <input
                 value={drafts[rk]?.include ?? w.include.join(", ")}
                 onChange={(e) => setGlobDraft(i, rk, "include", e.target.value)}
@@ -314,13 +343,15 @@ export function Watchers({ go }: ScreenProps) {
               />
             </label>
             <label>
-              <span>Exclure</span>
+              <span>{t("watch.exclude")}</span>
               <input
                 value={drafts[rk]?.exclude ?? w.exclude.join(", ")}
                 onChange={(e) => setGlobDraft(i, rk, "exclude", e.target.value)}
                 onBlur={(e) => flushGlobDraft(i, rk, "exclude", e.target.value)}
               />
             </label>
+              </div>
+            </details>
             <div className="form-foot">
               <button
                 type="button"
@@ -332,11 +363,11 @@ export function Watchers({ go }: ScreenProps) {
                     .catch((e) => toast(String(e), "error"))
                 }
               >
-                {sourcePaused(w.id) ? "▶ Reprendre" : "⏸ Pause"}
+                {sourcePaused(w.id) ? t("watch.resume") : t("watch.pause")}
               </button>
               <span className="spacer" />
               <button type="button" className="btn btn-sm btn-ghost btn-danger" onClick={() => removeWatcher(i, rk)}>
-                Retirer
+                {t("common.remove")}
               </button>
             </div>
           </fieldset>

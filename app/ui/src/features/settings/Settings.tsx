@@ -1,22 +1,28 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSy } from "../../store";
 import { Panel } from "../../components/ui";
 import type { ScreenProps } from "../../nav";
 import { TINTS } from "../search/Search";
 import type { Tint } from "../search/EngravingBackground";
 import { readPref, writePref } from "../../components/collapse";
-import { TOUR_UI } from "../tour/steps";
+import { tourUi } from "../tour/steps";
 import { PluginsSection } from "./PluginsSection";
 import { CliInstallCard } from "./CliInstallCard";
+import { AppearanceSettings } from "./AppearanceSettings";
+import { useProfileEditor } from "./useProfileEditor";
 import { LanguageSetting } from "./LanguageSetting";
 import { UpdatesPanel } from "../updates/UpdatesPanel";
+import { useT } from "../../i18n";
 
 /** Réglages : 1) Apparence & Interface, 2) Configuration & Prise en main, 3) Avancé (profil TOML replié par défaut). */
-export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass, go }: ScreenProps) {
-  const { b, toast, refresh, startTour } = useSy();
-  const [toml, setToml] = useState("");
-  const [loaded, setLoaded] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
+export function Settings({ ascii, setAscii, go }: ScreenProps) {
+  const { t, lang } = useT();
+  const { b, toast, startTour } = useSy();
+  const editor = useProfileEditor();
+  const [mutating, setMutating] = useState(false);
+  const saving = useRef(false);
+  const busy = mutating || editor.busy;
+  const [profileVersion, setProfileVersion] = useState(0);
   const [allowUrlFetch, setAllowUrlFetch] = useState(false);
   const [tint, setTint] = useState<Tint>(() => readPref<Tint>("sy.search.tint", "theme"));
   const [autoSyncRemote, setAutoSyncRemote] = useState(false);
@@ -26,135 +32,85 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
     writePref("sy.search.tint", t);
   };
   useEffect(() => {
-    if (!b) return;
     let cancelled = false;
-    setLoaded(false);
-    setLoadError(null);
-    b.getProfile()
-      .then((text) => {
-        if (cancelled) return;
-        setToml(text);
-        setLoaded(true);
-      })
-      .catch((e) => {
-        if (cancelled) return;
-        setLoadError(String(e));
-        toast(String(e), "error");
-      });
-    b.profileJson?.()
-      .then((prof) => {
-        if (!cancelled) {
-          setAllowUrlFetch(Boolean(prof.app?.allow_url_fetch));
-          setAutoSyncRemote(Boolean(prof.app?.auto_sync_remote));
-          setLaunchAtLoginState(Boolean(prof.app?.launch_at_login));
-        }
-      })
-      .catch(() => {});
-    return () => {
-      cancelled = true;
-    };
-  }, [b, toast]);
+    b?.profileJson?.().then((profile) => {
+      if (cancelled) return;
+      setAllowUrlFetch(Boolean(profile.app?.allow_url_fetch));
+      setAutoSyncRemote(Boolean(profile.app?.auto_sync_remote));
+      setLaunchAtLoginState(Boolean(profile.app?.launch_at_login));
+    }).catch((e) => { if (!cancelled) toast(String(e), "error"); });
+    return () => { cancelled = true; };
+  }, [b, toast, profileVersion]);
 
-  const toggleAllowUrlFetch = () => {
-    if (!b || typeof b.setAllowUrlFetch !== "function") return;
-    const next = !allowUrlFetch;
-    b.setAllowUrlFetch(next)
-      .then((saved) => {
-        setAllowUrlFetch(saved);
-        if (typeof b.getProfile === "function") {
-          b.getProfile().then((text) => setToml(text)).catch(() => {});
-        }
-        toast(saved ? "Capture Web HTTPS activée (SSRF gardée, auditée)" : "Capture Web HTTPS désactivée", "ok");
-        refresh();
-      })
-      .catch((e) => toast(String(e), "error"));
-  };
-
-  const canSave = loaded && !loadError && toml.trim().length > 0;
-  const toggleLaunchAtLogin = async () => {
-    const next = !launchAtLogin;
+  /** Empêche deux actions de l’écran de sauvegarder en parallèle des profils contradictoires. */
+  const commit = useCallback(async (mutate: () => Promise<boolean | void>) => {
+    if (saving.current || editor.busy) return;
+    saving.current = true;
+    setMutating(true);
     try {
-      const saved = await b?.setLaunchAtLogin?.(next);
-      setLaunchAtLoginState(saved ?? next);
-      toast(next ? "Lancement au démarrage activé" : "Lancement au démarrage désactivé", "ok");
-      refresh();
-    } catch (e) {
-      toast(String(e), "error");
-    }
-  };
+      if (await mutate() !== false) await editor.changed();
+    } catch (e) { toast(String(e), "error"); }
+    finally { saving.current = false; setMutating(false); }
+  }, [editor.busy, editor.changed, toast]);
 
-  const toggleAutoSyncRemote = async () => {
-    if (!b?.profileJson || !b?.saveProfileJson) return;
+  /** Active la lecture d’URL uniquement après confirmation par le moteur. */
+  const toggleAllowUrlFetch = () => commit(async () => {
+    if (!b?.setAllowUrlFetch) return false;
+    const saved = await b.setAllowUrlFetch(!allowUrlFetch);
+    setAllowUrlFetch(saved);
+    toast(t(saved ? "settings.webOn" : "settings.webOff"), "ok");
+  });
+
+  /** Reflète le choix appliqué par le système au démarrage. */
+  const toggleLaunchAtLogin = () => commit(async () => {
+    if (!b?.setLaunchAtLogin) return false;
+    const saved = await b.setLaunchAtLogin(!launchAtLogin);
+    setLaunchAtLoginState(saved);
+    toast(t(saved ? "settings.autostartOn" : "settings.autostartOff"), "ok");
+  });
+
+  /** Part d’une lecture fraîche pour conserver les autres réglages du profil. */
+  const toggleAutoSyncRemote = () => commit(async () => {
+    if (!b?.profileJson || !b?.saveProfileJson) return false;
     const next = !autoSyncRemote;
-    try {
-      const prof = await b.profileJson();
-      await b.saveProfileJson({ ...prof, app: { ...prof.app, auto_sync_remote: next } });
-      setAutoSyncRemote(next);
-      toast(next ? "Synchro Git distante automatique activée" : "Synchro Git distante automatique coupée", "ok");
-      refresh();
-    } catch (e) {
-      toast(String(e), "error");
-    }
-  };
+    const prof = await b.profileJson();
+    await b.saveProfileJson({ ...prof, app: { ...prof.app, auto_sync_remote: next } }, prof);
+    setAutoSyncRemote(next);
+    toast(t(next ? "settings.gitSyncOn" : "settings.gitSyncOff"), "ok");
+  });
 
   const handleExportProfile = async () => {
     try {
       const saved = await b?.exportProfile?.();
-      if (saved) toast(`Profil exporté : ${saved}`, "ok");
+      if (saved) toast(t("settings.profileExported", { saved }), "ok");
     } catch (e) {
       toast(String(e), "error");
     }
   };
 
-  const handleImportProfile = async () => {
-    try {
-      const loadedPath = await b?.importProfile?.();
-      if (!loadedPath) return;
-      const nextToml = await b?.getProfile();
-      if (typeof nextToml === "string") setToml(nextToml);
-      toast(`Profil importé : ${loadedPath}`, "ok");
-      refresh();
-    } catch (e) {
-      toast(String(e), "error");
-    }
-  };
+  /** Un import explicite actualise les interrupteurs, le cache et le texte du profil. */
+  const handleImportProfile = () => commit(async () => {
+    const loadedPath = await b?.importProfile?.();
+    if (!loadedPath) return false;
+    setProfileVersion((version) => version + 1);
+    toast(t("settings.profileImported", { loadedPath }), "ok");
+  });
 
   return (
     <div className="stack">
-      <Panel title="Apparence et interface">
+      <Panel title={t("settings.appearance")}>
         <div className="settings-rows">
-          <LanguageSetting />
+          <LanguageSetting disabled={busy} commit={commit} />
+          <AppearanceSettings ascii={ascii} setAscii={setAscii} />
           <div className="setting">
             <div>
-              <b>Liquid Glass (Apple)</b>
-              <p className="hint">
-                Surfaces en verre translucide façon macOS, reflets spéculaires et barres flottantes. Désactivé par défaut ; respecte « Réduire la transparence ».
-              </p>
+              <b>{t("settings.engraving")}</b>
+              <p className="hint">{t("settings.engravingHint")}</p>
             </div>
-            <button
-              className="switch"
-              role="switch"
-              aria-checked={liquidGlass}
-              aria-label="Liquid Glass (Apple)"
-              onClick={() => setLiquidGlass?.(!liquidGlass)}
-            />
-          </div>
-          <div className="setting">
-            <div>
-              <b>Fond ASCII animé</b>
-              <p className="hint">Réagit à la souris et à l'activité. S'arrête fenêtre masquée et respecte « réduire les animations ».</p>
-            </div>
-            <button className="switch" role="switch" aria-checked={ascii} aria-label="Fond ASCII animé" onClick={() => setAscii(!ascii)} />
-          </div>
-          <div className="setting">
-            <div>
-              <b>Gravure de la Recherche</b>
-              <p className="hint">Teinte du fond gravé en ASCII derrière la barre de recherche.</p>
-            </div>
-            <div className="segmented" role="group" aria-label="Teinte de la gravure">
+            <div className="segmented" role="group" aria-label={t("settings.engravingTint")}>
               {TINTS.map(([id, label]) => (
                 <button key={id} aria-pressed={tint === id} onClick={() => pickTint(id)}>
-                  {label}
+                  {t(label)}
                 </button>
               ))}
             </div>
@@ -162,94 +118,97 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
         </div>
       </Panel>
 
-      <Panel title="Configuration et prise en main" tour="tour-restart">
+      <Panel title={t("settings.setup")} tour="tour-restart">
         <div className="settings-rows">
           <div className="setting">
             <div>
-              <b>Capture Web (URL HTTPS)</b>
+              <b>{t("settings.webCapture")}</b>
               <p className="hint">
-                Autorise la capture d'articles Web depuis Déposer ou la CLI (opt-in, HTTPS seul, garde-fou SSRF strict et journalisé dans Audit).
+                {t("settings.webCaptureHint")}
               </p>
             </div>
             <button
               className="switch"
               role="switch"
               aria-checked={allowUrlFetch}
-              aria-label="Capture Web (URL HTTPS)"
+              aria-label={t("settings.webCapture")}
+              disabled={busy}
               onClick={toggleAllowUrlFetch}
             />
           </div>
           <div className="setting">
             <div>
-              <b>Synchronisation Git distante automatique</b>
+              <b>{t("settings.gitSync")}</b>
               <p className="hint">
-                Au démarrage puis toutes les 20 minutes, tire et pousse les coffres autorisés (« Synchroniser avec origin », hors contenu secret).
+                {t("settings.gitSyncHint")}
               </p>
             </div>
             <button
               className="switch"
               role="switch"
               aria-checked={autoSyncRemote}
-              aria-label="Synchronisation Git distante automatique"
+              aria-label={t("settings.gitSync")}
+              disabled={busy}
               onClick={toggleAutoSyncRemote}
             />
           </div>
           <div className="setting">
             <div>
-              <b>Lancer au démarrage (minimisé dans la barre de menus)</b>
+              <b>{t("settings.autostart")}</b>
               <p className="hint">
-                Démarre Synapse en arrière-plan à l'ouverture de session pour absorber les captures et dossiers suivis sans ouvrir la fenêtre.
+                {t("settings.autostartHint")}
               </p>
             </div>
             <button
               className="switch"
               role="switch"
               aria-checked={launchAtLogin}
-              aria-label="Lancer au démarrage (minimisé dans la barre de menus)"
+              aria-label={t("settings.autostart")}
+              disabled={busy}
               onClick={toggleLaunchAtLogin}
             />
           </div>
           <div className="setting">
             <div>
-              <b>Partager ou restaurer la configuration</b>
-              <p className="hint">Exporte ou importe un profil complet au format TOML, sans aucune clé API (les secrets restent dans le trousseau OS).</p>
+              <b>{t("settings.share")}</b>
+              <p className="hint">{t("settings.shareHint")}</p>
             </div>
-            <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+            <div className="row" style={{ gap: "var(--space-2)", flexWrap: "wrap" }}>
               <button className="btn" onClick={handleExportProfile}>
-                Exporter mon profil (sans secrets)
+                {t("settings.exportProfile")}
               </button>
-              <button className="btn" onClick={handleImportProfile}>
-                Importer un profil
+              <button className="btn" disabled={busy || editor.dirty} title={editor.dirty ? t("settings.finishDraft") : undefined} onClick={handleImportProfile}>
+                {t("settings.importProfile")}
               </button>
             </div>
           </div>
           <div className="setting">
             <div>
-              <b>Assistant de configuration</b>
+              <b>{t("settings.wizard")}</b>
               <p className="hint">
-                Refais le questionnaire pour régénérer tes coffres, règles et modèles selon ton usage. Ton profil actuel reste intact jusqu'à validation.
+                {t("settings.wizardHint")}
               </p>
             </div>
             <button className="btn btn-primary" onClick={() => go("onboarding")}>
-              Lancer ✦
+              {t("settings.launch")}
             </button>
           </div>
           <div className="setting">
             <div>
-              <b>Guide d'utilisation</b>
-              <p className="hint">Comprendre en un coup d'œil comment Synapse ingère, aiguille et écrit dans tes coffres.</p>
+              <b>{t("settings.guide")}</b>
+              <p className="hint">{t("settings.guideHint")}</p>
             </div>
             <button className="btn" onClick={() => go("howto")}>
-              Comment ça marche
+              {t("settings.howto")}
             </button>
           </div>
           <div className="setting">
             <div>
-              <b>Visite interactive de l'interface</b>
-              <p className="hint">Tour guidé étape par étape pour retrouver où se trouve chaque écran (quittable avec Échap).</p>
+              <b>{t("settings.tour")}</b>
+              <p className="hint">{t("settings.tourHint")}</p>
             </div>
             <button className="btn" onClick={startTour}>
-              {TOUR_UI.restart}
+              {tourUi(lang).restart}
             </button>
           </div>
         </div>
@@ -257,38 +216,37 @@ export function Settings({ ascii, setAscii, liquidGlass = false, setLiquidGlass,
 
       <CliInstallCard b={b} toast={toast} />
 
-      <UpdatesPanel b={b} toast={toast} />
+      <UpdatesPanel key={profileVersion} b={b} toast={toast} onSaved={() => void editor.read()} />
 
       <PluginsSection />
 
-      <Panel title="Avancé — Profil TOML">
-        <p className="hint" style={{ marginBottom: 10 }}>
-          Édition directe de <code>profile.toml</code> (aucun secret stocké ici : les clés API restent dans le trousseau de l'OS).
+      <Panel title={t("settings.advanced")}>
+        <p className="hint" style={{ marginBottom: "var(--space-3)" }}>
+          {t("settings.tomlIntro1")} <code>profile.toml</code> {t("settings.tomlIntro2")}
         </p>
-        {loadError && (
-          <div className="callout warn" role="alert" style={{ marginBottom: 10 }}>
-            Impossible de charger le profil : {loadError}
+        {editor.error && (
+          <div className="callout warn" role="alert" style={{ marginBottom: "var(--space-3)" }}>
+            {t("settings.profileLoadError")} {editor.error}
           </div>
         )}
-        <details className="toml-details" open={Boolean(loadError)}>
+        <details className="toml-details" open={Boolean(editor.error || editor.stale) || undefined}>
           <summary>
-            Afficher l'éditeur TOML brut
+            {t("settings.showToml")}
           </summary>
-          <div className="row" style={{ justifyContent: "flex-end", marginBottom: 8 }}>
+          {editor.stale && <div className="callout warn" role="alert">{t("settings.profileConflict")}</div>}
+          <div className="row" style={{ justifyContent: "flex-end", marginBottom: "var(--space-2)" }}>
+            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void editor.read(true)}>
+              {t(editor.dirty ? "settings.discardDraft" : "settings.reload")}
+            </button>
             <button
               className="btn btn-sm btn-primary"
-              disabled={!canSave}
-              onClick={() =>
-                b!
-                  .saveProfile(toml)
-                  .then(() => (toast("Profil enregistré et validé", "ok"), refresh()))
-                  .catch((e) => toast(String(e), "error"))
-              }
+              disabled={!editor.canSave || mutating}
+              onClick={async () => { if (await editor.save()) setProfileVersion((version) => version + 1); }}
             >
-              Valider et enregistrer
+              {t("settings.validateSave")}
             </button>
           </div>
-          <textarea className="code" rows={20} spellCheck={false} value={toml} onChange={(e) => setToml(e.target.value)} aria-label="Profil TOML" />
+          <textarea className="code" rows={20} spellCheck={false} readOnly={busy} value={editor.draft} onChange={(e) => editor.setDraft(e.target.value)} aria-label={t("settings.tomlLabel")} />
         </details>
       </Panel>
     </div>

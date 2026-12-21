@@ -1,5 +1,7 @@
 // Contenu de la visite guidée (lot C1). Ajouter une étape = une entrée ici + un `data-tour` sur l'élément
 // (docs/extending/add-tour-step.md). Tous les textes de la visite vivent dans ce fichier.
+import { TOUR_TEXT_EN, TOUR_UI_EN } from "./steps.en";
+
 export type Placement = "top" | "bottom" | "left" | "right";
 
 export interface TourStep {
@@ -29,15 +31,15 @@ export const TOUR_STEPS: TourStep[] = [
     target: "nav",
     page: "home",
     title: "Le menu, à gauche",
-    body: "Les écrans sont rangés par usage : Accueil, Rechercher, Déposer, puis Activité, Configuration et Réglages. Clique sur un nom pour y aller, ou utilise ⌘ + un chiffre.",
+    body: "Le menu rassemble Accueil, Rechercher et Déposer, puis ton activité. Ouvre Réglages pour configurer les coffres, les modèles et les dossiers suivis.",
     placement: "right",
   },
   {
     id: "home",
-    target: "home-stats",
+    target: "home-cortex",
     page: "home",
     title: "Le tableau de bord",
-    body: "L'accueil résume ta journée : notes à réviser, jobs en cours, activité en direct et graphe Cortex.",
+    body: "Explore tes notes et leurs liens dans Cortex. Fais défiler l’accueil pour suivre les traitements et relire les changements proposés.",
     placement: "bottom",
   },
   {
@@ -61,7 +63,7 @@ export const TOUR_STEPS: TourStep[] = [
     target: "page-head",
     page: "review",
     title: "Tu valides avant l'écriture",
-    body: "Rien n'entre dans ton coffre sans ton accord : tu vois le plan, tu acceptes ou tu refuses. Ce que tu acceptes reste annulable dans l'historique.",
+    body: "L'accueil signale les notes à vérifier. Ouvre la revue pour lire les changements et accepter ou refuser. Selon la politique du coffre, certaines notes peuvent être appliquées automatiquement.",
     placement: "bottom",
   },
   {
@@ -69,7 +71,7 @@ export const TOUR_STEPS: TourStep[] = [
     target: "page-head",
     page: "vaults",
     title: "Tes coffres",
-    body: "Ici, tu retrouves tes coffres Obsidian : leur qualité, leurs liens, et le jardinage qui range le graphe pour toi.",
+    body: "Dans Réglages, retrouve tes coffres Obsidian, leurs politiques d’écriture et les outils qui entretiennent leurs liens.",
     placement: "bottom",
   },
   {
@@ -116,15 +118,47 @@ export const TOUR_STEPS: TourStep[] = [
     id: "palette",
     target: "palette",
     title: "La recherche rapide",
-    body: "Tape ⌘K (ou Ctrl+K) pour aller n'importe où ou lancer une action sans toucher la souris.",
+    body: "Ouvre cette commande dans la barre latérale, ou tape ⌘K (Ctrl+K). Recherche un écran ou lance une action au clavier.",
     placement: "bottom",
+  },
+  {
+    id: "pause",
+    target: "pause",
+    title: "Une pause à portée de main",
+    body: "En bas du menu, suspends ou reprends le traitement. Les fichiers restent dans la file et attendent la reprise.",
+    placement: "right",
+  },
+  {
+    id: "notifications",
+    target: "notifications",
+    title: "Tes notifications",
+    body: "La cloche, en bas du menu, rassemble les événements et les actions qui attendent ton attention.",
+    placement: "right",
+  },
+  {
+    id: "cli-updates",
+    target: "cli-sy",
+    page: "settings",
+    title: "La CLI et les mises à jour",
+    body: "Installe la commande `sy` en un clic pour piloter Synapse depuis un terminal ou un agent. Juste en dessous, active si tu veux la vérification des mises à jour : l'installeur n'est ouvert que si sa signature est valide.",
+    placement: "top",
   },
   {
     id: "settings",
     target: "tour-restart",
     page: "settings",
     title: "Les réglages",
-    body: "Thème, fond animé, questionnaire de départ… Et si tu veux revoir cette visite, tu peux la relancer ici quand tu veux.",
+    body: "Tout se configure ici : coffres, sources, modèles, apparence et questionnaire de départ. Après le premier lancement, tu peux aussi relancer cette visite.",
     placement: "top",
   },
 ];
+
+/** Libellés de la visite dans la langue demandée. */
+export function tourUi(lang: string): typeof TOUR_UI {
+  return lang === "en" ? TOUR_UI_EN : TOUR_UI;
+}
+
+/** Titre et texte d'une étape dans la langue demandée (repli sur le français). */
+export function stepText(step: TourStep, lang: string): { title: string; body: string } {
+  return (lang === "en" ? TOUR_TEXT_EN[step.id] : undefined) ?? { title: step.title, body: step.body };
+}

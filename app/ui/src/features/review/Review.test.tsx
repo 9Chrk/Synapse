@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
-import type { Job, OpPreview, WritePlan } from "../../ipc/api";
+import type { EditedReview, Job, OpPreview, WritePlan } from "../../ipc/api";
 
 const state = vi.hoisted(() => ({ store: {} }));
 vi.mock("../../store", () => ({ useSy: () => state.store }));
@@ -35,7 +35,7 @@ describe("revue d’un plan", () => {
   it("ignore un aperçu tardif et désactive l’approbation tant que la fiche sélectionnée charge", async () => {
     const first = waitForPreview();
     const second = waitForPreview();
-    const approve = vi.fn(async () => {});
+    const approve = vi.fn(async (id: string) => ({ ...job(id), state: "applied" }));
     state.store = {
       jobs: [job("alpha"), job("beta")],
       toast: vi.fn(),
@@ -53,7 +53,7 @@ describe("revue d’un plan", () => {
     document.body.append(host);
     const root = createRoot(host);
     const press = (key: string) => window.dispatchEvent(new KeyboardEvent("keydown", { key }));
-    const accept = () => Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Accepter");
+    const accept = () => Array.from(host.querySelectorAll("button")).find((button) => button.textContent === "Appliquer →");
 
     try {
       await act(async () => { root.render(<Review go={vi.fn()} ascii={false} setAscii={vi.fn()} />); });
@@ -80,7 +80,7 @@ describe("revue d’un plan", () => {
     const refresh = vi.fn();
     const approve = vi.fn(async (id: string) => {
       if (id === "j2") throw { code: "conflict", message: "le plan du job j2 a changé, rouvrir son aperçu", retryable: true };
-      return job(id);
+      return { ...job(id), state: "applied" };
     });
     const pending = [job("j1"), job("j2"), job("j3"), job("j4"), job("j5")];
     state.store = {
@@ -91,6 +91,10 @@ describe("revue d’un plan", () => {
       b: {
         profileJson: async () => ({ vaults: [] }),
         listJobsByStates: vi.fn(async () => pending),
+        reviewTarget: vi.fn(async (id: string) => {
+          if (id === "j4") throw new Error("plan corrompu");
+          return { job_id: id, vault: "coffre", confidence: id === "j5" ? 0.5 : 0.92, paths: [id + ".md"], revision: "rev-" + id };
+        }),
         reviewSnapshot: vi.fn(async (id: string) => {
           if (id === "j4") throw new Error("plan corrompu");
           const conf = id === "j5" ? 0.5 : 0.92;
@@ -105,10 +109,17 @@ describe("revue d’un plan", () => {
 
     try {
       await act(async () => { root.render(<Review go={vi.fn()} ascii={false} setAscii={vi.fn()} />); });
-      const batchBtn = Array.from(host.querySelectorAll("button")).find((btn) => btn.textContent?.includes("Accepter ≥ 85 %"));
+      const batchBtn = Array.from(host.querySelectorAll("button")).find((btn) => btn.textContent?.includes("Appliquer ≥ 85 %"));
       expect(batchBtn).toBeTruthy();
 
       await act(async () => { batchBtn!.click(); });
+      const summary = document.querySelector<HTMLElement>(".confirm-dialog")!;
+      expect(approve).not.toHaveBeenCalled();
+      expect(summary.textContent).toContain("3 sur 5");
+      expect(summary.textContent).toContain("Sous le seuil");
+      expect(summary.textContent).toContain("Indisponible");
+      expect(document.activeElement).toBe(summary.querySelector("button"));
+      await act(async () => summary.querySelector<HTMLButtonElement>(".btn-primary")!.click());
 
       // j1, j2 (conflict) et j3 ont tous été tentés malgré l'échec de j2.
       expect(approve).toHaveBeenCalledTimes(3);
@@ -119,10 +130,10 @@ describe("revue d’un plan", () => {
 
       const [summaryMsg, summaryLevel] = toast.mock.calls.at(-1)!;
       expect(summaryLevel).toBe("warn");
-      expect(summaryMsg).toContain("2 plan(s) appliqué(s)");
+      expect(summaryMsg).toContain("2 plans approuvés");
       expect(summaryMsg).toContain("1 sous le seuil (< 85 %)");
-      expect(summaryMsg).toContain("1 conflit(s) de révision");
-      expect(summaryMsg).toContain("1 erreur(s)");
+      expect(summaryMsg).toContain("1 conflit de révision");
+      expect(summaryMsg).toContain("1 erreur");
     } finally {
       act(() => root.unmount());
       host.remove();
@@ -137,7 +148,7 @@ describe("revue d’un plan", () => {
     const sendToInbox = vi.fn(async (id: string, rev?: string) => {
       inboxCall++;
       if (inboxCall === 1) throw { code: "conflict", message: `le plan du job ${id} a changé (${rev})`, retryable: true };
-      return job(id);
+      return { ...job(id), state: "applied" };
     });
     const undoJob = vi.fn(async () => ({
       reverted: 1,
@@ -212,6 +223,48 @@ describe("revue d’un plan", () => {
     }
   });
 
+  it("atteint la cinquième page sans jamais prévisualiser le premier autre fichier", async () => {
+    const rows = Array.from({ length: 283 }, (_, i) => job("r-" + i));
+    const listJobsByStates = vi.fn(async (_: string[], n: number, offset: number) => rows.slice(offset, offset + n));
+    const reviewSnapshot = vi.fn(async (id: string) => [[], plan(id), null, "revision"]);
+    const jobLocation = vi.fn(async () => ["needs_review", 214]);
+    state.store = {
+      jobs: [], toast: vi.fn(), refresh: vi.fn(),
+      b: { listJobsByStates, reviewSnapshot, jobLocation, profileJson: async () => ({ vaults: [] }) },
+    };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<Review go={vi.fn()} ascii={false} setAscii={vi.fn()} focusJobId="r-214" />));
+      expect(listJobsByStates).toHaveBeenLastCalledWith(["needs_review"], 51, 200);
+      expect(reviewSnapshot).toHaveBeenCalledExactlyOnceWith("r-214");
+      expect(host.querySelectorAll(".review-item-row")).toHaveLength(50);
+      expect(host.querySelector(".review-item-label[aria-pressed=true]")?.textContent).toBe("r-214.txt");
+    } finally { act(() => root.unmount()); }
+  });
+
+  it("ne donne aucune action de revue à un raccourci visant un fichier déjà traité", async () => {
+    const reviewSnapshot = vi.fn();
+    const approve = vi.fn();
+    state.store = {
+      jobs: [job("autre")], toast: vi.fn(), refresh: vi.fn(),
+      b: {
+        listJobsByStates: vi.fn(async () => [job("autre")]), reviewSnapshot, approve,
+        jobLocation: vi.fn(async () => ["applied", null]), profileJson: async () => ({ vaults: [] }),
+      },
+    };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<Review go={vi.fn()} ascii={false} setAscii={vi.fn()} focusJobId="deja-traite" />));
+      await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "a" })); });
+      expect(host.textContent).toContain("changé d’état");
+      expect(reviewSnapshot).not.toHaveBeenCalled();
+      expect(approve).not.toHaveBeenCalled();
+      expect(host.querySelector(".review-agreement")).toBeNull();
+    } finally { act(() => root.unmount()); }
+  });
+
   it("SY-72 : affiche un ancien job needs_review via listJobsByStates même si store.jobs est saturé par 300 jobs applied", async () => {
     const applied300 = Array.from({ length: 300 }, (_, i) => ({ ...job(`done-${i}`), state: "applied" as const }));
     const oldReview = job("old-review-301");
@@ -233,7 +286,7 @@ describe("revue d’un plan", () => {
 
     try {
       await act(async () => { root.render(<Review go={vi.fn()} ascii={false} setAscii={vi.fn()} />); });
-      expect(listJobsByStates).toHaveBeenCalledWith(["needs_review"], 200, 0);
+      expect(listJobsByStates).toHaveBeenCalledWith(["needs_review"], 51, 0);
       expect(host.textContent).toContain("old-review-301.txt");
     } finally {
       act(() => root.unmount());
@@ -259,6 +312,7 @@ describe("revue d’un plan", () => {
       b: {
         profileJson: async () => ({ vaults: [] }),
         listJobsByStates: vi.fn(async () => [j1, j2, j3]),
+        reviewTarget: async (id: string) => ({ job_id: id, vault: "perso", confidence: 0.7, paths: [id + ".md"], revision: "rev-" + id }),
         reviewSnapshot: vi.fn(async (id: string) => [[{ op: "create_note", path: `${id}.md`, before: null, after: id }], plan(id), null, `rev-${id}`]),
         batchReview,
       },
@@ -288,16 +342,24 @@ describe("revue d’un plan", () => {
       // "Tout sélectionner" puis "Approuver la sélection".
       const selectAllBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent === "Tout sélectionner")!;
       await act(async () => { selectAllBtn.click(); });
-      expect(host.textContent).toContain("2 plan(s) sélectionné(s)");
+      expect(host.textContent).toContain("2 plans sélectionnés");
 
       const batchApproveBtn = Array.from(host.querySelectorAll("button")).find((b) => b.textContent === "Approuver la sélection")!;
       await act(async () => { batchApproveBtn.click(); });
-      expect(batchReview).toHaveBeenCalledWith(["j2", "j3"], "approve");
+      expect(batchReview).not.toHaveBeenCalled();
+      expect(document.querySelector(".confirm-dialog")?.textContent).not.toContain("j1.txt");
+      await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+      expect(document.querySelector(".confirm-dialog")).toBeNull();
+      expect(batchReview).not.toHaveBeenCalled();
+      await act(async () => batchApproveBtn.click());
+      const confirm = document.querySelector<HTMLButtonElement>(".confirm-dialog .btn-primary")!;
+      await act(async () => { confirm.click(); confirm.click(); });
+      expect(batchReview).toHaveBeenCalledExactlyOnceWith(["j2", "j3"], "approve", { j2: "rev-j2", j3: "rev-j3" });
       const [msg, lvl] = toast.mock.calls.at(-1)!;
       expect(lvl).toBe("warn");
-      expect(msg).toContain("1 plan(s) approuvé(s)");
-      expect(msg).toContain("1 conflit(s)");
-      expect(msg).toContain("1 erreur(s)");
+      expect(msg).toContain("1 plan approuvé");
+      expect(msg).toContain("1 conflit");
+      expect(msg).toContain("1 erreur");
 
       // Combinaison sans résultat -> propose Réinitialiser les filtres.
       await act(async () => {
@@ -316,14 +378,17 @@ describe("revue d’un plan", () => {
 
   it("T-016 : édition inline met à jour le diff temps réel et bloque l'approbation en cas d'erreur previewEdited", async () => {
     vi.useFakeTimers();
-    const approve = vi.fn(async (_id: string, _plan?: WritePlan, _rev?: string) => job("alpha"));
-    const previewEdited = vi.fn(async (_id: string, p: WritePlan): Promise<OpPreview[]> => {
+    const approve = vi.fn(async (_id: string, _plan?: WritePlan, _rev?: string) => ({ ...job("alpha"), state: "applied" }));
+    const previewEdited = vi.fn(async (_id: string, p: WritePlan, _revision: string): Promise<EditedReview> => {
       const op = p.ops[0];
-      if (op.op !== "create_note") return [];
+      if (op.op !== "create_note") throw new Error("création attendue");
       const title = op.frontmatter.find(([k]) => k === "title")?.[1] ?? "";
       if (!title.trim()) throw new Error("le titre de la note ne peut pas être vide");
       const tags = op.frontmatter.find(([k]) => k === "tags")?.[1] ?? "[]";
-      return [{ op: "create_note", path: op.path, before: null, after: `---\ntitle: ${title}\ntags: ${tags}\n---\n${op.body}` }];
+      return {
+        preview: [{ op: "create_note", path: op.path, before: null, after: `---\ntitle: ${title}\ntags: ${tags}\n---\n${op.body}` }],
+        base: [[op.path, null]],
+      };
     });
     const basePlan: WritePlan = {
       job_id: "alpha",
@@ -387,7 +452,7 @@ describe("revue d’un plan", () => {
         setCtrl(bodyArea, "Ligne modifiée");
       });
       await act(async () => { await vi.advanceTimersByTimeAsync(180); });
-      expect(previewEdited).toHaveBeenCalled();
+      expect(previewEdited).toHaveBeenLastCalledWith("alpha", expect.any(Object), "rev-alpha");
       expect(host.querySelector(".review-live-diff")?.textContent).toContain("Ligne modifiée");
       expect(host.querySelector(".op-head")?.textContent).toContain("02-Projets/Nouvelle Note.md");
 
@@ -396,6 +461,7 @@ describe("revue d’un plan", () => {
       await act(async () => { btnValid.click(); });
       expect(approve).toHaveBeenCalledTimes(1);
       const sentPlan = approve.mock.calls[0][1]!;
+      expect(sentPlan.base).toEqual([["02-Projets/Nouvelle Note.md", null]]);
       expect(sentPlan.ops[0]).toMatchObject({
         op: "create_note",
         path: "02-Projets/Nouvelle Note.md",
@@ -408,8 +474,68 @@ describe("revue d’un plan", () => {
     }
   });
 
+  it("conserve le brouillon en cas de conflit et exige son abandon explicite avant un refus ou un envoi en Inbox", async () => {
+    vi.useFakeTimers();
+    const pending = job("alpha");
+    const proposal: WritePlan = { ...plan("alpha"), ops: [
+      { op: "create_note", path: "Notes/Initial.md", frontmatter: [["title", "Initial"]], body: "Version initiale" },
+    ] };
+    const preview = [{ op: "create_note", path: "Notes/Initial.md", before: null, after: "Version initiale" }];
+    const reviewSnapshot = vi.fn(async () => [preview, proposal, null, "rev-alpha"]);
+    const previewEdited = vi.fn(async () => ({ preview, base: [["Notes/Initial.md", null]] }));
+    const approve = vi.fn(async () => {
+      pending.updated_at = "2026-12-19";
+      pending.last_error = "La destination a changé";
+      return { ...pending };
+    });
+    const reject = vi.fn();
+    const sendToInbox = vi.fn();
+    state.store = {
+      jobs: [pending], lastSyncedAt: 1, toast: vi.fn(), refresh: vi.fn(),
+      b: { profileJson: async () => ({ vaults: [] }), listJobsByStates: async () => [{ ...pending }, job("beta")],
+        reviewSnapshot, previewEdited, approve, reject, sendToInbox },
+    };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const button = (text: string) => Array.from(host.querySelectorAll("button")).find((btn) => btn.textContent === text)!;
+    try {
+      await act(async () => { root.render(<Review go={vi.fn()} ascii={false} setAscii={vi.fn()} />); });
+      await act(async () => { button("Éditer").click(); });
+      const body = host.querySelector(".op-editor textarea") as HTMLTextAreaElement;
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(body, "Ma correction");
+        body.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await act(async () => { await vi.advanceTimersByTimeAsync(180); });
+      await act(async () => { button("Accepter (modifié)").click(); });
+      expect(approve).toHaveBeenCalledOnce();
+      expect(host.querySelector<HTMLTextAreaElement>(".op-editor textarea")?.value).toBe("Ma correction");
+      expect(button("Accepter (modifié)").disabled).toBe(true);
+      expect(button("Envoyer en Inbox").disabled).toBe(true);
+      await act(async () => {
+        for (const key of ["i", "r", "a", "j"]) window.dispatchEvent(new KeyboardEvent("keydown", { key }));
+      });
+      expect(reject).not.toHaveBeenCalled();
+      expect(sendToInbox).not.toHaveBeenCalled();
+      expect(approve).toHaveBeenCalledOnce();
+      await act(async () => { button("Recharger le plan").click(); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(180); });
+      expect(previewEdited).toHaveBeenCalledTimes(2);
+      expect(button("Accepter (modifié)").disabled).toBe(false);
+      expect(host.querySelector<HTMLTextAreaElement>(".op-editor textarea")?.value).toBe("Ma correction");
+      await act(async () => { button("Abandonner les modifications").click(); });
+      expect(reviewSnapshot).toHaveBeenCalledTimes(2);
+      expect(button("Envoyer en Inbox").disabled).toBe(false);
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+      vi.useRealTimers();
+    }
+  });
+
   it("T-016 : raccourcis clavier j/k/e/a/u/r et isolation quand un champ texte a le focus", async () => {
-    const approve = vi.fn(async () => job("alpha"));
+    const approve = vi.fn(async () => ({ ...job("alpha"), state: "applied" }));
     const reject = vi.fn(async () => {});
     const undoJob = vi.fn(async () => ({ reverted: 1, reverted_paths: ["alpha.md"], conflicts: [], errors: [] }));
     const toast = vi.fn();
@@ -468,7 +594,7 @@ describe("revue d’un plan", () => {
       await act(async () => { press("u"); });
       expect(undoJob).toHaveBeenCalledWith("alpha");
       await act(async () => { press("r"); });
-      expect(reject).toHaveBeenCalledWith("alpha");
+      expect(reject).toHaveBeenCalledWith("alpha", "rev-alpha");
     } finally {
       act(() => root.unmount());
       host.remove();

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SY-63 : vérifie que le tag de release (`sy-vX.Y.Z`) correspond exactement aux
-# versions déclarées dans `Cargo.toml` et `app/src-tauri/tauri.conf.json`.
+# versions du workspace, de l’application, de l’interface et de son verrou npm.
 set -euo pipefail
 
 tag="${1:-}"
@@ -9,7 +9,7 @@ if [ -z "$tag" ]; then
   exit 1
 fi
 
-if [[ ! "$tag" =~ ^sy-v([0-9]+\.[0-9]+\.[0-9]+)$ ]]; then
+if [[ ! "$tag" =~ ^sy-v((0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*))$ ]]; then
   echo "✗ tag invalide : '$tag' (format attendu : sy-vX.Y.Z)" >&2
   exit 1
 fi
@@ -75,4 +75,16 @@ if [ "$tag_version" != "$cargo_version" ] || [ "$tag_version" != "$tauri_version
   exit 1
 fi
 
-echo "✓ versions alignées : tag=$tag Cargo.toml=$cargo_version tauri.conf.json=$tauri_version"
+node - "$sy_root" "$tag_version" <<'JS'
+const fs = require("node:fs");
+const root = process.argv[2];
+const version = process.argv[3];
+for (const name of ["package.json", "package-lock.json"]) {
+  const file = JSON.parse(fs.readFileSync(root + "/app/ui/" + name, "utf8"));
+  if (file.version !== version || (name === "package-lock.json" && file.packages?.[""]?.version !== version)) {
+    console.error("Version incohérente dans app/ui/" + name);
+    process.exit(1);
+  }
+}
+JS
+echo "✓ Versions alignées sur $tag_version dans Cargo, Tauri, le front et le verrou npm."

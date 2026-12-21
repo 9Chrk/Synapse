@@ -1,8 +1,20 @@
 # app/src-tauri
 
+**Ressources** — Le paquet fournit le dossier `presets` via `resource_dir`. En distribution, si le questionnaire sur disque manque, le moteur dispose de la table embarquée. La recherche dans le dépôt de compilation est réservée au développement.
+
 **Rôle** : shell Tauri 2. Commandes IPC **minces** (`src/lib.rs`, aucune logique métier), pont d'événements `sy-event`, tray dynamique (`src/tray.rs`, voir ci-dessous), raccourci global ⌘/Ctrl+Shift+P, notifications discrètes (≤ 1 / 30 s), fermeture = reste dans le tray.
 
 **Sécurité** : CSP stricte (`tauri.conf.json` : `connect-src ipc: http://ipc.localhost`, aucun domaine distant), `freezePrototype`, capabilities minimales (`capabilities/default.json` : pas de http/shell/fs/updater). `set_secret` est en écriture seule.
+
+`job_location(job, states)` retrouve la page d’un traitement. Le rang absent indique que son état ne correspond plus au filtre. L’interface montre la nouvelle destination avant toute décision.
+
+Les commandes de revue `approve`, `reject` et `send_to_inbox` exigent `expectedRevision`. Pour `batch_review`, transmettre la table des révisions confirmées par identifiant. Le mode sans révision est réservé aux commandes internes du moteur et de la CLI.
+
+`review_target` résume chaque destination du lot avant confirmation. `preview_edited` exige aussi `expectedRevision` et renvoie le diff avec la base que l’interface doit restituer à `approve`.
+
+Les contrôles et la copie du binaire `sy` passent par `spawn_blocking` pour laisser la fenêtre réactive pendant la lecture des exécutables.
+
+`install_update` exige la version affichée (`expectedVersion`), jamais une URL. En mode `download_only`, la fenêtre reste ouverte et le chemin du fichier vérifié est rendu au front.
 
 **Commandes de file** : `retry`, `cancel`, `purge` (→ `PurgeReport`), `undo_job`, `undo_hours`.
 
@@ -19,3 +31,5 @@
 **Autostart / démarrage minimisé** : `tauri-plugin-autostart` enregistré uniquement côté Rust (aucune capacité `autostart:*` dans `capabilities/default.json`), lance avec `--minimized` (`starts_minimized`), fenêtre `main` cachée par défaut (`visible: false` sauf démarrage normal ou mode récupération), IPC `set_launch_at_login(enabled)`.
 
 **Pont `agent-brain`** : `detect_agent_brain()` et le paramètre optionnel `from_brain` de `finish_onboarding` permettent à l'onboarding UI de pré-remplir coffres et `[capture]` en 1 clic depuis `~/.config/agent-brain/profile.conf`.
+
+**Profils** — `save_profile` et `save_profile_json` reçoivent le brouillon et son original `expected`. Le moteur compare la base en mémoire sous verrou et vérifie aussi l’empreinte sur disque. `finish_onboarding` valide les réponses puis confie la préparation des coffres à `Engine::install_onboarding_profile`. Les commandes IPC ne doivent pas créer les dossiers des coffres elles-mêmes.

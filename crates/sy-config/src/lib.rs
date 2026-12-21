@@ -772,6 +772,7 @@ pub fn save_user_pricing(paths: &AppPaths, toml: &str) -> SyResult<PathBuf> {
 
 impl Profile {
     pub fn parse(text: &str) -> SyResult<Self> {
+        sy_types::toml_depth::check(text)?;
         let raw: toml::Value = toml::from_str(text).map_err(|e| SyError::Config(format!("TOML invalide : {e}")))?;
         if raw.as_table().is_some_and(|t| t.is_empty()) {
             return Err(SyError::Config("profil vide : aucun champ défini".into()));
@@ -817,6 +818,12 @@ impl Profile {
     /// avec vérification CAS optionnelle sur le SHA-256 courant du fichier disque.
     /// Retourne la nouvelle empreinte SHA-256 hexadécimale.
     pub fn save_checked(&self, path: &Path, expected_hash: Option<&str>) -> SyResult<String> {
+        self.save_checked_with(path, expected_hash, || Ok(()))
+    }
+
+    /// N'exécute la préparation qu'après avoir vérifié l'empreinte sous verrou.
+    /// La préparation ne doit pas tenter de sauvegarder à nouveau le même profil.
+    pub fn save_checked_with(&self, path: &Path, expected_hash: Option<&str>, prepare: impl FnOnce() -> SyResult<()>) -> SyResult<String> {
         let errs = self.validate();
         if !errs.is_empty() {
             return Err(SyError::Config(errs.join(" ; ")));
@@ -838,6 +845,7 @@ impl Profile {
                 )));
             }
         }
+        prepare()?;
         write_atomic(path, &text)?;
         Ok(new_hash)
     }
@@ -872,6 +880,9 @@ impl Profile {
         let mut e = vec![];
         if self.version != PROFILE_VERSION {
             e.push(format!("version {} non supportée", self.version));
+        }
+        if self.llm.monthly_budget.is_some_and(|n| !n.is_finite() || n < 0.0) {
+            e.push("plafond mensuel invalide : indique un montant positif ou zéro".into());
         }
         let mut ids = std::collections::BTreeSet::new();
         for v in &self.vaults {
@@ -954,6 +965,9 @@ impl Profile {
             }
             if !valid_id(&p.id) {
                 e.push(format!("id de fournisseur invalide : {}", p.id));
+            }
+            if p.budget.as_ref().and_then(|b| b.monthly_cost).is_some_and(|n| !n.is_finite() || n < 0.0) {
+                e.push(format!("{}: plafond mensuel invalide", p.id));
             }
             // Une valeur `--model` commençant par « - » serait lue comme une option par l'agent CLI.
             for (champ, m) in [("model_fast", &p.model_fast), ("model_smart", &p.model_smart)] {

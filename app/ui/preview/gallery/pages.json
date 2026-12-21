@@ -1,0 +1,19 @@
+[
+  ["home", "Accueil", "Le Cortex montre les liens entre tes notes. Tu peux suivre un lien ou ouvrir une note dans Obsidian."],
+  ["drop", "Déposer", "Dépose un cours, un compte rendu ou une image pour préparer une note dans le coffre de ton choix."],
+  ["review", "À réviser", "Vérifie le texte et sa destination. Tu peux corriger la proposition avant de la valider."],
+  ["queue", "En cours", "Retrouve les documents en attente ou en traitement. Mets les imports en pause quand tu le souhaites."],
+  ["history", "Historique", "Remonte à la source d’une note et retrouve les écritures que tu peux encore annuler."],
+  ["search", "Rechercher", "Retrouve un passage dans tes coffres en combinant des mots, un dossier ou une étiquette."],
+  ["watch", "Sources", "Choisis les dossiers à surveiller et les fichiers à ignorer."],
+  ["routing", "Aiguillage", "Indique où ranger les documents selon leur provenance, leur nom ou leur format."],
+  ["models", "Modèles", "Choisis le moteur qui prépare tes notes et suis ta consommation. Tu peux aussi travailler sans IA."],
+  ["vaults", "Coffres", "Garde tes cours, tes projets et tes notes personnelles dans des coffres Obsidian distincts."],
+  ["notifications", "Notifications", "Consulte les événements récents sans quitter ce que tu étais en train de faire."],
+  ["palette", "Commandes", "Un raccourci donne accès aux écrans et aux actions courantes."],
+  ["settings", "Réglages", "Choisis ta langue, ton thème et les effets visuels que tu souhaites garder."],
+  ["machine", "Machine", "Consulte la charge de l’ordinateur et adapte le rythme des imports."],
+  ["audit", "Sécurité", "Vérifie quelles connexions Synapse a autorisées ou bloquées."],
+  ["howto", "Comment ça marche", "Retrouve les étapes d’un import et les explications des fonctions de Synapse."],
+  ["onboarding", "Premier démarrage", "Au premier lancement, configure ton coffre et choisis le degré d’automatisation qui te convient."]
+]

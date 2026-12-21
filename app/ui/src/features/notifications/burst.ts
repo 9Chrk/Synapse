@@ -1,5 +1,7 @@
 // Regroupement des toasts en rafale (§3.5). Fonctions pures, horloge injectée.
 import { isOpenFailure, type MaybeAcked } from "./group";
+import { frT, type TFn } from "../../i18n";
+import { localizeNotice } from "./signature";
 
 export const BURST_WINDOW_MS = 2000;
 export const MAX_TOASTS = 3;
@@ -79,9 +81,10 @@ export function dropToast(toasts: readonly Toast[], id: string): Toast[] {
 }
 
 /** « 12 échecs · OCR impossible » / « Échec · OCR impossible » / « + 9 autres notifications ». */
-export function toastTitle(t: Toast): string {
-  if (t.kind === "overflow") return `+ ${t.count} autres notifications`;
-  return t.count > 1 ? `${t.count} échecs · ${t.title}` : `Échec · ${t.title}`;
+export function toastTitle(toast: Toast, t: TFn = frT): string {
+  if (toast.kind === "overflow") return t("notif.overflow", { n: toast.count });
+  const title = localizeNotice(toast.key, toast.title, "", t).title;
+  return toast.count > 1 ? t("notif.burstMany", { n: toast.count, title }) : t("notif.burstOne", { title });
 }
 
 /** « Cours12.pdf, Cours3 (6).pdf, +10 » (vide pour le débordement). */

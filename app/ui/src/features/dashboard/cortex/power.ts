@@ -1,3 +1,4 @@
+import { frT, type TFn } from "../../../i18n";
 import type { ThermalStatus } from "../../../ipc/api";
 
 export const CRITICAL_BATTERY_PERCENT = 20;
@@ -11,10 +12,10 @@ export interface CortexPowerState {
  * Détermine si le Cortex 3D doit interrompre sa boucle de rendu pour économiser
  * la batterie ou respecter le régime thermique remonté par `sy-system`.
  */
-export function shouldPauseCortex(thermal: ThermalStatus | null | undefined): CortexPowerState {
+export function shouldPauseCortex(thermal: ThermalStatus | null | undefined, t: TFn = frT): CortexPowerState {
   if (!thermal) return { paused: false, reason: null };
   if (thermal.mode === "quiet") {
-    return { paused: true, reason: "Mode silencieux — rendu 3D en pause" };
+    return { paused: true, reason: t("cortex.quiet") };
   }
   const sample = thermal.sample;
   if (
@@ -22,10 +23,10 @@ export function shouldPauseCortex(thermal: ThermalStatus | null | undefined): Co
     sample.battery_percent !== null &&
     sample.battery_percent <= CRITICAL_BATTERY_PERCENT
   ) {
-    return { paused: true, reason: "Batterie faible — rendu 3D en pause" };
+    return { paused: true, reason: t("cortex.battery") };
   }
   if (thermal.regime === "paused" || thermal.regime === "minimal") {
-    return { paused: true, reason: "Pause thermique — rendu 3D en pause" };
+    return { paused: true, reason: t("cortex.thermal") };
   }
   return { paused: false, reason: null };
 }

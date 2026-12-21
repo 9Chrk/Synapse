@@ -2,7 +2,10 @@
 // Activé par `VITE_SY_MOCK=1` hors Tauri (voir `api.ts`) ; scénarios documentés dans `scenarios.ts`.
 // Les mutations (approuver, rejeter, réessayer, pause, purge, coffres…) modifient l'état et émettent
 // les événements correspondants ; un petit moteur simulé fait avancer les tâches en cours.
+import { demoEdit, demoTarget } from "../mockReview";
+import { locateDemoJob } from "../locateDemoJob";
 import type { Backend, LintReport, PricingFile, ProfileJson, Question, RouteDecision, SearchHit, UsageBreakdown, VaultCandidate, VaultDetection } from "../api";
+import { firstRun } from "./firstRun";
 import { refsOf } from "../../features/vaults/model";
 import { MOCK_QUESTIONNAIRE } from "../mock-questionnaire";
 import { MOCK_PRESETS, applyMockPreset, presetDiff, presetInfo, presetOf } from "../mockPresets";
@@ -22,7 +25,7 @@ import type { Throttle } from "../generated/Throttle";
 import type { Usage } from "../generated/Usage";
 import type { WritePlan } from "../generated/WritePlan";
 import { COURSES, PROMPT_TEXT, failureFor } from "./text";
-import { PIPE_STAGES, applyOp, buildWorld, existingContent, historyEntryFor, opKind, opPath, planFor, renderNote, type DemoNote, type World } from "./data";
+import { PIPE_STAGES, applyOp, buildWorld, existingContent, historyEntryFor, historyRows, opKind, opPath, planFor, renderNote, type DemoNote, type World } from "./data";
 import { fakeSha, hashStr, hex, mulberry32 } from "./rng";
 import { SCENARIOS, scenarioFromSearch } from "./scenarios";
 import { toToml } from "./toml";
@@ -488,7 +491,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
     if (j) {
       const n = 1 + (tickN % 15);
       const name = tickN % 5 === 0 ? "TP8.pdf" : `Cours${n}.pdf`;
-      const path = `/Users/Jawad/Documents/ULB - Sciences Informatiques/BA1/MATH/F114 Mathématiques Q2/${name}`;
+      const path = `/Users/demo/Documents/ULB - Sciences Informatiques/BA1/MATH/F114 Mathématiques Q2/${name}`;
       const f = failureFor(() => (name === "TP8.pdf" || n === 10 ? 0.2 : 0), name, path, "etude");
       j.source = { ...j.source, name, path };
       j.state = "failed";
@@ -566,6 +569,13 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
     return j;
   };
 
+  /** La démo suit le même contrat de révision que l'application. */
+  const reviewedJob = (id: string, revision: string) => {
+    const j = byId(id);
+    if (j.state !== "needs_review" || JSON.stringify(planFor(w, j)) !== revision) throw new Error("Conflit de révision");
+    return j;
+  };
+
   const finishApply = (j: Job, plan?: WritePlan) => {
     if (plan) w.plans.set(j.id, plan);
     j.state = "applied";
@@ -601,6 +611,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
   };
 
   const b: Backend = {
+    jobLocation: async (id, states) => locateDemoJob(id, states, w.jobs, states.includes("applied") ? historyRows(w) : [], true),
     status: async () => status(),
     listJobs: async (state?: JobState, limit = 200) =>
       w.jobs
@@ -646,68 +657,23 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       const [preview, prompt] = await Promise.all([b.preview(id), b.promptOf(id)]);
       return [preview, plan, prompt, JSON.stringify(plan)];
     },
-    approve: async (id, plan) => finishApply(byId(id), plan),
-    reject: async (id) => {
-      const j = byId(id);
+    approve: async (id, plan, revision) => finishApply(reviewedJob(id, revision), plan),
+    reject: async (id, revision) => {
+      const j = reviewedJob(id, revision);
       j.state = "cancelled";
       j.last_error = "rejeté à la revue";
       touch(j);
     },
-    sendToInbox: async (id, _expectedRevision) => {
-      const j = byId(id);
+    sendToInbox: async (id, revision) => {
+      const j = reviewedJob(id, revision);
       const stem = j.source.name.replace(/\.\w+$/, "");
       const path = `00-Inbox/${stem}.md`;
       const plan = planFor(w, j);
       return finishApply(j, { ...plan, ops: [{ op: "move_to_inbox", path, reason: "envoyé à l'inbox depuis la revue" }], base: [[path, null]] });
     },
-    previewEdited: async (id, plan) => {
-      if (!plan.ops.length) throw new Error("Le plan édité ne contient aucune opération.");
-      const j = byId(id);
-      const vault = w.profile.vaults.find((v) => v.id === (plan.vault || j.vault));
-      const allowed = new Set([...Object.keys(vault?.folders ?? {}), vault?.inbox_dir ?? "00-Inbox"]);
-      return plan.ops.map((op) => {
-        if ("path" in op) {
-          const norm = op.path.trim().replace(/\\/g, "/");
-          if (!norm || norm.startsWith("/") || norm.split("/").some((s) => !s || s === "." || s === "..")) {
-            throw new Error(`Chemin interdit hors du coffre : ${op.path}`);
-          }
-          const top = norm.split("/")[0];
-          if (vault && allowed.size > 0 && !allowed.has(top)) {
-            throw new Error(`Dossier non autorisé pour ce coffre : ${top}`);
-          }
-          const stem = norm.split("/").pop()?.replace(/\.md$/i, "").trim() ?? "";
-          if (!stem) throw new Error("Le nom de la note ne peut pas être vide.");
-        }
-        if (op.op === "create_note") {
-          const titleEntry = op.frontmatter.find(([k]) => k === "title");
-          if (titleEntry && !titleEntry[1].trim()) {
-            throw new Error("Le titre de la note ne peut pas être vide.");
-          }
-          const fm = op.frontmatter.map(([k, v]) => `${k}: ${v}`).join("\n");
-          return { op: "create_note", path: op.path, before: null, after: `---\n${fm}\n---\n\n${op.body}` };
-        }
-        if (op.op === "append_section") {
-          return { op: "append_section", path: op.path, before: null, after: `## ${op.heading}\n\n${op.body}` };
-        }
-        if (op.op === "append_bullet") {
-          return { op: "append_bullet", path: op.path, before: null, after: `## ${op.section}\n- ${op.bullet}` };
-        }
-        if (op.op === "add_link") {
-          return { op: "add_link", path: op.from, before: null, after: `[[${op.to}|${op.label}]]` };
-        }
-        if (op.op === "replace_marked_block") {
-          return { op: "replace_marked_block", path: op.path, before: null, after: `${op.start_marker}\n${op.body}\n${op.end_marker}` };
-        }
-        if (op.op === "prune_bullets") {
-          return { op: "prune_bullets", path: op.path, before: op.bullets.map((x) => `- ${x}`).join("\n"), after: "" };
-        }
-        if (op.op === "archive_section") {
-          return { op: "archive_section", path: op.path, before: `## ${op.heading}`, after: `→ ${op.archive_path}` };
-        }
-        return { op: `move_to_inbox (${op.reason})`, path: `${vault?.inbox_dir ?? "00-Inbox"}/${op.path.split("/").pop() ?? "note.md"}`, before: null, after: "" };
-      });
-    },
-    batchReview: async (jobIds, action) => {
+    reviewTarget: async (id, action) => demoTarget(b, byId(id), action, w.profile),
+    previewEdited: async (id, plan, revision) => demoEdit(await b.planOf(id), plan, revision, w.profile),
+    batchReview: async (jobIds, action, revisions) => {
       const seen = new Set<string>();
       const succeeded: string[] = [];
       const conflicts: string[] = [];
@@ -725,9 +691,10 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
           continue;
         }
         try {
-          if (action === "approve") await b.approve(id);
-          else if (action === "send_to_inbox") await b.sendToInbox(id);
-          else await b.reject(id);
+          const revision = revisions[id];
+          if (action === "approve") await b.approve(id, undefined, revision);
+          else if (action === "send_to_inbox") await b.sendToInbox(id, revision);
+          else await b.reject(id, revision);
           succeeded.push(id);
         } catch (err) {
           const reason = err instanceof Error ? err.message : String(err);
@@ -796,7 +763,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       touch(j);
       return { reverted: Math.max(0, reverted - kept.length), kept, archive_removed: kept.length === 0, archive_note: kept.length ? "fichiers modifiés depuis : archive conservée" : null, errors: [] };
     },
-    history: async (limit = 50, offset = 0) => w.history.slice(offset, offset + limit).map((h) => ({ ...h, files: h.files.map((f) => ({ ...f })) })),
+    history: async (limit = 50, offset = 0) => historyRows(w).slice(offset, offset + limit).map((h) => ({ ...h, files: h.files.map((f) => ({ ...f })) })),
     historyDiff: async (id, path, vault): Promise<HistoryDiff> => {
       const h = w.history.find((x) => x.job_id === id);
       const f = h?.files.find((x) => x.path === path && (!vault || x.vault === vault));
@@ -851,7 +818,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
     },
     recoveryStatus: async () => null,
     readRawProfile: async () => b.getProfile(),
-    repairProfile: async (toml) => b.saveProfile(toml),
+    repairProfile: async (toml) => b.saveProfile(toml, await b.getProfile()),
     explainRoute: async (fileName, text, vault) => {
       const rule = matchRule(fileName, text);
       const kind = /\.(rs|py|ts|js)$/.test(fileName) ? "code" : /facture|mutuelle|bail|contrat/i.test(fileName) ? "admin" : /\.(vtt|srt)$/.test(fileName) ? "transcript" : /^(Cours|TP|Séance)/i.test(fileName) ? "cours" : /recette/i.test(fileName) ? "recette" : /journal/i.test(fileName) ? "journal" : "notes";
@@ -888,11 +855,13 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       return s;
     },
     getProfile: async () => toToml(w.profile),
-    saveProfile: async (toml) => {
+    saveProfile: async (toml, expected) => {
+      if (expected !== toToml(w.profile)) throw "profil modifié entre-temps";
       if (!/^\s*version\s*=/m.test(toml)) throw "profil invalide : champ `version` manquant";
     },
     profileJson: async () => clone(w.profile),
-    saveProfileJson: async (p) => {
+    saveProfileJson: async (p, expected) => {
+      if (JSON.stringify(expected) !== JSON.stringify(w.profile)) throw new Error("Profil modifié entre-temps. Recharge la configuration.");
       w.profile = clone(p);
       thermalMode = p.app.thermal_mode;
     },
@@ -1067,14 +1036,11 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       }
       return { vaults, nodes, edges, total_notes: w.notes.length, truncated: w.notes.length > cap, ambiguous_links: 0, unresolved_links: 0 };
     },
+    pickFolder: async () => "~/Obsidian/Perso",
     questionnaire: async () => questions,
     detectAgentBrain: async () => null,
     finishOnboarding: async (answers) => {
-      if (!w.profile.vaults.length) {
-        const raw = answers.vault_path;
-        const path = (Array.isArray(raw) ? raw[0] : raw) || "~/Obsidian/Main";
-        w.profile = { ...w.profile, default_vault: "main", vaults: [{ id: "main", path, archive_dir: "99-Archives", inbox_dir: "00-Inbox", sensitivity: "private", policy: "review", auto_threshold: 0.8, git_snapshot: false, gardened: true, folders: { "00-Inbox": {} } }] };
-      }
+      if (!w.profile.vaults.length) w.profile = firstRun(w.profile, answers);
       return null;
     },
     scanVaultPath: async (path) => {
@@ -1085,7 +1051,7 @@ export function demoBackend(search: string = typeof location !== "undefined" ? l
       if (!p) return { ...base, kind: "invalid", message: "Indique un dossier." };
       if (/nouveau|new/i.test(name)) return { ...base, kind: "missing" };
       if (["Cours", "Perso", "Travail", "Main", "ULBVault", "PersonalVault", "TravailVault"].includes(name)) return { ...base, kind: "vault", vaults: [{ name, path: p, notes_estimate: 128 }] };
-      if (/obsidian/i.test(p)) return { ...base, kind: "parent", vaults: [vault("ULBVault"), vault("PersonalVault"), vault("TravailVault")].map((v, i) => ({ ...v, notes_estimate: [128, 42, 76][i] })) };
+      if (/^obsidian$/i.test(name)) return { ...base, kind: "parent", vaults: [vault("ULBVault"), vault("PersonalVault"), vault("TravailVault")].map((v, i) => ({ ...v, notes_estimate: [128, 42, 76][i] })) };
       return { ...base, kind: "empty" };
     },
     listPresets: async () => MOCK_PRESETS.map((x) => presetInfo(x, w.profile)),

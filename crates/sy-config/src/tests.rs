@@ -509,3 +509,16 @@ fn legacy_app_dirs_are_moved_once_and_never_overwrite_new_ones() {
     std::fs::create_dir_all(&o).unwrap();
     assert_eq!(migrate_legacy_dirs((n.clone(), n.clone()), (o.clone(), o)), (n.clone(), n));
 }
+
+/// Un plafond non numérique ou négatif ne doit pas neutraliser la protection budgétaire.
+#[test]
+fn rejects_invalid_spending_caps() {
+    for amount in [f64::NAN, f64::INFINITY, -0.5] {
+        let mut p = Profile::parse(SAMPLE).unwrap();
+        p.llm.monthly_budget = Some(amount);
+        assert!(p.validate().iter().any(|e| e.contains("plafond mensuel")));
+        p.llm.monthly_budget = Some(0.0);
+        p.providers[0].budget = Some(BudgetCfg { daily_tokens: None, monthly_cost: Some(amount), mode: BudgetMode::Hard });
+        assert!(p.validate().iter().any(|e| e.contains("plafond mensuel")));
+    }
+}

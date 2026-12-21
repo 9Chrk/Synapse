@@ -15,7 +15,10 @@ use sy_types::*;
 mod capture;
 mod guard;
 mod mcp;
+mod resources;
 mod search;
+
+use resources::presets_dir;
 
 #[derive(Parser)]
 #[command(name = "sy", version, about = "Synapse — ingestion sûre vers des coffres Obsidian")]
@@ -334,26 +337,9 @@ enum DaemonCmd {
     Status,
 }
 
-/// Presets livrés : `SY_PRESETS`, à côté du binaire, ou dans les sources.
-fn presets_dir() -> PathBuf {
-    if let Ok(p) = std::env::var("SY_PRESETS") {
-        return PathBuf::from(p);
-    }
-    if let Ok(exe) = std::env::current_exe() {
-        for c in ["../presets", "../share/synapse/presets", "../Resources/presets", "presets"] {
-            if let Some(d) = exe.parent().map(|p| p.join(c)) {
-                if d.join("questionnaire.yaml").is_file() {
-                    return d;
-                }
-            }
-        }
-    }
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../presets")
-}
-
 fn engine_for(paths: AppPaths) -> Result<Arc<Engine>> {
     let secrets: Arc<dyn sy_secrets::SecretStore> = Arc::from(sy_secrets::default_store());
-    Ok(Engine::open(paths, presets_dir(), secrets)?)
+    Ok(Engine::open(paths, presets_dir()?, secrets)?)
 }
 
 fn engine() -> Result<Arc<Engine>> {
@@ -431,9 +417,9 @@ fn cmd_init(e: &Engine, answers: Option<PathBuf>, from_brain: bool, brain_profil
     if from_brain {
         return cmd_init_from_brain(e, answers.as_deref(), brain_profile.as_deref());
     }
-    let presets = presets_dir();
+    let presets = &e.presets_dir;
     let user_presets = e.paths.user_presets();
-    let q = Questionnaire::load(Some(&user_presets), Some(&presets))?;
+    let q = Questionnaire::load(Some(&user_presets), Some(presets))?;
     let mut a: Answers = match &answers {
         Some(p) => serde_json::from_str(&std::fs::read_to_string(p)?)?,
         None => Answers::new(),
@@ -442,7 +428,9 @@ fn cmd_init(e: &Engine, answers: Option<PathBuf>, from_brain: bool, brain_profil
         println!("Synapse — configuration (≈ 3 min). Entrée = valeur par défaut.");
         let mut cur: Option<String> = None;
         while let Some(question) = q.next_after(cur.as_deref(), &a).cloned() {
-            if let Some(ans) = ask(&question)? {
+            let answer = ask(&question)?;
+            question.check_answer(answer.as_ref())?;
+            if let Some(ans) = answer {
                 a.insert(question.id.clone(), ans);
             }
             cur = Some(question.id);
@@ -450,12 +438,9 @@ fn cmd_init(e: &Engine, answers: Option<PathBuf>, from_brain: bool, brain_profil
     }
     let cur_prof = e.profile();
     let base = (!cur_prof.vaults.is_empty()).then_some(&cur_prof);
-    let mut p = q.build_profile_with_user(Some(&user_presets), &a, &presets, base)?;
+    let mut p = q.build_profile_with_user(Some(&user_presets), &a, presets, base)?;
     sy_onboarding::detect_folders(&mut p);
-    e.set_profile(p.clone())?;
-    for v in &p.vaults {
-        e.bootstrap_vault(&v.id)?;
-    }
+    e.install_onboarding_profile(p.clone(), &cur_prof)?;
     println!("✓ profil écrit : {}", e.paths.profile().display());
     if let Some(Answer::Free(need)) = a.get(sy_onboarding::CUSTOM_NEEDS_ID) {
         if !need.trim().is_empty() {
@@ -476,6 +461,7 @@ fn cmd_init(e: &Engine, answers: Option<PathBuf>, from_brain: bool, brain_profil
 }
 
 fn cmd_init_from_brain(e: &Engine, answers: Option<&Path>, brain_profile: Option<&Path>) -> Result<()> {
+    let cur_prof = e.profile();
     let preview = sy_onboarding::inspect_agent_brain(brain_profile)?.with_context(|| {
         let looked = sy_onboarding::resolve_brain_profile_path(brain_profile)
             .map(|p| p.display().to_string())
@@ -486,12 +472,12 @@ fn cmd_init_from_brain(e: &Engine, answers: Option<&Path>, brain_profile: Option
         bail!("profil agent-brain trouvé ({}), mais MEMORY={} : aucun coffre à importer", preview.profile_path, preview.memory_mode);
     }
 
-    let presets = presets_dir();
+    let presets = &e.presets_dir;
     let user_presets = e.paths.user_presets();
     let mut p = if let Some(ans_path) = answers {
-        let q = Questionnaire::load(Some(&user_presets), Some(&presets))?;
+        let q = Questionnaire::load(Some(&user_presets), Some(presets))?;
         let a: Answers = serde_json::from_str(&std::fs::read_to_string(ans_path)?)?;
-        let mut built = q.build_profile_with_user(Some(&user_presets), &a, &presets, None)?;
+        let mut built = q.build_profile_with_user(Some(&user_presets), &a, presets, None)?;
         sy_onboarding::apply_brain_preview(&mut built, &preview)?;
         built
     } else {
@@ -501,10 +487,7 @@ fn cmd_init_from_brain(e: &Engine, answers: Option<&Path>, brain_profile: Option
     };
 
     sy_onboarding::detect_folders(&mut p);
-    e.set_profile(p.clone())?;
-    for v in &p.vaults {
-        e.bootstrap_vault(&v.id)?;
-    }
+    e.install_onboarding_profile(p.clone(), &cur_prof)?;
 
     println!("✓ profil Synapse créé depuis {} (MEMORY={})", preview.profile_path, preview.memory_mode);
     for v in &p.vaults {
@@ -1432,7 +1415,7 @@ mod tests {
         std::fs::write(paths.profile(), profile).unwrap();
         capture::record_hook_diag(&paths, "codex", "Stop", "missing_transcript_path", None);
 
-        let e = Engine::open(paths, presets_dir(), Arc::new(sy_secrets::MemoryStore::default())).unwrap();
+        let e = Engine::open(paths, presets_dir().unwrap(), Arc::new(sy_secrets::MemoryStore::default())).unwrap();
         let bundle = doctor_bundle_json(&e).unwrap();
         assert!(bundle["storage_stats"]["page_count"].as_u64().unwrap_or(0) > 0);
         assert!(bundle["db_bytes"].as_u64().unwrap_or(0) > 0);
@@ -1487,7 +1470,7 @@ mod tests {
         paths.ensure().unwrap();
         let profile = format!("version = 2\n[[vaults]]\nid = 'mem'\npath = '{}'\n", vault.display());
         std::fs::write(paths.profile(), profile).unwrap();
-        let e = Engine::open(paths, presets_dir(), Arc::new(sy_secrets::MemoryStore::default())).unwrap();
+        let e = Engine::open(paths, presets_dir().unwrap(), Arc::new(sy_secrets::MemoryStore::default())).unwrap();
         run_review_cmd(
             &e,
             ReviewCmd::Approve { job: None, all: true, vault: Some("mem".into()), pipeline: Some("ingest".into()), dry_run: true },

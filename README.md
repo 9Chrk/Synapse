@@ -1,33 +1,37 @@
 # Synapse
 
-![Rust](https://img.shields.io/badge/Rust-stable-374151?style=flat-square) ![Tauri 2](https://img.shields.io/badge/Tauri-2-4F46E5?style=flat-square) ![React](https://img.shields.io/badge/React-18%20%2B%20TypeScript-0EA5E9?style=flat-square) ![SQLite](https://img.shields.io/badge/file-SQLite-059669?style=flat-square) ![Licence Apache-2.0](https://img.shields.io/badge/Licence-Apache--2.0-green?style=flat-square)
+![Rust](https://img.shields.io/badge/Rust-stable-374151?style=flat-square) ![Tauri 2](https://img.shields.io/badge/Tauri-2-4F46E5?style=flat-square) ![React](https://img.shields.io/badge/React-18%20%2B%20TypeScript-4F46E5?style=flat-square) ![SQLite](https://img.shields.io/badge/file-SQLite-059669?style=flat-square) ![Licence Apache-2.0](https://img.shields.io/badge/Licence-Apache--2.0-059669?style=flat-square)
+
+![Synapse, vos documents organisés dans Obsidian](docs/banner.svg)
 
 Synapse est une **application desktop et une CLI qui alimentent des coffres Obsidian**, en local d’abord. Déposez un PDF, un cours, un export ChatGPT ou une session de Claude Code : Synapse le convertit, le classe, propose une note propre, puis l’écrit dans le bon coffre après votre accord.
 
 Le cœur est écrit en **Rust** (un crate par responsabilité), l’interface en **React + TypeScript** dans une fenêtre **Tauri 2**. Le LLM est au choix : 100 % local (Ollama, LM Studio), par clé API (Anthropic, OpenAI, Mistral, OpenRouter…) ou via votre agent CLI (Claude Code, Codex, Gemini). Rien n’est écrit sans plan révisable et annulable.
 
-> Projet personnel · macOS, Windows, Linux · préfixe `sy` (Synapse) pour les crates et la CLI.
+> **1.0.0 en vérification** · [Essayer Synapse sans données personnelles](INSTALL.md) · [Suivre la préparation des paquets](docs/plan/phases.md)
 > « Obsidian » est une marque déposée : Synapse n’est ni officielle ni affiliée.
 
 <a id="captures-decran"></a>
 
 ## 📸 Captures d’écran
 
-| Accueil — le Cortex | Recherche | Déposer |
+| Accueil et réseau Cortex | Recherche | Déposer |
 |---|---|---|
-| ![Accueil et cortex 3D des coffres](docs/captures/accueil.jpg) | ![Recherche plein texte](docs/captures/recherche.jpg) | ![Glisser-déposer](docs/captures/deposer.jpg) |
+| ![Réseau Cortex en haut de l’accueil, suivi de l’ingestion](docs/captures/accueil.jpg) | ![Recherche plein texte](docs/captures/recherche.jpg) | ![Glisser-déposer](docs/captures/deposer.jpg) |
 
 | Revue d’un plan d’écriture | Aiguillage | Modèles |
 |---|---|---|
 | ![Revue d’un WritePlan en diff](docs/captures/revue.jpg) | ![Règles d’aiguillage](docs/captures/aiguillage.jpg) | ![Fournisseurs LLM, tokens et budgets](docs/captures/modeles.jpg) |
 
-Captures prises avec le backend de démonstration (`npm run dev:mock`) : les données sont fictives.
+Pour essayer ces écrans avec des données fictives, ouvrez [la démo hors ligne](INSTALL.md#démo-hors-ligne) dans un navigateur sur ordinateur. Vous pouvez choisir **Premier démarrage** pour découvrir la configuration ou **Coffres d’exemple** pour tester la recherche, le dépôt et la revue.
 
 ---
 
 ## 📖 Sommaire
 
+- [Captures d’écran](#captures-decran)
 - [Fonctionnalités](#fonctionnalites)
+- [Direction artistique](#direction-artistique)
 - [Prérequis](#prerequis)
 - [Installation](#installation)
 - [Lancement](#lancement)
@@ -36,8 +40,9 @@ Captures prises avec le backend de démonstration (`npm run dev:mock`) : les don
 - [Hooks des agents de code](#hooks)
 - [Architecture](#architecture)
 - [Flux général](#flux-general)
-- [Structure du projet](#structure-du-projet)
-- [Tests](#tests)
+- [Structure du dépôt](#structure-du-projet)
+- [Vérifications](#tests)
+- [Feuille de route](#feuille-de-route)
 - [Sécurité](#securite)
 - [Problèmes fréquents](#problemes-frequents)
 - [Documentation](#documentation)
@@ -53,12 +58,40 @@ Captures prises avec le backend de démonstration (`npm run dev:mock`) : les don
 - **Aiguillage** : des règles déterministes (regex sur le nom ou le contenu) décident du coffre et du dossier ; le LLM ne tranche que si aucune règle ne s’applique.
 - **Plans d’écriture révisables** : chaque écriture est un `WritePlan` affiché en diff, que l’on accepte, modifie, rejette ou annule après coup.
 - **Compteur de tokens et budgets** : coût en direct par fournisseur, budgets souples ou stricts, pause globale, par fournisseur ou par source (⌘/Ctrl + Shift + P).
-- **Cortex** : l’accueil affiche les coffres sous forme de cerveau 3D (three.js) ; chaque note est un nœud, les liens sont des fibres, les jobs en cours s’y allument.
+- **Cortex** — L’accueil s’ouvre sur le réseau de notes. Faites glisser le graphe pour le tourner. Pour zoomer, pincez le pavé tactile, utilisez les boutons − et + ou maintenez Ctrl ou ⌘ en tournant la molette. Une molette sans modificateur fait défiler la page vers l’ingestion et la revue. En l’absence de WebGL, la carte 2D conserve la navigation et le détail des notes.
 - **Recherche locale** : index plein texte SQLite FTS5 (classement BM25) avec filtres `tag:`, `folder:`, phrase exacte et exclusion.
 - **Capture des sessions d’agents** : les hooks de Claude Code, Codex, Gemini CLI ou d'un transcript JSONL générique (`{"role":"user"|"assistant","content":"..."}`) envoient la session à Synapse, qui en extrait les faits durables et un récapitulatif.
 - **Jardinage** : liens automatiques entre notes, rapport qualité et couleurs du graphe Obsidian.
 - **Sauvegarde git des coffres** : commit local périodique, et push optionnel vers votre propre dépôt — uniquement quand des fichiers ont réellement changé.
 - **Onboarding par QCM** : environ trois minutes de questions produisent un `profile.toml` lisible, exportable et réimportable sur une autre machine.
+
+<a id="direction-artistique"></a>
+
+## 🎨 Direction artistique
+
+[La direction artistique 1.4](docs/design/DA.md) guide la mise en page. Synapse conserve son emblème mauve. Les thèmes clair et sombre utilisent Geist pour la lecture et Geist Mono pour les chemins, les compteurs et les différences. Dans **Réglages → Apparence et interface**, vous pouvez ajuster ou couper la trame ASCII. Synapse suit la préférence système de réduction des animations.
+
+<details>
+<summary>Palette des deux thèmes</summary>
+
+<!-- palette:start — format figé : seul l'utilisateur modifie ce bloc -->
+| Rôle | Token | Dark | Light |
+|---|---|---|---|
+| Fond | `bg` | `#0A0A0C` | `#FFFFFF` |
+| Surface | `surface` | `#121215` | `#F5F5F7` |
+| Surface surélevée | `surface-raised` | `#1A1A1E` | `#FFFFFF` |
+| Bordure | `border` | `#26262B` | `#D9D9DF` |
+| Texte | `text` | `#F5F5F7` | `#121215` |
+| Texte secondaire | `text-muted` | `#8E8E99` | `#52525B` |
+| Accent | `accent` | `#A598FF` | `#6A58EB` |
+| Texte sur accent | `accent-fg` | `#0A0A0C` | `#FFFFFF` |
+| Focus | `focus` | `#BDB3FF` | `#6A58EB` |
+| Succès | `success` | `#4ADE80` | `#15803D` |
+| Avertissement | `warning` | `#FBBF24` | `#A15C07` |
+| Danger | `danger` | `#F87171` | `#B91C1C` |
+<!-- palette:end -->
+
+</details>
 
 <a id="prerequis"></a>
 
@@ -95,9 +128,11 @@ Pour produire l’installeur de votre système (`.dmg` / `.app`, `.msi`, `.AppIm
 just build
 ```
 
-Les fichiers sont écrits dans `target/release/bundle/`. L’installeur **embarque la CLI `sy`** (`scripts/prepare-sidecar.sh`, puis `tauri build --config tauri.cli.conf.json`) : **Réglages › CLI sy › Installer la CLI sy** (ou l’écran de fin d’onboarding) pose en un clic un lien `~/.local/bin/sy` vers elle, qui suit les mises à jour de l’app (copie vérifiée sous Windows). Lorsqu’une release GitHub est publiée, les installeurs et leur `SHA256SUMS` y sont disponibles. Tant que les binaires ne sont pas signés, macOS demande un clic droit → **Ouvrir**.
+Les paquets locaux sont écrits dans `target/release/bundle/`. Sur Mac, `just mac-candidate` crée et contrôle une archive universelle d’essai, signée localement et sans notarisation. La [procédure de livraison](docs/RELEASE.md) précise les prérequis, les essais natifs et les signatures à réunir avant une diffusion.
 
-Par défaut, Synapse ne contacte aucun serveur pour se mettre à jour. **Réglages › Mises à jour** active une vérification au plus toutes les 12 h (ou « Vérifier maintenant ») vers les releases GitHub du projet : l’installeur n’est ouvert qu’après vérification de sa signature minisign, et chaque requête apparaît dans Audit (ADR 0009, `docs/RELEASE.md`). Sinon, réinstallez la nouvelle version par-dessus l’ancienne ; le profil, la file SQLite, le trousseau et les coffres sont conservés.
+Depuis **Réglages** ou à la fin du questionnaire, **Installer la CLI sy** place la commande dans `~/.local/bin`. Une installation fixe sur Mac ou Linux utilise un lien. L’AppImage Linux et Windows utilisent une copie qui reste disponible après fermeture. Une CLI installée par un autre outil est laissée en place.
+
+**Réglages → Mises à jour** permet de consulter les [versions officielles](https://github.com/9Chrk/Synapse/releases) à la demande ou au plus toutes les douze heures. La vérification périodique est désactivée par défaut. Les téléchargements intégrés exigent la clé publique du projet et la signature du manifeste puis du fichier. Sous Linux, Synapse indique le chemin de l’AppImage vérifiée. Sur Mac et Windows, il ouvre l’installeur puis se ferme.
 
 <a id="lancement"></a>
 
@@ -107,11 +142,17 @@ Par défaut, Synapse ne contacte aucun serveur pour se mettre à jour. **Réglag
 |---|---|
 | Application en développement (fenêtre Tauri, rechargement à chaud) | `just dev` |
 | Interface seule dans un navigateur, backend simulé | `just ui` |
+| Créer le fichier autonome `Synapse-demo.html` à partager | `just demo` |
+| Tester la démo et préparer un ZIP avec visite illustrée et guide | `just demo-kit` |
 | Interface avec le backend de démonstration riche | `npm --prefix app/ui run dev:mock` |
 | CLI headless en release (`target/release/sy`) | `just cli` |
 | Watchers + worker en continu, sans fenêtre | `sy daemon` |
 
-Au premier lancement, le questionnaire s’ouvre et génère le profil. Si vous choisissez une API, saisissez la clé dans l’écran **Modèles** : elle part directement dans le trousseau du système.
+Pour un premier essai, choisissez un **nouveau dossier vide**, le mode **Pas d’IA** et **Je valide tout**. Laissez le dossier à surveiller vide. Déposez un fichier Markdown sans données personnelles et comparez le résultat dans **À réviser**.
+
+Dans **Historique**, ouvrez le dépôt puis cliquez sur **Défaire ces écritures**. L’annulation conserve la copie du fichier dans les archives du coffre. Si vous voulez aussi retirer cette copie, utilisez **Purger** et confirmez. Le fichier source reste à son emplacement.
+
+Avec une API, indiquez le nom exact du modèle pendant la configuration. Ajoutez sa clé dans **Modèles** une fois le profil créé. La clé reste dans le trousseau du système. Vérifiez le tarif associé au modèle et utilisez **Tester** avant de déposer un document. Avec Ollama, choisissez un modèle déjà installé.
 
 Pour un serveur, `sy daemon` peut tourner en service systemd :
 
@@ -127,8 +168,10 @@ WantedBy=default.target
 
 ## 🎮 Utilisation
 
+La barre latérale donne accès aux coffres, aux commandes, à la pause et aux notifications. Ouvrez la palette avec `⌘K` ou `Ctrl+K`. La touche `?` affiche les raccourcis.
+
 1. Ouvrez **Déposer** et glissez vos fichiers, ou déclarez un dossier surveillé dans **Sources**.
-2. Synapse convertit, masque les secrets, applique l’**Aiguillage** puis demande au modèle une note structurée.
+2. Synapse convertit le document, masque les secrets détectés et applique les règles d’**Aiguillage**. Si vous avez activé un modèle, il peut proposer une note structurée.
 3. Le plan d’écriture arrive dans **À réviser** : acceptez, éditez ou rejetez. Les règles de confiance peuvent l’appliquer automatiquement.
 4. Suivez la file dans **En cours**, retrouvez chaque écriture dans **Historique** et annulez-la si besoin.
 
@@ -193,7 +236,7 @@ Synapse capture les sessions de Claude Code et Codex grâce à de petits scripts
 
 <a id="architecture"></a>
 
-## 🧱 Architecture
+## 🧬 Architecture
 
 Le cœur est **synchrone** et découpé en crates aux frontières vérifiées par la CI (`scripts/check-boundaries.sh`, `clippy.toml`, `deny.toml`) : un seul crate a le droit au réseau, un seul aux sous-process, un seul écrit dans les coffres.
 
@@ -221,31 +264,33 @@ L’interface (`app/ui`) parle au cœur par IPC Tauri ; ses types sont **génér
 
 <a id="flux-general"></a>
 
-## 🧬 Flux général
+### Flux général
 
-```text
-fichier déposé · dossier surveillé · hook d’agent
-        ↓
-  sy-watch / sy add / sy capture  →  file SQLite (sy-queue)
-        ↓
-  sy-ingest : conversion, OCR, masquage des secrets
-        ↓
-  sy-route : règle déterministe ?  ── non ──→  sy-llm / sy-agents : classer
-        ↓ oui                                        ↓
-        └──────────────→  sy-llm : distiller la note (JSON validé)
-                                     ↓
-                     sy-plan : WritePlan (diff, empreinte SHA-256)
-                                     ↓
-                  revue (auto ou manuelle)  →  sy-vault : écriture atomique
-                                     ↓
-                sy-garden : liens, qualité · sy backup : commit / push git
+```mermaid
+flowchart TD
+    UI["Application Tauri"] --> Engine["sy-engine"]
+    CLI["CLI sy"] --> Engine
+    Watch["Dossiers suivis · sy-watch"] --> Engine
+    Engine --> Queue["File locale · sy-queue"]
+    Queue --> Ingest["Conversion et masquage · sy-ingest"]
+    Ingest --> Route["Règles · sy-route"]
+    Route -->|Sans IA| Plan["Plan d’écriture · sy-plan"]
+    Route -->|Modèle autorisé| LLM["sy-llm ou sy-agents"]
+    LLM -->|Proposition validée| Plan
+    Plan -->|Accord requis| Review["À réviser"]
+    Plan -->|Règle automatique| Vault["Écriture · sy-vault"]
+    Review -->|Accepter la révision affichée| Vault
+    Review -->|Plan ou destination modifiés| Conflict["Relire le diff"]
+    Conflict --> Review
+    Review -->|Refuser| End["Fin sans appliquer le plan"]
+    Vault --> Undo["Historique et annulation"]
 ```
 
-Le LLM **propose**, le code **écrit** : la sortie du modèle est validée (dossiers connus, longueurs, chemins relatifs) puis transformée en plan par du code ; elle n’est jamais exécutée.
+Le moteur vérifie les destinations et l’empreinte des fichiers avant d’appliquer le plan. Si un fichier a changé dans Obsidian, Synapse demande de relire la modification. Les originaux archivés restent distincts des notes créées.
 
 <a id="structure-du-projet"></a>
 
-## 📂 Structure du projet
+## 📂 Structure du dépôt
 
 ```text
 synapse/
@@ -268,23 +313,36 @@ synapse/
 
 <a id="tests"></a>
 
-## 🧪 Tests
+## 🧪 Vérifications
 
 ```bash
 just test     # Rust (unitaires, sécurité, bout en bout, zéro réseau) + UI (Vitest) + typecheck
 just lint     # rustfmt, clippy -D warnings, garde-fous de frontières
+just audit-ui --quick     # contrôle la démo aux formats compact et bureau
+just audit-ui --journeys  # rejoue le premier démarrage, la revue, la recherche et le repli 2D
+just audit-ui --offline   # crée la démo autonome et teste le fichier HTML en coupant le réseau
+just audit-ui --cortex    # mesure la rotation, le zoom et la pause de la scène WebGL
+just captures             # renouvelle les illustrations du guide en local
 just audit    # cargo deny, cargo audit, npm audit
 just ci       # tout, plus la vérification des bindings TypeScript
-just ci-local # CI complète : poste + conteneur Linux (Docker / Colima), statuts sur la PR
+just ci-local # poste + conteneur Linux (Docker / Colima), --report pour les statuts sur la PR
 ```
 
-La vérification de référence est la **CI locale** ([docs/ci-locale.md](docs/ci-locale.md)) : elle rejoue la CI GitHub sur le poste et dans un conteneur Linux, y compris une compilation croisée Windows, sans dépendre du quota GitHub Actions. Le workflow `synapse-ci.yml` (Ubuntu, macOS, Windows) reste disponible en déclenchement manuel. Le test `sy-cli/tests/zero_network.rs` lance le parcours complet derrière un proxy espion et échoue à la moindre connexion non déclarée.
+Le workflow manuel `synapse-ci.yml` vérifie Ubuntu, macOS et Windows. L’option `packages` permet de tester les exécutables extraits des paquets Linux et Windows sans publication. Sur le poste, `just ci` complète ces essais. Si le quota GitHub Actions est épuisé, [la CI locale](docs/ci-locale.md) ajoute les tests Linux en conteneur et la compilation croisée du cœur et de ses tests pour Windows.
+
+Les contrôles visuels utilisent `agent-browser` en mode headless. `just audit-ui --help` décrit les scénarios, les captures et le dossier de sortie. Aucun coffre personnel n’est utilisé.
+
+<a id="feuille-de-route"></a>
+
+## 🗺️ Feuille de route
+
+Le [suivi des phases](docs/plan/phases.md) distingue les fonctionnalités disponibles des contrôles de distribution restant à effectuer sur chaque système. La [procédure de livraison](docs/RELEASE.md) décrit les vérifications avant publication.
 
 <a id="securite"></a>
 
 ## 🔒 Sécurité
 
-- **Réseau** : seul `sy-llm` sort, vers une liste blanche fournisseur + hôte + port, en HTTPS hors boucle locale, sans redirection ni proxy implicite. Chaque sortie est inscrite dans `sy audit`.
+- **Réseau** — Les requêtes HTTP de Synapse passent par `sy-llm` et apparaissent dans **Réglages → Sécurité** ou `sy audit`. Les fournisseurs déclarés ne peuvent pas rediriger une requête. La capture web explicite et les mises à jour revalident chaque destination. Le push Git est facultatif.
 - **Secrets** : les clés vivent dans le trousseau du système ; un profil qui en contient est refusé. Les contenus marqués `secret` ne partent que vers des modèles locaux.
 - **Coffres** : `sy-vault` est le seul écrivain — chemins enfermés dans le coffre, plan tout-ou-rien, écriture atomique, jamais d’écrasement, annulation vérifiée par empreinte.
 - **Agents CLI** : lancés sous `sandbox-exec` (macOS) ou Bubblewrap (Linux), coffres et clés masqués.
@@ -310,7 +368,7 @@ Vérifiez qu’Ollama tourne (`ollama serve`) et que le modèle du profil est t�
 
 ### macOS refuse d’ouvrir l’application
 
-Les binaires ne sont pas encore signés : clic droit sur l’app → **Ouvrir**, une seule fois.
+Vérifiez la provenance du fichier et sa somme SHA-256. Si le système bloque une version de test non signée ou non notariée, attendez un paquet signé avant de l’installer sur un autre Mac.
 
 <a id="documentation"></a>
 
@@ -335,4 +393,6 @@ Un changement qui ajoute du réseau, une écriture de fichier, un sous-process o
 
 ## 📜 Licence
 
-Ce projet est distribué sous licence [Apache-2.0](LICENSE).
+Ce projet est distribué sous licence [Apache-2.0](LICENSE). Les polices Geist et Geist Mono sont fournies sous [SIL Open Font License](app/ui/src/design/fonts/OFL.txt).
+
+[Journal des modifications](CHANGELOG.md) · [Contribuer](CONTRIBUTING.md)

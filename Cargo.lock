@@ -5168,17 +5168,18 @@ dependencies = [
 
 [[package]]
 name = "sy-agents"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "sy-types",
  "tempfile",
 ]
 
 [[package]]
 name = "sy-cli"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -5204,7 +5205,7 @@ dependencies = [
 
 [[package]]
 name = "sy-config"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "directories",
  "globset",
@@ -5221,7 +5222,7 @@ dependencies = [
 
 [[package]]
 name = "sy-engine"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "hex",
  "jiff 1.0.1",
@@ -5251,7 +5252,7 @@ dependencies = [
 
 [[package]]
 name = "sy-garden"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "regex",
  "serde",
@@ -5266,7 +5267,7 @@ dependencies = [
 
 [[package]]
 name = "sy-ingest"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "csv",
  "hayro",
@@ -5287,7 +5288,7 @@ dependencies = [
 
 [[package]]
 name = "sy-llm"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "hex",
@@ -5307,7 +5308,7 @@ dependencies = [
 
 [[package]]
 name = "sy-onboarding"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5320,7 +5321,7 @@ dependencies = [
 
 [[package]]
 name = "sy-plan"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde_json",
  "sy-config",
@@ -5332,7 +5333,7 @@ dependencies = [
 
 [[package]]
 name = "sy-plugins"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -5345,7 +5346,7 @@ dependencies = [
 
 [[package]]
 name = "sy-queue"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "hex",
  "rusqlite",
@@ -5358,7 +5359,7 @@ dependencies = [
 
 [[package]]
 name = "sy-route"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "regex",
  "serde",
@@ -5369,7 +5370,7 @@ dependencies = [
 
 [[package]]
 name = "sy-secrets"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "keyring",
  "sy-types",
@@ -5378,7 +5379,7 @@ dependencies = [
 
 [[package]]
 name = "sy-system"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "objc2-foundation",
  "starship-battery",
@@ -5389,7 +5390,7 @@ dependencies = [
 
 [[package]]
 name = "sy-types"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "jiff 1.0.1",
  "serde",
@@ -5400,7 +5401,7 @@ dependencies = [
 
 [[package]]
 name = "sy-vault"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "hex",
  "regex",
@@ -5415,7 +5416,7 @@ dependencies = [
 
 [[package]]
 name = "sy-watch"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "notify",
  "notify-debouncer-mini",
@@ -5458,7 +5459,7 @@ dependencies = [
 
 [[package]]
 name = "synapse-app"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "serde",
  "serde_json",

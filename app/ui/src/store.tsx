@@ -3,6 +3,7 @@ import { api, type Backend, type Event, type Job, type PresetInfo, type ProfileJ
 import { subscribeWithRetry } from "./ipc/eventChannel";
 import type { SceneState } from "./ascii/engine";
 import { fxRipple } from "./ascii/bus";
+import { frT, LangContext, langOf, translate, type TFn } from "./i18n";
 
 export interface ToastAction {
   label: string;
@@ -14,6 +15,16 @@ export interface FeedItem {
   text: string;
   level: "info" | "warn" | "error" | "ok";
   action?: ToastAction;
+  appliedJob?: string;
+}
+
+/** Une application confirmée par la commande et par le moteur ne produit qu'un message.
+ * La confirmation avec annulation reste prioritaire, quel que soit l'ordre d'arrivée. */
+export function prependFeedback(feed: FeedItem[], item: FeedItem): FeedItem[] {
+  const previous = item.appliedJob && feed.find((f) => f.appliedJob === item.appliedJob && item.at - f.at < 8000);
+  if (!previous) return [item, ...feed].slice(0, 200);
+  if (previous.action || !item.action) return feed;
+  return [item, ...feed.filter((f) => f !== previous)];
 }
 
 interface Ctx {
@@ -29,7 +40,7 @@ interface Ctx {
   presets?: PresetInfo[] | null;
   setCachedPresets?: (list: PresetInfo[]) => void;
   refresh: () => Promise<void>;
-  toast: (text: string, level?: FeedItem["level"], action?: ToastAction) => void;
+  toast: (text: string, level?: FeedItem["level"], action?: ToastAction, appliedJob?: string) => void;
   setHover: (h: boolean) => void;
   globalPaused: boolean;
   /** Premier chargement (statut + file) terminé : pilote le splash. */
@@ -56,6 +67,10 @@ export function SyProvider({ children }: { children: ReactNode }) {
   const [jobs, setJobs] = useState<Job[]>([]);
   const [feed, setFeed] = useState<FeedItem[]>([]);
   const [profile, setProfile] = useState<ProfileJson | null>(null);
+  // Langue courante lue par les toasts émis depuis l'abonnement aux événements (créé une seule fois).
+  const langRef = useRef(langOf(profile?.app?.language));
+  langRef.current = langOf(profile?.app?.language);
+  const tr: TFn = (key, vars) => translate(langRef.current, key, vars);
   const [presets, setPresets] = useState<PresetInfo[] | null>(null);
   const [hover, setHover] = useState(false);
   const [pulseAt, setPulseAt] = useState(-1e9);
@@ -68,8 +83,11 @@ export function SyProvider({ children }: { children: ReactNode }) {
   const [recovery, setRecovery] = useState<StartupRecovery | null>(null);
   const [startupAttempt, setStartupAttempt] = useState(0);
   const retryStartup = useCallback(() => setStartupAttempt((n) => n + 1), []);
-  const setCachedProfile = useCallback((p: ProfileJson) => setProfile(p), []);
-  const setCachedPresets = useCallback((list: PresetInfo[]) => setPresets(list), []);
+  // Une lecture de démarrage peut se terminer après une première modification depuis l'interface.
+  const profileWrites = useRef(0);
+  const presetWrites = useRef(0);
+  const setCachedProfile = useCallback((p: ProfileJson) => { profileWrites.current++; setProfile(p); }, []);
+  const setCachedPresets = useCallback((list: PresetInfo[]) => { presetWrites.current++; setPresets(list); }, []);
   const mountGeneration = useRef(0);
   const inFlight = useRef(false);
   const pendingRefresh = useRef(false);
@@ -81,8 +99,9 @@ export function SyProvider({ children }: { children: ReactNode }) {
   const statusSig = useRef<string>("");
   const jobsSig = useRef<string>("");
 
-  const toast = useCallback((text: string, level: FeedItem["level"] = "info", action?: ToastAction) => {
-    setFeed((f) => [{ at: Date.now(), text, level, action }, ...f].slice(0, 200));
+  const toast = useCallback((text: string, level: FeedItem["level"] = "info", action?: ToastAction, appliedJob?: string) => {
+    const item = { at: Date.now(), text, level, action, appliedJob };
+    setFeed((f) => prependFeedback(f, item));
   }, []);
 
   const refresh = useCallback(async () => {
@@ -207,9 +226,9 @@ export function SyProvider({ children }: { children: ReactNode }) {
           }
           if (e.job.state === "applied") {
             fxRipple("bloom"); // éclosion en losange : la signature « diamant »
-            toast(`Appliqué : ${e.job.source.name}`, "ok");
+            toast(tr("shell.applied", { name: e.job.source.name }), "ok", undefined, e.job.id);
           }
-          if (e.job.state === "needs_review") toast(`À revoir : ${e.job.source.name}`, "warn");
+          if (e.job.state === "needs_review") toast(tr("shell.toReview", { name: e.job.source.name }), "warn");
           break;
         case "usage_recorded":
           setTps(Math.round((e.usage.output_tokens * 1000) / Math.max(e.usage.latency_ms, 1)));
@@ -217,11 +236,11 @@ export function SyProvider({ children }: { children: ReactNode }) {
           tpsTimer.current = window.setTimeout(() => setTps(0), 4000);
           break;
         case "pause_changed":
-          toast(e.paused ? "Pause activée" : "Reprise", "info");
+          toast(tr(e.paused ? "shell.pauseOn" : "shell.resumed"), "info");
           void refresh();
           break;
         case "egress":
-          if (!e.record.allowed) toast(`Réseau refusé : ${e.record.host} (${e.record.reason})`, "error");
+          if (!e.record.allowed) toast(tr("shell.egressDenied", { host: e.record.host, reason: e.record.reason }), "error");
           break;
         case "log":
           toast(e.message, e.level === "error" ? "error" : e.level === "warn" ? "warn" : "info");
@@ -230,7 +249,7 @@ export function SyProvider({ children }: { children: ReactNode }) {
           setThermal(e.status);
           break;
         case "budget_warning":
-          toast(formatBudgetWarning(e.scope, e.ratio), "warn");
+          toast(formatBudgetWarning(e.scope, e.ratio, tr), "warn");
           break;
       }
     }, () => {
@@ -239,7 +258,7 @@ export function SyProvider({ children }: { children: ReactNode }) {
     }, () => {
       if (warned) return;
       warned = true;
-      toast("Événements en direct momentanément indisponibles. Reconnexion en cours.", "warn");
+      toast(tr("shell.liveDown"), "warn");
     });
 
     const schedulePoll = () => {
@@ -291,13 +310,15 @@ export function SyProvider({ children }: { children: ReactNode }) {
     if (!b || !ready) return;
     let cancelled = false;
     if (typeof b.profileJson === "function") {
+      const revision = profileWrites.current;
       b.profileJson()
-        .then((p) => { if (!cancelled) setProfile(p); })
+        .then((p) => { if (!cancelled && profileWrites.current === revision) setProfile(p); })
         .catch(() => {});
     }
     if (typeof b.listPresets === "function") {
+      const revision = presetWrites.current;
       b.listPresets()
-        .then((ps) => { if (!cancelled) setPresets(ps); })
+        .then((ps) => { if (!cancelled && presetWrites.current === revision) setPresets(ps); })
         .catch(() => {});
     }
     return () => { cancelled = true; };
@@ -331,7 +352,11 @@ export function SyProvider({ children }: { children: ReactNode }) {
     [b, status, thermal, jobs, feed, scene, profile, setCachedProfile, presets, setCachedPresets, refresh, toast, globalPaused, ready, startupError, retryStartup, lastSyncedAt, syncError, recovery, tourRequest, startTour],
   );
 
-  return <C.Provider value={ctxValue}>{children}</C.Provider>;
+  return (
+    <C.Provider value={ctxValue}>
+      <LangContext.Provider value={langOf(profile?.app?.language)}>{children}</LangContext.Provider>
+    </C.Provider>
+  );
 }
 
 /** Contexte Synapse ou `null` hors `SyProvider` (composants testés isolément, ex. i18n). */
@@ -345,16 +370,17 @@ export function useSy(): Ctx {
   return c;
 }
 
-export function formatBudgetWarning(scope: string, ratio: number): string {
+/** Message d'alerte de budget (portée lisible + pourcentage du plafond). */
+export function formatBudgetWarning(scope: string, ratio: number, t: TFn = frT): string {
   const pct = Math.round(ratio * 100);
   if (scope === "global:monthly_budget") {
-    return `Budget cloud mensuel : ${pct} % du plafond atteint`;
+    return t("shell.budgetGlobal", { pct });
   }
   const m = /^provider:([^:]+):(daily_tokens|monthly_cost)$/.exec(scope);
   if (m) {
-    const label = m[2] === "daily_tokens" ? "tokens du jour" : "coût mensuel";
-    return `Budget ${m[1]} (${label}) : ${pct} % du plafond atteint`;
+    const label = t(m[2] === "daily_tokens" ? "shell.budgetDaily" : "shell.budgetMonthly");
+    return t("shell.budgetProvider", { provider: m[1], label, pct });
   }
-  return `Budget (${scope}) : ${pct} % du plafond atteint`;
+  return t("shell.budgetScope", { scope, pct });
 }
 

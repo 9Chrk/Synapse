@@ -26,6 +26,23 @@ const multiVaultEntry: HistoryEntry = {
 };
 
 describe("History (SY-17 & SY-10)", () => {
+  it("ouvre le bon traitement sur une page plus ancienne, y compris un fichier ignoré", async () => {
+    const rows = Array.from({ length: 72 }, (_, i) => ({
+      ...multiVaultEntry, job_id: "h-" + i, source_name: "note-" + i + ".md", state: "skipped", files: [],
+    }));
+    const history = vi.fn(async (n: number, offset: number) => rows.slice(offset, offset + n));
+    const jobLocation = vi.fn(async () => ["skipped", 64]);
+    state.store = { jobs: [], b: { history, jobLocation }, toast: vi.fn(), refresh: vi.fn() };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<History go={vi.fn()} ascii={false} setAscii={vi.fn()} focusJobId="h-64" />));
+      expect(jobLocation).toHaveBeenCalledWith("h-64", ["applied", "failed", "cancelled", "skipped"]);
+      expect(history).toHaveBeenLastCalledWith(50, 50);
+      expect(host.querySelector(".hist-row[aria-expanded=true]")?.textContent).toContain("note-64.md");
+    } finally { act(() => root.unmount()); }
+  });
+
   it("distingue deux fichiers au même chemin relatif dans deux coffres, passe f.vault à historyDiff/openInObsidian et différencie supprimé vs modifié", async () => {
     const historyDiff = vi.fn(async (_job: string, path: string, vault?: string): Promise<HistoryDiff> => {
       if (vault === "etude") {
@@ -100,7 +117,9 @@ describe("History (SY-17 & SY-10)", () => {
       ) as HTMLButtonElement;
       await act(async () => {
         undoBtn.click();
+        undoBtn.click();
       });
+      expect(undoJob).toHaveBeenCalledTimes(1);
       expect(undoJob).toHaveBeenCalledWith("job-mv");
       expect(toast).toHaveBeenCalledWith(expect.stringContaining("perso:01-Cours/Note.md"), "warn");
     } finally {
@@ -170,4 +189,27 @@ describe("History (SY-17 & SY-10)", () => {
       host.remove();
     }
   });
+  it("efface le diff précédent pendant le chargement d’un autre coffre", async () => {
+    let resolveSecond!: (diff: HistoryDiff) => void;
+    const second = new Promise<HistoryDiff>((resolve) => { resolveSecond = resolve; });
+    state.store = { jobs: [], toast: vi.fn(), refresh: vi.fn(), b: {
+      history: async () => [multiVaultEntry],
+      historyDiff: async (_job: string, path: string, vault: string) => vault === "etude"
+        ? { vault, path, kind: "created", before: null, after: "premier contenu", changed_since: false }
+        : second,
+    } };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<History go={vi.fn()} ascii={false} setAscii={vi.fn()} focusJobId="job-mv" />));
+      const files = host.querySelectorAll<HTMLButtonElement>(".hist-file-btn");
+      await act(async () => files[0].click());
+      expect(host.querySelector(".diff")?.textContent).toContain("premier contenu");
+      await act(async () => files[1].click());
+      expect(host.querySelector(".diff")).toBeNull();
+      await act(async () => resolveSecond({ vault: "perso", path: "01-Cours/Note.md", kind: "modified", before: null, after: "second contenu", changed_since: false }));
+      expect(host.querySelector(".diff")?.textContent).toContain("second contenu");
+    } finally { act(() => root.unmount()); }
+  });
+
 });

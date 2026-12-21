@@ -1,6 +1,8 @@
 // Regroupement des notifications par signature (§3.1, §3.3, §3.10). Pur, O(n).
 import type { Job } from "../../ipc/generated/Job";
 import { classify, jobFileName, shortPath, type ActionId, type RuleId } from "./signature";
+import { frT, type TFn } from "../../i18n";
+import { localizeNotice } from "./signature";
 
 /** Lecture tolérante du champ `acked_at` (ajouté au type `Job` par ailleurs). */
 export type MaybeAcked = Job & { acked_at?: string | null };
@@ -135,21 +137,21 @@ export function memoGroupNotices(): (notices: readonly Notice[], seenAt: number)
 }
 
 /** « OCR impossible ×204 · PDF illisible ×4 [· +2 autres] » */
-export function summarize(groups: readonly NoticeGroup[], max = 3): string {
-  const head = groups.slice(0, max).map((g) => `${g.title} ×${g.items.length}`).join(" · ");
+export function summarize(groups: readonly NoticeGroup[], max = 3, t: TFn = frT): string {
+  const head = groups.slice(0, max).map((g) => `${localizeNotice(g.rule, g.title, g.cause, t).title} ×${g.items.length}`).join(" · ");
   const rest = groups.length - max;
-  return rest > 0 ? `${head} · +${rest} autres` : head;
+  return rest > 0 ? `${head} · ${t("notif.nOthers", { n: rest })}` : head;
 }
 
 /** « 208 échecs à traiter » / « 1 échec à traiter ». */
-export function headline(total: number): string {
-  return `${total} ${total > 1 ? "échecs" : "échec"} à traiter`;
+export function headline(total: number, t: TFn = frT): string {
+  return t(total > 1 ? "notif.failuresMany" : "notif.failuresOne", { n: total });
 }
 
 /** « 208 · 12 nouvelles » / « 208 » si aucune nouvelle. */
-export function counterLabel(total: number, unseen: number): string {
+export function counterLabel(total: number, unseen: number, t: TFn = frT): string {
   if (unseen <= 0) return `${total}`;
-  return `${total} · ${unseen} ${unseen > 1 ? "nouvelles" : "nouvelle"}`;
+  return `${total} · ${t(unseen > 1 ? "notif.newMany" : "notif.newOne", { n: unseen })}`;
 }
 
 /** Sous-titre d'un groupe : « PDF · etude · Cours12.pdf, Cours3 (6).pdf, +202 ». */
@@ -195,6 +197,6 @@ export function levelCounts(notices: readonly Notice[]): { all: number; error: n
 }
 
 /** « Les 2000 plus récents sur {n}. » si la liste est tronquée, sinon null. */
-export function truncationNote(total: number, loaded: number): string | null {
-  return total > loaded ? `Les ${loaded} plus récents sur ${total}.` : null;
+export function truncationNote(total: number, loaded: number, t: TFn = frT): string | null {
+  return total > loaded ? t("notif.truncated", { loaded, total }) : null;
 }

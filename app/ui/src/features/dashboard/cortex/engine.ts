@@ -2,13 +2,14 @@
 // Pointillisme cortical (~15 000 points) + occludeur invisible + graphe de notes + perles,
 // réticule et étiquettes en surcouche. Aucune ressource distante, aucun HTML brut :
 // les étiquettes sont créées avec createElement / textContent.
-// Sobriété : ≤ 30 images/s, DPR plafonné, boucle arrêtée si masqué / hors écran,
+// Sobriété : 30 images/s en rotation, jusqu'à 60 pendant le geste, DPR plafonné, arrêt hors écran,
 // image fixe (rendu à la demande) si `prefers-reduced-motion`.
 
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
+import { createCortexSurface, type CortexSurface } from "./surface";
 import { clamp, evaluateBrainstem, evaluateCerebellum, evaluateHemisphere, lerp, mulberry32, type DustCloud } from "./anatomy";
-import { edgeStates, ghostHubs, hopsFrom, labelNeighbors, placeLabels, type CortexGraph } from "./graph";
+import { edgeStates, ghostHubs, hopsFrom, labelFits, labelLimit, labelNeighbors, placeLabels, type Box, type CortexGraph } from "./graph";
 
 export type CortexMode = "cortex" | "graphe" | "isolation";
 
@@ -36,6 +37,9 @@ export interface Overlay {
 }
 
 export interface CortexOptions {
+  /** Surface conservée par l'accueil entre deux lectures du graphe. */
+  surface?: CortexSurface;
+  onVisibility?: (visible: boolean) => void;
   reducedMotion: boolean;
   active?: boolean;
   powerSave?: boolean;
@@ -61,6 +65,7 @@ export interface CortexEngine {
   setCrosshair(on: boolean): void;
   setAutoRotate(on: boolean): void;
   getView(): CortexView;
+  zoom(direction: 1 | -1): void;
   resetView(): void;
   setReducedMotion(on: boolean): void;
   /** Met en pause / reprend le rendu sans perdre la position ni recharger la scène WebGL. */
@@ -73,6 +78,7 @@ export interface CortexEngine {
 }
 
 const FRAME_MS = 1000 / 30;
+const INPUT_MS = 1000 / 60;
 const MAX_DPR = 1.5;
 
 function disposeMaterial(mat: THREE.Material, disposedTextures: Set<THREE.Texture>) {
@@ -321,17 +327,17 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
   const HOME_TARGET = new THREE.Vector3(0, -0.1, 0.04);
   camera.position.copy(HOME_POS);
   if (opts.view) camera.position.fromArray(opts.view.position);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "low-power" });
+  const surface = opts.surface ?? createCortexSurface(host);
+  const { renderer } = surface;
   const dpr = () => (powerSave ? 1 : Math.min(window.devicePixelRatio || 1, MAX_DPR));
-  renderer.setClearColor(0x000000, 0);
-  renderer.setPixelRatio(dpr());
-  renderer.setSize(W0, H0);
-  renderer.domElement.className = "cx-canvas";
-  host.appendChild(renderer.domElement);
+  let pixelRatio = dpr();
+  surface.resize(W0, H0, pixelRatio);
 
   const controls = new OrbitControls(camera, renderer.domElement);
-  controls.enableDamping = true;
-  controls.dampingFactor = 0.055;
+  // L'inertie appartient au geste. L'appliquer aussi à la rotation automatique
+  // accumulerait un déplacement résiduel après avoir appuyé sur Pause.
+  controls.enableDamping = false;
+  controls.dampingFactor = 0.18;
   controls.rotateSpeed = 0.65;
   controls.zoomSpeed = 0.82;
   controls.enablePan = false;
@@ -339,17 +345,48 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
   controls.maxDistance = 7.8;
   controls.target.copy(HOME_TARGET);
   if (opts.view) controls.target.fromArray(opts.view.target);
-  controls.autoRotateSpeed = 0.35;
+  // La vitesse reste identique même lorsqu'une interaction double la cadence.
+  controls.autoRotateSpeed = 0.175;
+
+  /** Laisse la page défiler sous le pointeur. Le pincement du pavé tactile émet Ctrl + molette. */
+  const routeWheel = (event: WheelEvent) => {
+    if (!event.ctrlKey && !event.metaKey) event.stopPropagation();
+  };
+  host.addEventListener("wheel", routeWheel, { capture: true, passive: true });
 
   const spring = { on: false, pos: HOME_POS.clone(), target: HOME_TARGET.clone(), vPos: new THREE.Vector3(), vTarget: new THREE.Vector3() };
-  let dragging = false;
-  const onControlsStart = () => {
+  /** Applique la destination sans interpolation en mode statique. */
+  const settleCamera = () => {
     spring.on = false;
+    spring.vPos.set(0, 0, 0);
+    spring.vTarget.set(0, 0, 0);
+    camera.position.copy(spring.pos);
+    controls.target.copy(spring.target);
+  };
+  /** Conserve les commandes de caméra disponibles même quand la rotation est suspendue. */
+  const moveCamera = () => {
+    if (reduced || powerSave) settleCamera();
+    else spring.on = true;
+  };
+  let dragging = false;
+  let interactiveUntil = 0;
+  let inertiaUntil = 0;
+  const onControlsStart = () => {
+    controls.enableDamping = !reduced && !powerSave;
+    controls.autoRotate = false;
+    controls.dampingFactor = 0.18;
+    spring.on = false;
+    spring.vPos.set(0, 0, 0);
+    spring.vTarget.set(0, 0, 0);
     dragging = true;
     kick();
   };
   const onControlsEnd = () => {
     dragging = false;
+    if (reduced || powerSave) return;
+    inertiaUntil = performance.now() + 220;
+    interactiveUntil = Math.max(interactiveUntil, inertiaUntil);
+    kick();
   };
   const onControlsChange = () => kick();
   controls.addEventListener("start", onControlsStart);
@@ -485,7 +522,7 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
   const svgEl = <T extends SVGElement>(tag: string) => document.createElementNS(svgNs, tag) as T;
   type Card = { node: number; el: HTMLButtonElement; line: SVGLineElement; dot: SVGCircleElement; w: number; h: number };
   let cards: Card[] = [];
-  let ghosts: { node: number; el: HTMLButtonElement; circle: SVGCircleElement }[] = [];
+  let ghosts: { node: number; el: HTMLButtonElement; circle: SVGCircleElement; w: number; h: number }[] = [];
   const clear = (el: Element) => {
     while (el.firstChild) el.removeChild(el.firstChild);
   };
@@ -528,7 +565,7 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
       const pr = ov.primaryTag.getBoundingClientRect();
       primarySize.w = pr.width || 210;
       primarySize.h = pr.height || 30;
-      for (const c of cards) {
+      for (const c of [...cards, ...ghosts]) {
         const r = c.el.getBoundingClientRect();
         c.w = Math.max(54, r.width);
         c.h = Math.max(22, r.height);
@@ -544,7 +581,7 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
       circle.setAttribute("stroke", "rgba(168, 176, 194, 0.24)");
       circle.setAttribute("stroke-width", "0.75");
       ov.ghostCircles.appendChild(circle);
-      return { node: i, el, circle };
+      return { node: i, el, circle, w: 160, h: 22 };
     });
   };
 
@@ -556,9 +593,12 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
   const set = (el: Element, attrs: Record<string, string | number>) => {
     for (const k in attrs) el.setAttribute(k, typeof attrs[k] === "number" ? (attrs[k] as number).toFixed(1) : (attrs[k] as string));
   };
+  /** Une étiquette invisible ne doit pas intercepter un clic ni la navigation au clavier. */
   const show = (el: HTMLElement | SVGElement, on: boolean | number) => {
-    if (el instanceof HTMLElement) el.style.opacity = String(Number(on));
-    else el.setAttribute("opacity", String(Number(on)));
+    if (el instanceof HTMLElement) {
+      el.style.opacity = String(Number(on));
+      el.style.visibility = on ? "visible" : "hidden";
+    } else el.setAttribute("opacity", String(Number(on)));
   };
 
   const updateOverlay = () => {
@@ -580,6 +620,8 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
     const fy = fp?.y ?? 0;
     const left = opts.leftInset?.() ?? 0;
     const minLeft = Math.min(left + 12, Math.max(12, right - 12));
+    const bounds: Box = { x: minLeft, y: 12, w: right - minLeft - 12, h: H - 84 };
+    const occupied: Box[] = [{ x: fx - 22, y: fy - 22, w: 44, h: 44 }];
     if (fp?.visible) {
       show(ov.reticle, 1);
       for (const r of ov.rings) set(r, { cx: fx, cy: fy });
@@ -598,11 +640,15 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
       const tagMinX = Math.min(minLeft, Math.max(12, right - 12 - pw));
       px = clamp(px, tagMinX, Math.max(tagMinX, right - 12 - pw));
       const py = clamp(fy - ph - 22, 12, H - 76 - ph);
-      show(ov.primaryTag, 1);
+      const primary = { x: px, y: py, w: pw, h: ph };
+      const fits = labelFits(primary, bounds, []);
+      show(ov.primaryTag, fits);
+      if (fits) occupied.push(primary);
       ov.primaryTag.style.transform = `translate3d(${px.toFixed(1)}px, ${py.toFixed(1)}px, 0)`;
-      const vis = cards.filter((c) => proj[c.node].visible);
+      const limit = labelLimit(right - left, H);
+      const vis = cards.filter((c) => proj[c.node].visible && c.w <= bounds.w).slice(0, limit);
       cards.forEach((c) => {
-        if (!proj[c.node].visible) {
+        if (!vis.includes(c)) {
           show(c.el, 0);
           show(c.line, 0);
           show(c.dot, 0);
@@ -612,12 +658,17 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
         vis.map((c) => ({ nx: proj[c.node].x, ny: proj[c.node].y, w: c.w, h: c.h })),
         fx,
         fy,
-        { x: px, y: py, w: pw, h: ph },
+        primary,
         { minX: minLeft, maxX: Math.max(minLeft + 80, right - 12), minY: 12, maxY: H - 72 },
       );
       boxes.forEach((b, i) => {
         const c = vis[i];
         const p = proj[c.node];
+        if (!labelFits(b, bounds, occupied)) {
+          [c.el, c.line, c.dot].forEach((el) => show(el, false));
+          return;
+        }
+        occupied.push(b);
         show(c.el, 1);
         c.el.style.transform = `translate3d(${b.x.toFixed(1)}px, ${b.y.toFixed(1)}px, 0)`;
         show(c.line, 1);
@@ -631,26 +682,32 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
       show(ov.primaryTag, 0);
       cards.forEach((c) => [c.el, c.line, c.dot].forEach((e) => show(e, 0)));
     }
-    const ghostVis = st.mode === "isolation" ? 0.16 : 1;
+    let remaining = right - left >= 880 && st.mode !== "isolation" ? 2 : 0;
     for (const g of ghosts) {
       const p = proj[g.node];
-      const hidden = !p.visible || p.x < left + 24 || p.x > right - 50 || p.y < 20 || p.y > H - 80 || Math.hypot(p.x - fx, p.y - fy) < 92;
+      const box = { x: p.x - 24, y: p.y + 11, w: g.w, h: g.h };
+      const hidden = !remaining || !p.visible || Math.hypot(p.x - fx, p.y - fy) < 92 || !labelFits(box, bounds, occupied);
       if (hidden) {
         show(g.el, 0);
         show(g.circle, 0);
       } else {
-        show(g.el, ghostVis);
+        remaining--;
+        occupied.push(box);
+        show(g.el, 1);
         g.el.style.transform = `translate3d(${(p.x - 24).toFixed(1)}px, ${(p.y + 11).toFixed(1)}px, 0)`;
-        show(g.circle, 0.85 * ghostVis);
+        show(g.circle, 0.85);
         set(g.circle, { cx: p.x, cy: p.y });
       }
     }
     const hp = st.hovered >= 0 && st.hovered !== st.focus ? proj[st.hovered] : null;
-    if (hp?.visible) {
+    if (hp?.visible && hp.x >= left && hp.x < right && bounds.w > 140) {
       show(ov.hoverRing, 1);
       set(ov.hoverCircle, { cx: hp.x, cy: hp.y });
-      ov.hoverTag.textContent = nodes[st.hovered].label;
-      ov.hoverTag.style.transform = `translate3d(${(hp.x + 14).toFixed(1)}px, ${(hp.y - 14).toFixed(1)}px, 0)`;
+      const title = nodes[st.hovered].label;
+      if (ov.hoverTag.textContent !== title) ov.hoverTag.textContent = title;
+      const alignLeft = hp.x > (left + right) / 2;
+      ov.hoverTag.style.maxWidth = `${Math.min(320, bounds.w / 2 - 14)}px`;
+      ov.hoverTag.style.transform = `translate3d(${(hp.x + (alignLeft ? -14 : 14)).toFixed(1)}px, ${clamp(hp.y - 14, 8, H - 92).toFixed(1)}px, 0) translateX(${alignLeft ? "-100%" : "0"})`;
       if (!hoverVisible) {
         hoverVisible = true;
         ov.hoverTag.classList.add("visible");
@@ -763,7 +820,7 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
     const free = Math.max(1, W - L - R);
     const tOx = (R - L) / 2;
     const tZoom = Math.min(1, Math.max(0.6, free / (H * 0.86)));
-    const k = reduced || !dt ? 1 : 1 - Math.exp(-dt * 9);
+    const k = reduced || powerSave || !dt ? 1 : 1 - Math.exp(-dt * 14);
     fit.ox += (tOx - fit.ox) * k;
     fit.zoom += (tZoom - fit.zoom) * k;
     const settled = Math.abs(tOx - fit.ox) < 0.5 && Math.abs(tZoom - fit.zoom) < 0.002;
@@ -786,9 +843,9 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
   const sDiff = new THREE.Vector3();
   const sTmp = new THREE.Vector3();
   const sVel = new THREE.Vector3();
-  const step = (dt: number): boolean => {
+  const step = (dt: number, now: number): boolean => {
     let busy = reframe(dt);
-    const rate = reduced ? 1 : Math.min(1, dt * 5.2);
+    const rate = reduced || powerSave ? 1 : 1 - Math.exp(-dt * 14);
     for (const k of ["brain", "graph", "iso"] as const) {
       st.cur[k] += (st.target[k] - st.cur[k]) * rate;
       if (Math.abs(st.target[k] - st.cur[k]) > 0.002) busy = true;
@@ -813,7 +870,7 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
       busy = true;
     }
     if (spring.on) {
-      const omega = 5.6;
+      const omega = 12;
       const e = Math.exp(-omega * dt);
       const springTo = (cur: THREE.Vector3, goal: THREE.Vector3, vel: THREE.Vector3) => {
         sDiff.copy(cur).sub(goal);
@@ -825,18 +882,19 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
       springTo(camera.position, spring.pos, spring.vPos);
       springTo(controls.target, spring.target, spring.vTarget);
       if (camera.position.distanceTo(spring.pos) < 0.004 && controls.target.distanceTo(spring.target) < 0.004) {
-        spring.on = false;
-        spring.vPos.set(0, 0, 0);
-        spring.vTarget.set(0, 0, 0);
+        settleCamera();
       } else busy = true;
     }
-    controls.autoRotate = st.autoRotate && !reduced && !powerSave && !dragging && !spring.on;
+    const coasting = !dragging && now < inertiaUntil;
+    controls.enableDamping = !reduced && !powerSave && (dragging || coasting);
+    if (coasting) controls.dampingFactor = 1 - 0.82 * clamp((inertiaUntil - now) / 220, 0, 1);
+    controls.autoRotate = st.autoRotate && !reduced && !powerSave && !dragging && !coasting && !spring.on;
     if (!reduced && !powerSave && (controls.autoRotate || busy || dragging)) {
       updatePearls(dt, 1 + st.ripple.strength * 1.6);
     }
-    controls.update();
+    controls.update(dt);
     setUniforms();
-    return busy || controls.autoRotate || dragging;
+    return busy || controls.autoRotate || dragging || coasting;
   };
 
   let raf = 0;
@@ -864,6 +922,12 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
   };
   const pauseImmediate = () => {
     unschedule();
+    dragging = false;
+    last = 0;
+    acc = 0;
+    pending = false;
+    interactiveUntil = 0;
+    inertiaUntil = 0;
     cancelAnimationFrame(moveFrame);
     moveFrame = 0;
   };
@@ -879,10 +943,11 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
     clearTimeout(fallback);
     fallback = 0;
     if (!canAnimate()) return;
-    const elapsed = last ? now - last : FRAME_MS;
+    const interval = dragging || spring.on || now < interactiveUntil ? INPUT_MS : FRAME_MS;
+    const elapsed = last ? now - last : interval;
     last = now;
     acc += elapsed;
-    if (acc < FRAME_MS - 1) {
+    if (acc < interval - 1) {
       schedule();
       return;
     }
@@ -892,7 +957,7 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
     inFrame = true;
     let more = false;
     try {
-      more = step(dt);
+      more = step(dt, now);
       renderer.render(scene, camera);
       updateOverlay();
     } finally {
@@ -920,12 +985,12 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
     schedule();
   }
 
-  const syncLayout = (): boolean => {
-    const r = host.getBoundingClientRect();
+  /** Évite de réallouer le tampon deux fois à chaque pas de la transition de la barre latérale. */
+  const syncLayout = (r = host.getBoundingClientRect()): boolean => {
     const w = Math.round(r.width) || host.clientWidth;
     const h = Math.round(r.height) || host.clientHeight;
     if (!w || !h) return false;
-    const resized = cvSize.w !== w || cvSize.h !== h;
+    const nextDpr = dpr();
     cvSize.w = w;
     cvSize.h = h;
     const pr = ov.primaryTag.getBoundingClientRect();
@@ -933,12 +998,11 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
     if (pr.height) primarySize.h = pr.height;
     camera.aspect = w / h;
     reframe(0);
-    if (resized) {
-      const nextDpr = dpr();
-      renderer.setPixelRatio(nextDpr);
-      renderer.setSize(w, h);
+    if (nextDpr !== pixelRatio) {
+      pixelRatio = nextDpr;
       for (const u of [dustU, nodeU, pearlMat.back.uniforms, pearlMat.front.uniforms]) u.uPixelRatio.value = nextDpr;
     }
+    surface.resize(w, h, pixelRatio);
     return true;
   };
 
@@ -959,36 +1023,33 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
     }
   };
 
-  const ro = new ResizeObserver(() => {
-    if (!active) return;
-    if (!syncLayout()) return;
+  /** Reprend avec les dimensions finales, même si le panneau a changé hors écran. */
+  const resume = () => {
+    if (disposed || !active || !visible || document.hidden || !syncLayout()) return;
     renderNow();
     if (canAnimate()) kick();
+  };
+  const ro = new ResizeObserver(([entry]) => {
+    if (disposed || !active || !visible || document.hidden) return;
+    const r = entry.contentRect;
+    if (Math.round(r.width) === cvSize.w && Math.round(r.height) === cvSize.h && pixelRatio === dpr()) return;
+    if (syncLayout(r)) renderNow();
   });
   ro.observe(host);
   const io = new IntersectionObserver(([e]) => {
+    if (disposed || visible === e.isIntersecting) return;
     visible = e.isIntersecting;
+    opts.onVisibility?.(visible);
     if (!visible) pauseImmediate();
-    else if (canAnimate()) kick();
+    else resume();
   });
   io.observe(host);
   const onVis = () => {
-    if (document.hidden) {
-      pauseImmediate();
-      return;
-    }
-    if (canAnimate()) {
-      last = 0;
-      kick();
-    }
+    if (document.hidden) pauseImmediate();
+    else resume();
   };
   const onPageHide = () => pauseImmediate();
-  const onPageShow = () => {
-    if (canAnimate()) {
-      last = 0;
-      kick();
-    }
-  };
+  const onPageShow = resume;
   const onBlur = () => {
     if (document.hidden || window.outerWidth === 0 || window.outerHeight === 0 || host.clientWidth === 0 || host.clientHeight === 0) {
       pauseImmediate();
@@ -998,6 +1059,22 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
   window.addEventListener("pagehide", onPageHide);
   window.addEventListener("pageshow", onPageShow);
   window.addEventListener("blur", onBlur);
+
+  /** Termine les transitions en cours quand la sobriété ou le mouvement réduit est activé. */
+  const syncMotion = () => {
+    controls.enableDamping = !reduced && !powerSave && dragging;
+    if (reduced || powerSave) {
+      pauseImmediate();
+      controls.autoRotate = false;
+      if (spring.on) settleCamera();
+      Object.assign(st.cur, st.target);
+      st.ripple.on = false;
+      st.ripple.strength = 0;
+      nodeLit.fill(0);
+      nodeGeo.attributes.aLit.needsUpdate = true;
+    }
+    resume();
+  };
 
   const api: CortexEngine = {
     focus(index, animate = true) {
@@ -1015,28 +1092,24 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
         spring.pos.copy(world).addScaledVector(out, 3.55);
         spring.pos.y = clamp(spring.pos.y + 0.35, -1.2, 2.5);
         spring.target.copy(world).multiplyScalar(0.42);
-        if (reduced) {
-          camera.position.copy(spring.pos);
-          controls.target.copy(spring.target);
-        } else spring.on = true;
+        moveCamera();
       }
       kick();
     },
     setMode(mode) {
       st.mode = mode;
       st.target = modeMix(mode);
+      if (powerSave || reduced) Object.assign(st.cur, st.target);
+      else interactiveUntil = performance.now() + 420;
       kick();
     },
     impulse(index = st.focus, soft = false) {
       const n = nodes[index];
       if (!n) return;
+      if (reduced || powerSave) return;
       if (soft) {
         nodeLit[index] = 1;
         nodeGeo.attributes.aLit.needsUpdate = true;
-      }
-      if (reduced) {
-        kick();
-        return;
       }
       st.ripple.origin.set(n.pos.x, n.pos.y, n.pos.z);
       st.ripple.radius = 0;
@@ -1059,52 +1132,35 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
         target: [controls.target.x, controls.target.y, controls.target.z],
       };
     },
+    zoom(direction) {
+      const origin = spring.on ? spring.pos : camera.position;
+      if (!spring.on) spring.target.copy(controls.target);
+      const distance = clamp(origin.distanceTo(spring.target) * Math.pow(0.8, direction), controls.minDistance, controls.maxDistance);
+      spring.pos.subVectors(origin, spring.target).setLength(distance).add(spring.target);
+      moveCamera();
+      kick();
+    },
     resetView() {
       spring.pos.copy(HOME_POS);
       spring.target.copy(HOME_TARGET);
-      if (reduced) {
-        camera.position.copy(HOME_POS);
-        controls.target.copy(HOME_TARGET);
-      } else spring.on = true;
+      moveCamera();
       kick();
     },
     setReducedMotion(on) {
+      if (reduced === on) return;
       reduced = on;
-      kick();
+      syncMotion();
     },
     setActive(next) {
       if (active === next) return;
       active = next;
-      last = 0;
-      acc = 0;
-      if (!active) {
-        pauseImmediate();
-        return;
-      }
-      visible = true;
-      syncLayout();
-      renderNow();
-      if (canAnimate()) kick();
+      if (!active) pauseImmediate();
+      else resume();
     },
     setPowerSave(next) {
       if (powerSave === next) return;
       powerSave = next;
-      last = 0;
-      acc = 0;
-      const nextDpr = dpr();
-      renderer.setPixelRatio(nextDpr);
-      for (const u of [dustU, nodeU, pearlMat.back.uniforms, pearlMat.front.uniforms]) u.uPixelRatio.value = nextDpr;
-      if (powerSave) {
-        pauseImmediate();
-        controls.autoRotate = false;
-        if (active && visible && !document.hidden) renderNow();
-        return;
-      }
-      if (canAnimate()) {
-        syncLayout();
-        renderNow();
-        kick();
-      }
+      syncMotion();
     },
     kick,
     dispose() {
@@ -1114,6 +1170,7 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
       overlayMeasureRaf = 0;
       ro.disconnect();
       io.disconnect();
+      host.removeEventListener("wheel", routeWheel, true);
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("pagehide", onPageHide);
       window.removeEventListener("pageshow", onPageShow);
@@ -1150,19 +1207,12 @@ export function createCortex(host: HTMLElement, graph: CortexGraph, dust: DustCl
       scene.clear();
 
       renderer.renderLists?.dispose?.();
-      renderer.dispose();
-      renderer.forceContextLoss();
-      cv.remove();
+      if (!opts.surface) surface.dispose();
       [ov.neighborLayer, ov.connectors, ov.ghostLayer, ov.ghostCircles].forEach(clear);
     },
   };
 
   api.focus(st.focus, false);
-  reframe(0);
-  if (active) {
-    syncLayout();
-    renderNow();
-    if (canAnimate()) kick();
-  }
+  resume();
   return api;
 }

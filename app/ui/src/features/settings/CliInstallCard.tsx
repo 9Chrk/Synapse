@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
+import { Help } from "../../components/Help";
 import type { Backend, CliInstallStatus } from "../../ipc/api";
 import { Panel } from "../../components/ui";
+import { translate, type TFn } from "../../i18n";
+import { useT } from "../../i18n";
 
 interface Props {
   b: Backend | null;
@@ -8,11 +11,12 @@ interface Props {
 }
 
 /** Libellé court de l'état de la CLI (pastille). */
-export function cliLabel(st: CliInstallStatus): string {
-  if (!st.bundled_path) return st.installed ? "Installée (hors app)" : "Non embarquée (dev)";
-  if (!st.installed) return "Non installée";
-  if (!st.up_to_date) return "Mise à jour disponible";
-  return st.in_path ? "Installée et dans le PATH" : "Installée, hors PATH";
+export function cliLabel(st: CliInstallStatus, t: TFn = (key, vars) => translate("fr", key, vars)): string {
+  if (!st.bundled_path) return t(st.installed ? "settings.cliOutside" : "settings.cliNotBundled");
+  if (!st.up_to_date && !st.can_install) return t("settings.cliBlocked");
+  if (!st.installed) return t("settings.cliNotInstalled");
+  if (!st.up_to_date) return t("settings.cliUpdate");
+  return t(st.in_path ? "settings.cliInPath" : "settings.cliOutPath");
 }
 
 /** Charge l'état de la CLI au montage (rien sur un backend qui ne l'expose pas). */
@@ -33,6 +37,7 @@ function useCliStatus(b: Backend | null) {
 
 /** Carte « CLI `sy` » : état de `~/.local/bin/sy` et installation en un clic depuis l'app. */
 export function CliInstallCard({ b, toast }: Props) {
+  const { t } = useT();
   const [st, setSt] = useCliStatus(b);
   const [busy, setBusy] = useState(false);
 
@@ -43,32 +48,36 @@ export function CliInstallCard({ b, toast }: Props) {
     b.installCli!()
       .then((s) => {
         setSt(s);
-        toast(s.in_path ? "CLI sy installée : lance « sy --help » dans un terminal." : "CLI sy installée : ajoute son dossier au PATH (ligne ci-dessous).", "ok");
+        toast(s.in_path ? t("settings.cliInstalledOk") : t("settings.cliInstalledPath"), "ok");
       })
       .catch((e) => toast(String(e), "error"))
       .finally(() => setBusy(false));
   };
-  const canInstall = !!st.bundled_path && !st.up_to_date && !st.detail.includes("autre sy");
+  const blocked = !!st.bundled_path && !st.up_to_date && !st.can_install;
+  const windows = st.target_path.toLowerCase().endsWith(".exe");
 
   return (
-    <Panel title="CLI sy" help="cli-sy">
+    <Panel title="CLI sy" help="cli-sy" tour="cli-sy">
       <p className="hint">
-        La commande <code>sy</code> (terminal, scripts, agents) est livrée avec l'app. L'installer pose un lien vers elle dans <code>{st.target_path}</code> : il suit les mises à jour de Synapse.
+        {t("settings.cliIntro1")} <code>sy</code> {t("settings.cliIntro2")} <code>sy mcp</code> <Help term="mcp" />.
       </p>
+      <p className="hint"><code data-i18n-data>{st.target_path}</code></p>
       <div className="row">
         <span className={`badge${st.up_to_date && st.in_path ? " ok" : ""}`} role="status">
-          {cliLabel(st)}
+          {cliLabel(st, t)}
         </span>
-        {canInstall && (
+        {st.can_install && !st.up_to_date && st.bundled_path && (
           <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={install}>
-            {st.installed ? "Mettre à jour la CLI sy" : "Installer la CLI sy"}
+            {st.installed ? t("settings.cliUpdateBtn") : t("settings.cliInstallBtn")}
           </button>
         )}
       </div>
-      <p className="hint">{st.detail}</p>
-      {st.path_hint && st.installed && (
+      {st.bundled_path && <p className="hint">
+        {t(blocked ? "settings.cliForeign" : st.uses_copy ? "settings.cliCopy" : "settings.cliLink")}
+      </p>}
+      {st.path_hint && st.up_to_date && (
         <p className="hint">
-          Ajoute son dossier au PATH : <code>{st.path_hint}</code>
+          {t(windows ? "settings.cliWindowsPath" : "settings.cliAddPath")} <code data-i18n-data>{st.path_hint}</code>
         </p>
       )}
     </Panel>

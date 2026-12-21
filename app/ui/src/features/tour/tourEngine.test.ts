@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { PAGES } from "../../nav";
 import { TOUR_STEPS } from "./steps";
-import { TOUR_KEY, finish, idle, loadTourStatus, next, placeBubble, prev, saveTourStatus, skip, spotlightRect, start } from "./tourEngine";
+import { TOUR_KEY, fitTourFrame, finish, idle, loadTourStatus, next, placeBubble, prev, saveTourStatus, skip, spotlightRect, start } from "./tourEngine";
 
 describe("contenu", () => {
   it("ids uniques et pages existantes", () => {
@@ -55,6 +55,13 @@ describe("persistance", () => {
 });
 
 describe("géométrie", () => {
+  it.each([[720, 520], [600, 400]])("préserve une zone éclairée hors de la bulle sur une petite fenêtre %s×%s", (width, height) => {
+    const bubble = { w: 340, h: height / 2 };
+    const frame = fitTourFrame({ x: 0, y: 0, w: width, h: height }, bubble, width, height, "bottom", 16, 12);
+    expect(frame.spot!.h).toBeGreaterThan(0);
+    expect(frame.spot!.y + frame.spot!.h).toBeLessThanOrEqual(frame.place.y - 16);
+    expect(frame.place.y + bubble.h).toBeLessThanOrEqual(height - 12);
+  });
   it("projecteur : marge et clamp dans la fenêtre", () => {
     expect(spotlightRect({ x: 100, y: 100, w: 50, h: 40 }, 8, 800, 600)).toEqual({ x: 92, y: 92, w: 66, h: 56 });
     expect(spotlightRect({ x: 0, y: 0, w: 50, h: 40 }, 8, 800, 600)).toEqual({ x: 0, y: 0, w: 58, h: 48 });

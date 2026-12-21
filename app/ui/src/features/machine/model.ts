@@ -3,6 +3,7 @@ import type { PowerSource } from "../../ipc/generated/PowerSource";
 import type { Regime } from "../../ipc/generated/Regime";
 import type { ThermalLevel } from "../../ipc/generated/ThermalLevel";
 import type { ThermalMode } from "../../ipc/generated/ThermalMode";
+import { frT, type Key, type TFn } from "../../i18n";
 
 export type Tone = "ok" | "warn" | "danger" | "accent" | "muted";
 
@@ -75,36 +76,41 @@ export function loadTone(pct: number | null): Tone {
 
 /* ---------- Libellés ---------- */
 
-export const LEVEL: Record<ThermalLevel, { label: string; tone: Tone; note: string }> = {
-  nominal: { label: "Nominal", tone: "ok", note: "machine au frais" },
-  fair: { label: "Correct", tone: "ok", note: "légère chauffe" },
-  serious: { label: "Élevé", tone: "warn", note: "l'OS commence à brider" },
-  critical: { label: "Critique", tone: "danger", note: "bridage fort de l'OS" },
-  unknown: { label: "Inconnu", tone: "muted", note: "signal non lisible ici" },
+export const LEVEL: Record<ThermalLevel, { label: Key; tone: Tone; note: Key }> = {
+  nominal: { label: "machine.levelNominal", tone: "ok", note: "machine.levelNominalNote" },
+  fair: { label: "machine.levelFair", tone: "ok", note: "machine.levelFairNote" },
+  serious: { label: "machine.levelSerious", tone: "warn", note: "machine.levelSeriousNote" },
+  critical: { label: "machine.levelCritical", tone: "danger", note: "machine.levelCriticalNote" },
+  unknown: { label: "machine.levelUnknown", tone: "muted", note: "machine.levelUnknownNote" },
 };
 
-export const REGIME: Record<Regime, { label: string; tone: Tone; note: string }> = {
-  full: { label: "Plein régime", tone: "ok", note: "aucun bridage" },
-  reduced: { label: "Réduit", tone: "accent", note: "LLM local allégé" },
-  minimal: { label: "Minimal", tone: "warn", note: "LLM local au ralenti" },
-  paused: { label: "En pause", tone: "danger", note: "plus aucun job ne démarre" },
+export const REGIME: Record<Regime, { label: Key; tone: Tone; note: Key }> = {
+  full: { label: "machine.regimeFull", tone: "ok", note: "machine.regimeFullNote" },
+  reduced: { label: "machine.regimeReduced", tone: "accent", note: "machine.regimeReducedNote" },
+  minimal: { label: "machine.regimeMinimal", tone: "warn", note: "machine.regimeMinimalNote" },
+  paused: { label: "machine.regimePaused", tone: "danger", note: "machine.regimePausedNote" },
 };
 
-export const MODES: { id: ThermalMode; label: string; explain: string }[] = [
-  { id: "performance", label: "Performance", explain: "Ne bride qu'en état thermique critique." },
-  { id: "balanced", label: "Équilibré", explain: "Ralentit si le CPU dépasse 85 % ou si l'OS chauffe." },
-  { id: "quiet", label: "Silencieux", explain: "Toujours allégé ; ralentit dès 60 % de CPU." },
-  { id: "auto", label: "Auto", explain: "Équilibré sur secteur, Silencieux sur batterie, pause ≤ 20 %." },
+export const MODES: { id: ThermalMode; label: Key; explain: Key }[] = [
+  { id: "performance", label: "machine.modePerformance", explain: "machine.modePerformanceExplain" },
+  { id: "balanced", label: "machine.modeBalanced", explain: "machine.modeBalancedExplain" },
+  { id: "quiet", label: "machine.modeQuiet", explain: "machine.modeQuietExplain" },
+  { id: "auto", label: "machine.modeAuto", explain: "machine.modeAutoExplain" },
 ];
 
-export function modeLabel(m: ThermalMode): string {
-  return MODES.find((x) => x.id === m)?.label ?? m;
+/** Nom traduit d'un profil de régulation. */
+export function modeLabel(m: ThermalMode, t: TFn = frT): string {
+  const k = MODES.find((x) => x.id === m)?.label;
+  return k ? t(k) : m;
 }
 
-export function powerLabel(p: PowerSource, battery: number | null): string {
-  if (p === "ac") return battery == null ? "Secteur" : `Secteur · ${Math.round(battery)} %`;
-  if (p === "battery") return battery == null ? "Batterie" : `Batterie · ${Math.round(battery)} %`;
-  return "Inconnue";
+/** Source d'alimentation lisible, avec le niveau de batterie s'il est connu. */
+export function powerLabel(p: PowerSource, battery: number | null, t: TFn = frT): string {
+  if (p === "ac" || p === "battery") {
+    const name = t(p === "ac" ? "machine.powerAc" : "machine.powerBattery");
+    return battery == null ? name : `${name} · ${Math.round(battery)} %`;
+  }
+  return t("machine.powerUnknown");
 }
 
 export function powerTone(p: PowerSource, battery: number | null): Tone {
@@ -113,8 +119,8 @@ export function powerTone(p: PowerSource, battery: number | null): Tone {
   return "warn";
 }
 
-export function formatCooldown(ms: number): string {
-  if (ms <= 0) return "aucune";
+export function formatCooldown(ms: number, t: TFn = frT): string {
+  if (ms <= 0) return t("machine.noCooldown");
   if (ms < 1000) return `${ms} ms`;
   const s = ms / 1000;
   return `${Number.isInteger(s) ? s : s.toFixed(1)} s`;

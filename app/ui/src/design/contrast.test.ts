@@ -8,8 +8,10 @@ const { readFileSync } = (await import(/* @vite-ignore */ fsModule)) as NodeFs;
 const css = readFileSync("src/design/tokens.css", "utf8");
 
 /** Tokens hexadécimaux du bloc `:root` de tokens.css. */
-function rootTokens(): Record<string, string> {
-  const root = css.slice(css.indexOf(":root"), css.indexOf("}", css.indexOf(":root")));
+function rootTokens(selector: string): Record<string, string> {
+  const start = css.indexOf(selector);
+  expect(start).toBeGreaterThanOrEqual(0);
+  const root = css.slice(start, css.indexOf("}", start));
   const out: Record<string, string> = {};
   for (const m of root.matchAll(/--([a-z0-9-]+):\s*(#[0-9a-f]{6})\b/gi)) out[m[1]] = m[2];
   return out;
@@ -30,13 +32,13 @@ export function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-describe("Contrastes WCAG AA des tokens (T-019)", () => {
-  const t = rootTokens();
-  const surfaces = ["bg", "bg-side", "bg-panel", "bg-raised", "bg-sunken", "bg-hi"];
+describe.each([":root {", ':root[data-theme="light"]'])("Contrastes WCAG AA de %s", (selector) => {
+  const t = rootTokens(selector);
+  const surfaces = ["bg", "surface", "surface-raised"];
 
-  it("le texte (fg, fg-muted, fg-faint) atteint 4,5:1 sur toutes les surfaces", () => {
+  it("le texte courant et secondaire atteint 4,5:1 sur toutes les surfaces", () => {
     const fails: string[] = [];
-    for (const fg of ["fg", "fg-muted", "fg-faint"]) {
+    for (const fg of ["text", "text-muted"]) {
       for (const bg of surfaces) {
         const r = contrast(t[fg], t[bg]);
         if (r < 4.5) fails.push(`--${fg} sur --${bg} : ${r.toFixed(2)}:1`);
@@ -47,13 +49,19 @@ describe("Contrastes WCAG AA des tokens (T-019)", () => {
 
   it("les couleurs d'état et d'accent atteignent 3:1 (contrôles, icônes, grands textes) partout", () => {
     const fails: string[] = [];
-    for (const fg of ["signal", "ok", "warn", "danger"]) {
+    for (const fg of ["accent", "success", "warning", "danger", "focus", "border-strong"]) {
       for (const bg of surfaces) {
         const r = contrast(t[fg], t[bg]);
         if (r < 3) fails.push(`--${fg} sur --${bg} : ${r.toFixed(2)}:1`);
       }
     }
     expect(fails).toEqual([]);
+  });
+
+  it("garde les libellés lisibles sur chaque bouton plein", () => {
+    for (const [fg, bg] of [["primary-fg", "primary"], ["primary-fg", "primary-hover"], ["accent-fg", "accent"]]) {
+      expect(contrast(t[fg], t[bg]), fg + "/" + bg).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("calcule les rapports de référence WCAG", () => {

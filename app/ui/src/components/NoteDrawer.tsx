@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useSy } from "../store";
 import { Icon } from "./Icon";
 import { MarkdownView } from "./MarkdownView";
 import { useFocusTrap } from "./useFocusTrap";
+import { useT } from "../i18n";
 
 export interface NoteTarget {
   vault: string;
@@ -12,6 +14,7 @@ export interface NoteTarget {
 
 /** Tiroir latéral de lecture d'une note du coffre (lecture seule, wikilinks navigables). */
 export function NoteDrawer({ note, onClose, onNavigate }: { note: NoteTarget | null; onClose: () => void; onNavigate?: (next: NoteTarget) => void }) {
+  const { t } = useT();
   const { b, toast } = useSy();
   const [content, setContent] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -45,39 +48,39 @@ export function NoteDrawer({ note, onClose, onNavigate }: { note: NoteTarget | n
   const openObsidian = () =>
     b
       ?.openNote(note.vault, note.path)
-      .then(() => toast(`Ouverture dans Obsidian : ${displayTitle}`, "ok"))
+      .then(() => toast(t("search.openedInObsidian", { name: displayTitle }), "ok"))
       .catch((e) => toast(String(e), "error"));
 
   const copyLink = async () => {
     const link = `[[${cleanPath}]]`;
     try {
       await navigator.clipboard.writeText(link);
-      toast(`Lien copié : ${link}`, "ok");
+      toast(t("search.linkCopied", { link }), "ok");
     } catch {
-      toast("Presse-papiers indisponible", "warn");
+      toast(t("shell.clipboardUnavailable"), "warn");
     }
   };
 
-  return (
+  return createPortal(
     <div className="note-drawer-backdrop" onClick={onClose}>
-      <aside ref={panelRef} tabIndex={-1} className="note-drawer" role="dialog" aria-modal="true" aria-label={`Aperçu : ${displayTitle}`} onClick={(e) => e.stopPropagation()}>
+      <aside ref={panelRef} tabIndex={-1} className="note-drawer" role="dialog" aria-modal="true" aria-label={t("shell.previewOf", { displayTitle })} onClick={(e) => e.stopPropagation()}>
         <header className="note-drawer-head">
           <div className="note-drawer-title">
-            <h2>{displayTitle}</h2>
-            <span className="muted">
+            <h2 title={displayTitle}>{displayTitle}</h2>
+            <span className="muted" title={note.vault + " · " + cleanPath}>
               {note.vault} · {cleanPath}
             </span>
           </div>
           <div className="note-drawer-actions">
-            <button type="button" className="btn btn-sm" onClick={copyLink} title={`Copier [[${cleanPath}]]`}>
+            <button type="button" className="btn btn-sm" onClick={copyLink} title={t("shell.copyWiki", { path: cleanPath })}>
               <Icon name="link" size={14} />
-              Lien
+              {t("shell.link")}
             </button>
             <button type="button" className="btn btn-sm btn-primary" onClick={openObsidian}>
               <Icon name="open" size={14} />
               Obsidian
             </button>
-            <button type="button" className="btn btn-sm btn-ghost btn-icon" onClick={onClose} aria-label="Fermer l'aperçu" title="Fermer (Échap)">
+            <button type="button" className="btn btn-sm btn-ghost btn-icon" onClick={onClose} aria-label={t("shell.closePreview")} title={t("notif.closeEsc")}>
               ✕
             </button>
           </div>
@@ -85,10 +88,10 @@ export function NoteDrawer({ note, onClose, onNavigate }: { note: NoteTarget | n
         <div className="note-drawer-body">
           {err ? (
             <p className="callout warn" role="alert">
-              Impossible de lire la note : {err}
+              {t("shell.readFailed")} {err}
             </p>
           ) : content === null ? (
-            <p className="muted">Chargement de la note…</p>
+            <p className="muted">{t("shell.loadingNote")}</p>
           ) : (
             <MarkdownView
               content={content}
@@ -99,6 +102,6 @@ export function NoteDrawer({ note, onClose, onNavigate }: { note: NoteTarget | n
           )}
         </div>
       </aside>
-    </div>
+    </div>, document.body,
   );
 }

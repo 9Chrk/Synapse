@@ -247,12 +247,16 @@ fn redirect_is_refused_and_not_followed() {
     let loc: &'static str = Box::leak(format!("location: http://127.0.0.1:{}/\r\n", target.port).into_boxed_str());
     let s = spy(302, loc, "");
     let (p, cfg) = local_provider(s.port, "ollama");
-    let http = GuardedHttp::new(EgressGuard::from_profile(&p).unwrap(), Arc::new(NullSink));
+    let sink = Arc::new(VecSink::default());
+    let http = GuardedHttp::new(EgressGuard::from_profile(&p).unwrap(), sink.clone());
     let prov = providers::build(&cfg, http, None, Arc::new(Pricing::default())).unwrap();
     let r = prov.call_json(&req(), &serde_json::json!({}), &CancelToken::new());
     assert!(r.is_err());
     std::thread::sleep(Duration::from_millis(100));
     assert_eq!(target.hits.load(Ordering::SeqCst), 0, "la redirection ne doit pas être suivie");
+    let events = sink.0.lock().unwrap();
+    assert_eq!(events[0].reason, "redirection refusée");
+    assert!(!events[0].allowed);
 }
 
 #[test]

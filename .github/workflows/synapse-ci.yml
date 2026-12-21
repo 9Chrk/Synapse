@@ -1,16 +1,29 @@
 name: Synapse CI
-# Déclenchement manuel uniquement : la vérification de référence est la CI locale
-# (scripts/ci-local.sh, voir docs/ci-locale.md). À lancer quand le quota GitHub le permet.
+# Exécution manuelle sur les trois systèmes. Le poste complète la vérification
+# et sert de repli quand le quota Actions est épuisé (docs/ci-locale.md).
 on:
   workflow_dispatch:
+    inputs:
+      packages:
+        description: "Assembler et contrôler les paquets Linux et Windows sans publication"
+        required: false
+        type: boolean
+        default: false
+      platform:
+        description: "Vérification complète ou reprise sur un système"
+        required: false
+        type: choice
+        options: [all, linux, windows, macos]
+        default: all
 permissions:
   contents: read
 concurrency:
-  group: synapse-${{ github.workflow }}-${{ github.ref }}
+  group: synapse-${{ github.workflow }}-${{ github.ref }}-${{ inputs.platform || 'all' }}
   cancel-in-progress: true
 
 jobs:
   lint:
+    if: inputs.platform == 'all' || !inputs.platform
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,36 +34,80 @@ jobs:
       - name: Dépendances système (Tauri)
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libdbus-1-dev
       - run: mkdir -p app/ui/dist   # tauri::generate_context! exige frontendDist
+      - run: node scripts/design-tokens.mjs --check
+      - run: cargo run --quiet --locked -p sy-onboarding --example questionnaire_ui -- --check
       - run: cargo fmt --all --check
-      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
       - run: ./scripts/check-boundaries.sh
+      - run: sh scripts/test-release-scripts.sh
 
   test:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(inputs.platform == 'linux' && '["ubuntu-latest"]' || inputs.platform == 'windows' && '["windows-latest"]' || inputs.platform == 'macos' && '["macos-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: . }
+      - name: Dépendances natives du trousseau et de Tauri (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libdbus-1-dev
+      - name: Préparer la vérification des paquets et de la fenêtre Linux
+        if: inputs.packages && runner.os == 'Linux'
+        run: |
+          driver=webkit2gtk-driver
+          if apt-cache show webkitgtk-webdriver >/dev/null 2>&1; then driver=webkitgtk-webdriver; fi
+          # Le pilote Chromium recommandé par Selenium installe un Snap inutile au test WebKitGTK.
+          sudo apt-get install -y --no-install-recommends rpm rpm2cpio cpio "$driver" python3-selenium xvfb xauth dbus-daemon
+          command -v WebKitWebDriver
+          /usr/bin/python3 -B scripts/check_linux_window.py --help
       - name: Tests du cœur (unitaires, sécurité, bout en bout, zéro réseau)
-        run: cargo test --locked --workspace --exclude synapse-app
+        run: cargo test --locked --workspace --exclude synapse-app --no-fail-fast
         env: { SY_SECRETS: memory }
       - uses: actions/setup-node@v4
         with: { node-version: 24, cache: npm, cache-dependency-path: app/ui/package-lock.json }
+      - run: cargo test --locked -p sy-llm --example verify_release
+      - name: Tester sy depuis un dossier vierge
+        shell: bash
+        run: |
+          cargo build --locked -p sy-cli
+          cli=target/debug/sy
+          if [[ "$RUNNER_OS" == Windows ]]; then cli+=.exe; fi
+          node scripts/test-bundled-cli.mjs "$cli"
       - run: npm --prefix app/ui ci
       - run: npm --prefix app/ui test
       - run: npm --prefix app/ui run build
-      - name: Dépendances Tauri (Linux)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libdbus-1-dev
-      - name: Vérification de compilation Tauri
-        run: cargo check --locked -p synapse-app
+      - run: node app/ui/preview/build.mjs --check
+      - name: Tester aussi les commandes natives et la création du profil
+        run: cargo test --locked -p synapse-app
+        env: { SY_SECRETS: memory }
+      - name: Préparer les outils de lecture des paquets
+        if: inputs.packages && runner.os != 'macOS'
+        uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: Construire les paquets d’essai sans signature
+        if: inputs.packages && runner.os != 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sh scripts/prepare-sidecar.sh
+          formats=appimage,deb,rpm
+          if [[ "$RUNNER_OS" == Windows ]]; then formats=msi; fi
+          cd app/src-tauri
+          ../ui/node_modules/.bin/tauri build --ci --no-sign --bundles "$formats" --config tauri.cli.conf.json -- --locked
+      - name: Extraire les paquets, tester la CLI et ouvrir la fenêtre Linux sous Xvfb
+        if: inputs.packages && runner.os != 'macOS'
+        shell: bash
+        run: |
+          options=()
+          if [[ "$RUNNER_OS" == Linux ]]; then options+=(--window); fi
+          python -B scripts/check_native_packages.py "${RUNNER_OS,,}" "${options[@]}"
 
   supply-chain:
+    if: inputs.platform == 'all' || !inputs.platform
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -62,19 +119,12 @@ jobs:
       - run: npm --prefix app/ui audit --audit-level=low
 
   bindings-up-to-date:
+    if: inputs.platform == 'all' || !inputs.platform
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with: { workspaces: . }
-      - run: |
-          rm -rf app/ui/src/ipc/generated
-          cargo test -q -p sy-types -p sy-engine --features ts export_bindings
-          perl -pi -e 's/\bbigint\b/number/g' app/ui/src/ipc/generated/*.ts
-          if [ -n "$(git status --porcelain -- app/ui/src/ipc/generated)" ]; then
-            git status --short -- app/ui/src/ipc/generated
-            git diff -- app/ui/src/ipc/generated
-            exit 1
-          fi
+      - run: sh scripts/bindings.sh --check
 

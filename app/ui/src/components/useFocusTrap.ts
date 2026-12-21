@@ -1,4 +1,4 @@
-import { useEffect, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 /** Éléments focalisables au clavier dans un conteneur (hors éléments désactivés ou masqués). */
 const FOCUSABLE =
@@ -6,7 +6,7 @@ const FOCUSABLE =
 
 /** Liste ordonnée des éléments focalisables visibles de `root`. */
 export function focusables(root: HTMLElement): HTMLElement[] {
-  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.hasAttribute("inert") && el.getAttribute("aria-hidden") !== "true");
+  return [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => !el.closest('[inert], [hidden], [aria-hidden="true"]'));
 }
 
 interface Options {
@@ -23,6 +23,8 @@ interface Options {
  * Échap appelle `onEscape`, et le focus revient à l'élément déclencheur à la fermeture.
  */
 export function useFocusTrap(ref: RefObject<HTMLElement | null>, { active, onEscape, keepInitialFocus = false }: Options) {
+  const close = useRef(onEscape);
+  close.current = onEscape;
   useEffect(() => {
     const root = ref.current;
     if (!active || !root) return;
@@ -32,10 +34,10 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, { active, onEsc
     }
     /** Boucle Tab / Maj+Tab et ferme sur Échap. */
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && onEscape) {
+      if (e.key === "Escape" && close.current) {
         e.preventDefault();
         e.stopPropagation();
-        onEscape();
+        close.current();
         return;
       }
       if (e.key !== "Tab") return;
@@ -61,5 +63,5 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, { active, onEsc
       document.removeEventListener("keydown", onKey, true);
       if (opener && document.contains(opener)) opener.focus();
     };
-  }, [ref, active, onEscape, keepInitialFocus]);
+  }, [ref, active, keepInitialFocus]);
 }

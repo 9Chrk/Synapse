@@ -4,17 +4,24 @@ import { isTauri, type DropReport } from "../../ipc/api";
 import { useSy } from "../../store";
 import { Empty, Panel, StageBar, StateTag } from "../../components/ui";
 import { Icon, type IconName } from "../../components/Icon";
+import { jobDestination } from "../../components/useJobLink";
 import type { ScreenProps } from "../../nav";
 import { Logo } from "../../brand/Logo";
+import { Dither } from "../../ascii/Dither";
 import { fxRipple } from "../../ascii/bus";
 import { recentDrops, splitPaths, timeAgo } from "./model";
+import { translate, useT, type Key, type TFn } from "../../i18n";
 import "./drop.css";
 
+// Seule la démo autonome remplace le sélecteur par un document fictif.
+const sampleOnly = import.meta.env.MODE === "offline-demo";
+let sampleNumber = 0;
+
 type Tab = "files" | "paths" | "text";
-const TABS: { id: Tab; label: string; icon: IconName }[] = [
-  { id: "files", label: "Fichiers", icon: "drop" },
-  { id: "paths", label: "Chemins", icon: "link" },
-  { id: "text", label: "Texte", icon: "pencil" },
+const TABS: { id: Tab; label: Key; icon: IconName }[] = [
+  { id: "files", label: "drop.tabFiles", icon: "drop" },
+  { id: "paths", label: "drop.tabPaths", icon: "link" },
+  { id: "text", label: "drop.tabText", icon: "pencil" },
 ];
 
 /** Résumé concis d'un `DropReport` (SY-05) pour le toast. */
@@ -22,26 +29,19 @@ export function dropReportFeedback(
   report: DropReport,
   vault?: string,
   demo = false,
+  t: TFn = (key, vars) => translate("fr", key, vars),
 ): { text: string; level: "ok" | "warn" | "error" | "info" } {
   const parts: string[] = [];
-  const where = vault ? ` vers « ${vault} »` : "";
   if (report.added.length > 0) {
-    parts.push(`${report.added.length} fichier(s) ajouté(s)${where}${demo ? " (démo)" : ""}`);
+    const n = report.added.length;
+    parts.push((vault ? t("drop.fbAddedTo", { n, vault }) : t("drop.fbAdded", { n })) + (demo ? t("drop.fbDemo") : ""));
   }
-  if (report.duplicates.length > 0) {
-    parts.push(`${report.duplicates.length} doublon(s) déjà connu(s)`);
-  }
-  if (report.directories.length > 0) {
-    parts.push(`${report.directories.length} dossier(s) ignoré(s)`);
-  }
-  if (report.rejected.length > 0) {
-    parts.push(`${report.rejected.length} refusé(s)`);
-  }
-  if (report.truncated > 0) {
-    parts.push(`${report.truncated} tronqué(s) (limite du lot)`);
-  }
+  if (report.duplicates.length > 0) parts.push(t("drop.fbDuplicates", { n: report.duplicates.length }));
+  if (report.directories.length > 0) parts.push(t("drop.fbDirectories", { n: report.directories.length }));
+  if (report.rejected.length > 0) parts.push(t("drop.fbRejected", { n: report.rejected.length }));
+  if (report.truncated > 0) parts.push(t("drop.fbTruncated", { n: report.truncated }));
   if (parts.length === 0) {
-    return { text: "Aucun fichier ajouté (lot vide)", level: "info" };
+    return { text: t("drop.fbEmpty"), level: "info" };
   }
   const hasIssues = report.rejected.length > 0 || report.truncated > 0 || report.directories.length > 0 || report.duplicates.length > 0;
   const level: "ok" | "warn" | "error" | "info" =
@@ -53,21 +53,13 @@ export function dropReportFeedback(
   return { text: parts.join(" · "), level };
 }
 
-/** Rappel du raccourci d'envoi, aligné à droite sous le champ. */
-function Shortcut() {
-  return (
-    <span className="dp-key">
-      <span className="kbd">⌘↵</span> pour envoyer
-    </span>
-  );
-}
-
 /**
  * Déposer : un seul compositeur (onglets Fichiers / Chemins / Texte) avec le coffre cible dans son en-tête
  * et l'action principale dans son pied ; à côté, le fil des derniers dépôts. Glisser des fichiers n'importe
  * où sur l'écran bascule sur l'onglet Fichiers et allume la zone.
  */
 export function Drop({ go }: ScreenProps) {
+  const { t, lang, locale } = useT();
   const { b, jobs, setHover, toast, globalPaused, status } = useSy();
   const [tab, setTab] = useState<Tab>("files");
   const [over, setOver] = useState(false);
@@ -103,7 +95,7 @@ export function Drop({ go }: ScreenProps) {
   const vaults = status?.vaults ?? [];
   const tauri = isTauri();
   const pathList = splitPaths(paths);
-  const target = vault ? `le coffre « ${vault} »` : "l'aiguillage automatique";
+  const target = vault ? t("drop.targetVault", { vault }) : t("drop.targetAuto");
 
   /** Le fond « avale » le dépôt : anneau qui se referme sur le point de chute. */
   const dropFx = (x?: number, y?: number) => {
@@ -128,11 +120,11 @@ export function Drop({ go }: ScreenProps) {
     try {
       const report = await b.submitPaths(list, vaultRef.current || undefined);
       setLastReport(report);
-      const fb = dropReportFeedback(report, vaultRef.current || undefined, demo);
+      const fb = dropReportFeedback(report, vaultRef.current || undefined, demo, t);
       toast(fb.text, fb.level);
       return report.added.length > 0;
     } catch (e) {
-      toast(`Dépôt refusé : ${String(e)}`, "error");
+      toast(t("drop.dropRefused", { v0: String(e) }), "error");
       return false;
     } finally {
       setBusy(false);
@@ -173,6 +165,11 @@ export function Drop({ go }: ScreenProps) {
 
   /** Ouvre le sélecteur de fichiers natif de l'OS (Tauri) ou le sélecteur HTML en mode navigateur. */
   const pickFiles = async () => {
+    if (sampleOnly) {
+      dropFx();
+      await submit([`${lang === "fr" ? "Exemple - Notes de cours" : "Sample - Class notes"} ${++sampleNumber}.md`], true);
+      return;
+    }
     if (tauri && b?.pickFiles) {
       try {
         const picked = await b.pickFiles();
@@ -181,7 +178,7 @@ export function Drop({ go }: ScreenProps) {
           await submit(picked);
         }
       } catch (e) {
-        toast(`Sélection impossible : ${String(e)}`, "error");
+        toast(t("drop.pickFailed", { v0: String(e) }), "error");
       }
       return;
     }
@@ -198,10 +195,10 @@ export function Drop({ go }: ScreenProps) {
         dropFx();
         await submit(picked);
       } else {
-        toast("Aucun fichier trouvé dans ce dossier.", "info");
+        toast(t("drop.noFileInFolder"), "info");
       }
     } catch (e) {
-      toast(`Sélection du dossier impossible : ${String(e)}`, "error");
+      toast(t("drop.pickFolderFailed", { v0: String(e) }), "error");
     }
   };
 
@@ -213,14 +210,14 @@ export function Drop({ go }: ScreenProps) {
     if (!b || !text.trim()) return;
     setBusy(true);
     try {
-      const t = title.trim() || `Note du ${new Date().toLocaleDateString("fr-FR")}`;
-      await b.submitText(t, text, vaultRef.current || undefined);
-      toast(`Texte « ${t} » ajouté à la file${vaultRef.current ? ` vers « ${vaultRef.current} »` : ""}`, "ok");
+      const noteTitle = title.trim() || t("drop.noteOf", { date: new Date().toLocaleDateString(locale) });
+      await b.submitText(noteTitle, text, vaultRef.current || undefined);
+      toast(vaultRef.current ? t("drop.textQueuedTo", { title: noteTitle, vault: vaultRef.current }) : t("drop.textQueued", { title: noteTitle }), "ok");
       dropFx();
       setText("");
       setTitle("");
     } catch (e) {
-      toast(`Texte refusé : ${String(e)}`, "error");
+      toast(t("drop.textRefused", { v0: String(e) }), "error");
     } finally {
       setBusy(false);
     }
@@ -251,23 +248,23 @@ export function Drop({ go }: ScreenProps) {
 
   const action =
     tab === "files" ? (
-      <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>
+      <div className="row" style={{ gap: "var(--space-2)", flexWrap: "wrap" }}>
         <button type="button" className="btn btn-sm btn-primary" disabled={busy} onClick={() => void pickFiles()}>
-          Parcourir des fichiers…
+          {t("drop.browseFiles")}
         </button>
         {tauri && b?.pickFolderFiles && (
           <button type="button" className="btn btn-sm" disabled={busy} onClick={() => void pickFolder()}>
-            Importer un dossier…
+            {t("drop.importFolder")}
           </button>
         )}
       </div>
     ) : tab === "paths" ? (
       <button type="button" className="btn btn-sm btn-primary" disabled={busy || pathList.length === 0} onClick={() => void sendPaths()}>
-        {pathList.length === 0 ? "Ajouter" : `Ajouter ${pathList.length} fichier${pathList.length > 1 ? "s" : ""}`}
+        {pathList.length === 0 ? t("drop.add") : t(pathList.length === 1 ? "drop.addFile" : "drop.addFiles", { n: pathList.length })}
       </button>
     ) : (
       <button type="button" className="btn btn-sm btn-primary" disabled={busy || !text.trim()} onClick={() => void sendText()}>
-        Envoyer
+        {t("drop.send")}
       </button>
     );
 
@@ -292,6 +289,7 @@ export function Drop({ go }: ScreenProps) {
         if (tauri) return; // dans l'app, l'événement natif (chemins réels) prend le relais
         e.preventDefault();
         dragOff();
+        if (sampleOnly) return void pickFiles();
         dropFx(e.clientX, e.clientY);
         void submit(Array.from(e.dataTransfer.files).map((f) => f.name), true);
       }}
@@ -300,11 +298,11 @@ export function Drop({ go }: ScreenProps) {
         <div className="dp-banner" role="status">
           <Icon name="pause" size={16} />
           <span>
-            <b>Ingestion en pause.</b> Les dépôts sont acceptés : conversion et masquage continuent, l'IA attend la reprise.
+            <b>{t("drop.paused")}</b> {t("drop.pausedHint")}
           </span>
           <button type="button" className="btn btn-sm" onClick={() => b?.setPause({ scope: "global" }, false)}>
             <Icon name="play" size={14} />
-            Reprendre
+            {t("drop.resume")}
           </button>
         </div>
       )}
@@ -313,38 +311,38 @@ export function Drop({ go }: ScreenProps) {
         <div
           className={`callout${lastReport.rejected.length > 0 || lastReport.truncated > 0 || lastReport.directories.length > 0 || lastReport.duplicates.length > 0 ? " warn" : ""}`}
           role="status"
-          aria-label="Résultat du dernier dépôt"
-          style={{ marginBottom: 12 }}
+          aria-label={t("drop.lastResult")}
+          style={{ marginBottom: "var(--space-3)" }}
         >
-          <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-            <b>Résultat du dépôt</b>
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: "var(--space-2)" }}>
+            <b>{t("drop.result")}</b>
             <button type="button" className="btn btn-sm btn-ghost" onClick={() => setLastReport(null)}>
-              Fermer
+              {t("common.close")}
             </button>
           </div>
-          <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
+          <ul style={{ margin: "var(--space-2) 0 0", paddingLeft: "var(--space-5)" }}>
             {lastReport.added.length > 0 && (
               <li>
-                <b>{lastReport.added.length} fichier(s) ajouté(s) :</b>{" "}
+                <b>{lastReport.added.length} {t("drop.rAdded")}</b>{" "}
                 {lastReport.added.map((j) => j.source.name).join(", ")}
               </li>
             )}
             {lastReport.duplicates.length > 0 && (
               <li>
-                <b>{lastReport.duplicates.length} doublon(s) déjà connu(s) :</b>{" "}
+                <b>{lastReport.duplicates.length} {t("drop.rDuplicates")}</b>{" "}
                 {lastReport.duplicates.map((j) => j.source.name).join(", ")}
               </li>
             )}
             {lastReport.directories.length > 0 && (
               <li>
-                <b>{lastReport.directories.length} dossier(s) ignoré(s) :</b>{" "}
-                {lastReport.directories.join(", ")} (utilise l'écran Sources pour suivre un dossier)
+                <b>{lastReport.directories.length} {t("drop.rDirectories")}</b>{" "}
+                {lastReport.directories.join(", ")} {t("drop.rDirectoriesHint")}
               </li>
             )}
             {lastReport.rejected.length > 0 && (
               <li>
-                <b>{lastReport.rejected.length} fichier(s) refusé(s) :</b>
-                <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+                <b>{lastReport.rejected.length} {t("drop.rRejected")}</b>
+                <ul style={{ margin: "var(--space-1) 0 0", paddingLeft: "var(--space-5)" }}>
                   {lastReport.rejected.map((r, idx) => (
                     <li key={`${r.path}:${idx}`}>
                       <code>{r.path}</code> — {r.reason}
@@ -355,7 +353,7 @@ export function Drop({ go }: ScreenProps) {
             )}
             {lastReport.truncated > 0 && (
               <li>
-                <b>Limite du lot atteinte :</b> {lastReport.truncated} élément(s) supplémentaire(s) non traité(s) (tronqué).
+                <b>{t("drop.rLimit")}</b> {lastReport.truncated} {t("drop.rLimitHint")}
               </li>
             )}
           </ul>
@@ -363,26 +361,26 @@ export function Drop({ go }: ScreenProps) {
       )}
 
       <div className="dp-layout">
-        <section className="panel dp-composer" aria-label="Nouveau dépôt" aria-busy={busy} data-tour="dropzone">
+        <section className="panel dp-composer" aria-label={t("drop.newDrop")} aria-busy={busy} data-tour="dropzone">
           <header className="dp-head">
-            <div className="segmented dp-tabs" role="tablist" aria-label="Type de dépôt">
-              {TABS.map((t) => (
+            <div className="segmented dp-tabs" role="tablist" aria-label={t("drop.dropType")}>
+              {TABS.map((tb) => (
                 <button
-                  key={t.id}
+                  key={tb.id}
                   ref={(el) => {
-                    tabRefs.current[t.id] = el;
+                    tabRefs.current[tb.id] = el;
                   }}
                   type="button"
                   role="tab"
-                  id={`dp-tab-${t.id}`}
-                  aria-selected={tab === t.id}
+                  id={`dp-tab-${tb.id}`}
+                  aria-selected={tab === tb.id}
                   aria-controls="dp-panel"
-                  tabIndex={tab === t.id ? 0 : -1}
-                  onClick={() => setTab(t.id)}
+                  tabIndex={tab === tb.id ? 0 : -1}
+                  onClick={() => setTab(tb.id)}
                   onKeyDown={onTabKey}
                 >
-                  <Icon name={t.icon} size={14} />
-                  {t.label}
+                  <Icon name={tb.icon} size={14} />
+                  {t(tb.label)}
                 </button>
               ))}
             </div>
@@ -395,7 +393,7 @@ export function Drop({ go }: ScreenProps) {
                 className={`dp-zone${over ? " over" : ""}`}
                 role="button"
                 tabIndex={0}
-                aria-label="Zone de dépôt : glisse des fichiers ici, ou appuie sur Entrée pour parcourir ton ordinateur"
+                aria-label={t("drop.zoneLabel")}
                 onClick={() => void pickFiles()}
                 onKeyDown={(e) => {
                   if (e.key === "Enter" || e.key === " ") {
@@ -404,14 +402,15 @@ export function Drop({ go }: ScreenProps) {
                   }
                 }}
               >
-                <Logo size={44} />
-                <span className="dp-title">{over ? "Lâche, je m'en occupe" : "Glisse tes fichiers ici ou clique pour parcourir"}</span>
-                <span className="dp-sub">{over ? `Destination : ${target}` : "PDF, Word, PPTX, XLSX, EPUB, Jupyter, BibTeX, EML, Markdown, images, audio…"}</span>
-                {!over && <span className="dp-sub">Ils partent dès que tu les lâches.</span>}
+                <Dither active={over || busy} />
+                <Logo size={52} />
+                <span className="dp-title">{over ? t("drop.zoneRelease") : t("drop.zoneIdle")}</span>
+                <span className="dp-sub">{over ? t("drop.destination", { target }) : t("drop.formats")}</span>
+                {!over && <span className="dp-sub">{t("drop.zoneHint")}</span>}
                 {!over && (
                   <span className="dp-safe">
                     <Icon name="check" size={13} />
-                    Copie brute archivée · écritures annulables selon la politique du coffre
+                    {t("drop.zoneFoot")}
                   </span>
                 )}
               </div>
@@ -420,7 +419,7 @@ export function Drop({ go }: ScreenProps) {
             {tab === "paths" && (
               <div className="dp-fields">
                 <label className="dp-label" htmlFor="dp-paths">
-                  Chemins de fichiers
+                  {t("drop.filePaths")}
                 </label>
                 <textarea
                   id="dp-paths"
@@ -433,8 +432,8 @@ export function Drop({ go }: ScreenProps) {
                   spellCheck={false}
                 />
                 <span className="dp-help">
-                  {pathList.length === 0 ? "Un chemin par ligne ; guillemets retirés, doublons ignorés." : `${pathList.length} chemin${pathList.length > 1 ? "s" : ""} reconnu${pathList.length > 1 ? "s" : ""}`}
-                  <Shortcut />
+                  {pathList.length === 0 ? t("drop.pathsHint") : t("drop.pathsRecognized", { n: pathList.length })}
+
                 </span>
               </div>
             )}
@@ -442,44 +441,44 @@ export function Drop({ go }: ScreenProps) {
             {tab === "text" && (
               <div className="dp-fields">
                 <label className="dp-label" htmlFor="dp-title">
-                  Titre <span className="dp-opt">facultatif</span>
+                  {t("drop.title")} <span className="dp-opt">{t("drop.optional")}</span>
                 </label>
                 <input
                   id="dp-title"
                   className="dp-input"
-                  placeholder={`Note du ${new Date().toLocaleDateString("fr-FR")}`}
+                  placeholder={t("drop.noteOf", { date: new Date().toLocaleDateString(locale) })}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   onKeyDown={(e) => onSubmitKey(e, () => void sendText())}
                 />
                 <label className="dp-label" htmlFor="dp-text">
-                  Contenu ou URL HTTPS
+                  {t("drop.contentLabel")}
                 </label>
                 <textarea
                   id="dp-text"
                   ref={textField}
                   className="dp-input dp-grow"
-                  placeholder="Colle ici une conversation, des notes, un article, ou une URL https://… (si la capture Web est activée)"
+                  placeholder={t("drop.contentPlaceholder")}
                   value={text}
                   onChange={(e) => setText(e.target.value)}
                   onKeyDown={(e) => onSubmitKey(e, () => void sendText())}
                 />
                 {/^https:\/\/\S+$/i.test(text.trim()) && (
-                  <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-                    <div className="row" style={{ alignItems: "center", gap: 8 }}>
+                  <div className="row" style={{ justifyContent: "space-between", alignItems: "center", gap: "var(--space-2)", flexWrap: "wrap" }}>
+                    <div className="row" style={{ alignItems: "center", gap: "var(--space-2)" }}>
                       <span className={allowUrlFetch === false ? "tag tag-warn" : "tag tag-ok"} data-testid="url-badge">
-                        URL HTTPS
+                        {t("drop.httpsUrl")}
                       </span>
                       <span className="dp-help">
                         {allowUrlFetch === false
-                          ? "Capture Web désactivée par défaut (opt-in, audité)."
-                          : "Page Web prête à être capturée (HTTPS, garde-fou SSRF et Audit)."}
+                          ? t("drop.webOff")
+                          : t("drop.webReady")}
                       </span>
                     </div>
-                    <div className="row" style={{ alignItems: "center", gap: 8 }}>
+                    <div className="row" style={{ alignItems: "center", gap: "var(--space-2)" }}>
                       {allowUrlFetch === false && (
                         <button type="button" className="btn btn-sm" onClick={() => go("settings")}>
-                          Activer dans Réglages
+                          {t("drop.enableInSettings")}
                         </button>
                       )}
                       <button
@@ -492,7 +491,7 @@ export function Drop({ go }: ScreenProps) {
                           try {
                             await b.clipUrl(text.trim(), vault || undefined);
                             setText("");
-                            toast("Page Web ajoutée à la file", "ok");
+                            toast(t("drop.webQueued"), "ok");
                           } catch (e) {
                             toast(String(e), "error");
                           } finally {
@@ -500,14 +499,14 @@ export function Drop({ go }: ScreenProps) {
                           }
                         }}
                       >
-                        Capturer la page Web
+                        {t("drop.capture")}
                       </button>
                     </div>
                   </div>
                 )}
                 <span className="dp-help">
-                  {text ? `${text.length.toLocaleString("fr-FR")} caractères` : "Les secrets sont masqués, puis le texte est traité comme un fichier."}
-                  <Shortcut />
+                  {text ? t("drop.chars", { n: text.length.toLocaleString(locale) }) : t("drop.secretsMasked")}
+
                 </span>
               </div>
             )}
@@ -515,9 +514,9 @@ export function Drop({ go }: ScreenProps) {
 
           <footer className="dp-foot">
             <div className="dp-dest">
-              <label htmlFor="dp-vault">Vers</label>
+              <label htmlFor="dp-vault">{t("drop.to")}</label>
               <select id="dp-vault" value={vault} onChange={(e) => setVault(e.target.value)}>
-                <option value="">Automatique (aiguillage)</option>
+                <option value="">{t("drop.auto")}</option>
                 {vaults.map(([name, path, ok]) => (
                   <option key={name} value={name} disabled={!ok} title={path}>
                     {name}
@@ -526,7 +525,7 @@ export function Drop({ go }: ScreenProps) {
                 ))}
               </select>
               <button type="button" className="dp-link" onClick={() => go("routing")}>
-                Voir les règles
+                {t("drop.seeRules")}
               </button>
             </div>
             <span className="dp-send">
@@ -536,21 +535,21 @@ export function Drop({ go }: ScreenProps) {
         </section>
 
         <Panel
-          title="Derniers dépôts"
+          title={t("drop.recent")}
           id="drop-recent"
           collapsible={false}
           actions={
             <button type="button" className="dp-link" onClick={() => go("queue")}>
-              File complète →
+              {t("drop.fullQueue")}
             </button>
           }
         >
           {recent.length === 0 ? (
-            <Empty>Rien de déposé pour l'instant. Glisse un fichier pour le voir avancer ici, étape par étape.</Empty>
+            <Empty>{t("drop.nothingYet")}</Empty>
           ) : (
             <ul className="dp-feed">
               {recent.map((j) => {
-                const targetScreen = j.state === "needs_review" ? "review" : j.state === "applied" || j.state === "failed" ? "history" : "queue";
+                const targetScreen = jobDestination(j.state);
                 return (
                   <li key={j.id} className="dp-item">
                     <button
@@ -567,7 +566,7 @@ export function Drop({ go }: ScreenProps) {
                       <div className="dp-item-meta">
                         <span className="dp-vault">{j.vault ?? "auto"}</span>
                         <span aria-hidden="true">·</span>
-                        <time dateTime={j.created_at}>{timeAgo(j.created_at, now)}</time>
+                        <time dateTime={j.created_at}>{timeAgo(j.created_at, now, lang)}</time>
                       </div>
                       <StageBar job={j} />
                     </button>
@@ -579,7 +578,7 @@ export function Drop({ go }: ScreenProps) {
         </Panel>
       </div>
 
-      <input
+      {!sampleOnly && <input
         ref={picker}
         type="file"
         multiple
@@ -592,7 +591,7 @@ export function Drop({ go }: ScreenProps) {
             void submit(names, true);
           }
         }}
-      />
+      />}
     </div>
   );
 }

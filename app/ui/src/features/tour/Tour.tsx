@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { TOUR_STEPS, TOUR_UI } from "./steps";
-import { isLast, placeBubble, spotlightRect, type BubblePlacement, type Rect } from "./tourEngine";
+import { stepText, tourUi, TOUR_STEPS } from "./steps";
+import { useT } from "../../i18n";
+import { isLast, fitTourFrame, spotlightRect, type BubblePlacement, type Rect } from "./tourEngine";
 import "./tour.css";
 
-const MARGIN = 8;
-const BUBBLE_W = 340;
-const MORPH_MS = 420;
+/** Lit une mesure issue des jetons générés, sans recopier la DA dans le composant. */
+function metric(name: string): number {
+  return parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
+}
 
 interface Props {
   index: number;
@@ -24,13 +26,16 @@ function findTarget(name: string): HTMLElement | null {
   return r.width > 0 && r.height > 0 ? el : null;
 }
 
-function isInViewport(r: DOMRect, vw: number, vh: number, pad = 20): boolean {
+function isInViewport(r: DOMRect, vw: number, vh: number, pad = metric("--space-4")): boolean {
   return r.top >= pad && r.left >= pad && r.bottom <= vh - pad && r.right <= vw - pad;
 }
 
 /** Visite guidée : projecteur qui glisse et se redimensionne en douceur entre chaque cible + bulle. */
 export function Tour({ index, onPrev, onNext, onSkip, go }: Props) {
   const step = TOUR_STEPS[index];
+  const { t, lang } = useT();
+  const TOUR_UI = tourUi(lang);
+  const text = stepText(step, lang);
   const total = TOUR_STEPS.length;
   const last = isLast({ index, status: "active" }, total);
   const bubbleRef = useRef<HTMLDivElement>(null);
@@ -46,7 +51,7 @@ export function Tour({ index, onPrev, onNext, onSkip, go }: Props) {
     if (reduced() || !hasPlacedRef.current) return;
     setMorphing(true);
     window.clearTimeout(morphTimerRef.current);
-    morphTimerRef.current = window.setTimeout(() => setMorphing(false), MORPH_MS);
+    morphTimerRef.current = window.setTimeout(() => setMorphing(false), metric("--motion-slow"));
   }, []);
 
   const measure = useCallback(
@@ -56,12 +61,15 @@ export function Tour({ index, onPrev, onNext, onSkip, go }: Props) {
       const vh = window.innerHeight;
       const r = el?.getBoundingClientRect();
       const raw = r ? { x: r.left, y: r.top, w: r.width, h: r.height } : null;
-      const s = raw ? spotlightRect(raw, MARGIN, vw, vh) : null;
-      const bw = Math.min(BUBBLE_W, vw - 24);
-      const bh = bubbleRef.current?.offsetHeight ?? 180;
-      const p = placeBubble(s, { w: bw, h: bh }, vw, vh, step.placement);
+      const s = raw ? spotlightRect(raw, metric("--space-2"), vw, vh) : null;
+      const pad = metric("--space-3");
+      const bw = bubbleRef.current?.offsetWidth || Math.min(metric("--size-tour-bubble"), vw - pad * 2);
+      const bh = bubbleRef.current?.offsetHeight || metric("--size-tour-bubble-fallback");
+      const frame = fitTourFrame(s, { w: bw, h: bh }, vw, vh, step.placement, metric("--space-4"), pad);
+      const p = frame.place;
+      const visibleSpot = frame.spot;
       if (animate) armMorph();
-      setSpot((o) => (o && s && o.x === s.x && o.y === s.y && o.w === s.w && o.h === s.h ? o : s));
+      setSpot((o) => (o && visibleSpot && o.x === visibleSpot.x && o.y === visibleSpot.y && o.w === visibleSpot.w && o.h === visibleSpot.h ? o : visibleSpot));
       setPlace((o) => (o && o.side === p.side && o.x === p.x && o.y === p.y ? o : p));
       hasPlacedRef.current = true;
     },
@@ -102,7 +110,7 @@ export function Tour({ index, onPrev, onNext, onSkip, go }: Props) {
       found = true;
       measure(hasPlacedRef.current);
       setShown(true);
-    }, 3000);
+    }, metric("--motion-tour-wait"));
     placeTarget();
 
     return () => {
@@ -181,11 +189,17 @@ export function Tour({ index, onPrev, onNext, onSkip, go }: Props) {
     };
   }, [onNext, onPrev, onSkip]);
 
-  const bubblePos = place ?? { side: "center" as const, x: Math.max(12, (window.innerWidth - BUBBLE_W) / 2), y: Math.max(12, (window.innerHeight - 180) / 2) };
+  const bubblePos = place ?? { side: "center" as const, x: metric("--space-3"), y: metric("--space-3") };
 
   return (
     <div className={`tour${shown ? " is-shown" : ""}${morphing ? " is-morphing" : ""}`}>
       <div className="tour-block" onClick={(e) => e.stopPropagation()} />
+      {spot && [
+        { x: 0, y: 0, w: window.innerWidth, h: spot.y },
+        { x: 0, y: spot.y, w: spot.x, h: spot.h },
+        { x: spot.x + spot.w, y: spot.y, w: Math.max(0, window.innerWidth - spot.x - spot.w), h: spot.h },
+        { x: 0, y: spot.y + spot.h, w: window.innerWidth, h: Math.max(0, window.innerHeight - spot.y - spot.h) },
+      ].map((area, i) => <div key={i} className="tour-shade" aria-hidden="true" style={{ left: area.x, top: area.y, width: area.w, height: area.h }} />)}
       {spot ? (
         <div
           className="tour-spot"
@@ -202,21 +216,21 @@ export function Tour({ index, onPrev, onNext, onSkip, go }: Props) {
         aria-modal="true"
         aria-label={TOUR_UI.label}
         aria-labelledby="tour-title"
+        aria-describedby="tour-description"
         style={{
-          width: Math.min(BUBBLE_W, window.innerWidth - 24),
           transform: `translate3d(${bubblePos.x}px, ${bubblePos.y}px, 0)`,
         }}
       >
         <div className="tour-inner">
           <div className="tour-step-content" key={step.id}>
             <div className="panel-head">
-              <h2 id="tour-title">{step.title}</h2>
-              <span className="hint tour-count" aria-label={`étape ${index + 1} sur ${total}`}>
+              <h2 id="tour-title">{text.title}</h2>
+              <span className="hint tour-count" aria-label={t("common.stepOf", { n: index + 1, total })}>
                 {index + 1} / {total}
               </span>
             </div>
-            <p className="tour-body" aria-live="polite">
-              {step.body}
+            <p id="tour-description" className="tour-body" aria-live="polite">
+              {text.body}
             </p>
           </div>
           <div className="row tour-actions">

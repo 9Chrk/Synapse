@@ -1,5 +1,9 @@
 # sy-llm — SEUL crate réseau
 
+**Réponses HTTP** — `ureq` peut renvoyer les 3xx dans `Ok`. Le téléchargement et la capture web n’acceptent le corps que sur HTTP 200. Chaque saut doit repasser la validation de destination avant le GET suivant. Les fournisseurs refusent toute redirection. Ne jamais journaliser une URL de téléchargement temporaire.
+
+**Livraison de l'application** — Avec une clé publique configurée, `update::check` vérifie les octets de `latest.json` avec `latest.json.sig` avant d'interpréter le manifeste. `download_verified` contrôle également l'installeur. Les tests de signature sont hors ligne. `cargo test --locked -p sy-llm --example verify_release` couvre le contrôle de distribution et `sh scripts/check-release-assets.sh DOSSIER sy-v1.0.0 --signed` l'applique à l'inventaire réel décrit dans `docs/RELEASE.md`.
+
 **Rôle** : fournisseurs HTTP (Anthropic, OpenAI-compatible, Ollama) derrière `sy_types::provider::Provider`, garde-fou d'egress, sélection du fournisseur (`select`), prix (`pricing`), mises à jour de l'app (`update` : manifeste figé, liste blanche GitHub, signature minisign avec `update.pub`, ADR 0009).
 
 **Invariants (`egress.rs`)**

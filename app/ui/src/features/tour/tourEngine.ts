@@ -58,7 +58,7 @@ export interface BubblePlacement {
 }
 
 /** Place la bulle (haut/bas/gauche/droite) du côté préféré s'il y a la place, sinon du côté le plus dégagé. Sans cible : centrée. */
-export function placeBubble(target: Rect | null, bubble: { w: number; h: number }, vw: number, vh: number, preferred?: Side, gap = 14, pad = 12): BubblePlacement {
+export function placeBubble(target: Rect | null, bubble: { w: number; h: number }, vw: number, vh: number, preferred?: Side, gap = 0, pad = 0): BubblePlacement {
   const cx = (vw - bubble.w) / 2;
   const cy = (vh - bubble.h) / 2;
   if (!target) return { side: "center", x: Math.max(pad, cx), y: Math.max(pad, cy) };
@@ -83,4 +83,16 @@ export function placeBubble(target: Rect | null, bubble: { w: number; h: number 
     right: { x: target.x + target.w + gap, y: midY },
   }[side];
   return { side, x: clamp(pos.x, pad, vw - bubble.w - pad), y: clamp(pos.y, pad, vh - bubble.h - pad) };
+}
+
+/** Réserve la bulle en bas lorsque la cible dépasse la place disponible, sans couvrir la zone éclairée. */
+export function fitTourFrame(target: Rect | null, bubble: { w: number; h: number }, vw: number, vh: number, preferred: Side | undefined, gap: number, pad: number): { spot: Rect | null; place: BubblePlacement } {
+  const place = placeBubble(target, bubble, vw, vh, preferred, gap, pad);
+  if (!target || place.side !== "center") return { spot: target, place };
+  const bottom = { side: "bottom" as const, x: clamp((vw - bubble.w) / 2, pad, vw - bubble.w - pad), y: Math.max(pad, vh - bubble.h - pad) };
+  const heightAbove = Math.max(0, Math.min(target.h, bottom.y - gap - target.y));
+  if (heightAbove > 0) return { spot: { ...target, h: heightAbove }, place: bottom };
+  const top = { ...bottom, side: "top" as const, y: pad };
+  const y = Math.max(target.y, pad + bubble.h + gap);
+  return { spot: { ...target, y, h: Math.max(0, target.y + target.h - y) }, place: top };
 }

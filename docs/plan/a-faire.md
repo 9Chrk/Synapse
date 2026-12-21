@@ -44,14 +44,14 @@ flowchart LR
         T017["✓ T-017 · UI Plugins WASM"]
     end
     subgraph V3["Vague 3 · Pixel-Perfect, Perf & Distribution (V3)"]
-        T018["T-018 · Polish UI pixel-perfect"]
+        T018["T-018 · Refonte prête pour revue"]
         T019["✓ T-019 · Accessibilité WCAG AA"]
         T020["✓ T-020 · Perf 10k notes & Cortex 3D"]
         T021["✓ T-021 · i18n FR/EN & multi-OS"]
-        T022["T-022 · Tour, Aide & Captures auto"]
+        T022["✓ T-022 · Tour, Aide & Captures auto"]
         T023["T-023 · Tests E2E & Fuzzing"]
         T024["T-024 · Distribution & Release V1/V3"]
-        T025["T-025 · i18n des écrans restants"]
+        T025["✓ T-025 · i18n des écrans restants"]
         T021 --> T025
         T018 --> T022
         T019 --> T023
@@ -68,7 +68,8 @@ flowchart LR
 
 ## En cours
 
-<!-- Aucune tâche en cours. -->
+- [~] T-018 · Décliner la DA 1.4 sur tous les écrans et vérifier les parcours de bout en bout — branche `9chrk/feat/t-018-synapse-ui` · depuis 2026-12-18 14:21
+- [~] T-023 et T-024 · Intégration de la candidate 1.0.0, contrôles natifs et distribution — branche `9chrk/feat/synapse-v1-rc`
 
 ---
 
@@ -77,8 +78,8 @@ flowchart LR
 ## Vague 3 — Finition Pixel-Perfect, Accessibilité, Performance & Distribution (V3)
 
 ### T-018 · Audit & polish Pixel-Perfect UI (16 écrans, thèmes, responsive, zéro warning build)
-- statut : à faire
-- propriétaire : —
+- statut : implémentation vérifiée sur macOS et dans Chromium headless, en attente de revue
+- propriétaire : `9chrk/feat/t-018-synapse-ui`
 - dépend de : T-002, T-003 (T-004, T-011, T-014, T-016 faits)
 - phase : 6
 - critère de fin : zéro warning au `npm --prefix app/ui run build` (warning `INEFFECTIVE_DYNAMIC_IMPORT` de `Palette.tsx` corrigé) ; les 16 écrans sont cohérents et sans défaut visuel de `720×520` à `2560×1440` en mode clair, sombre et `prefers-reduced-motion: reduce` ; zéro couleur/espacement magique hors `tokens.css` ; tests Vitest verts
@@ -94,25 +95,8 @@ flowchart LR
 
 ---
 
-### T-022 · Visite guidée (`Tour`), centre d’aide (`Howto`) & génération automatisée des captures README
-- statut : à faire
-- propriétaire : —
-- dépend de : T-018, T-021
-- phase : 7
-- critère de fin : `Tour`, `glossary.ts`, `empty.ts` et `Howto` couvrent 100 % des nouvelles fonctionnalités (auto-updater, CLI `sy` intégrée, `sy mcp`, recherche hybride, synchro Git, consolidation, batch review) ; un script reproductible génère les captures `docs/captures/*.jpg` depuis le mode démo (`dev:mock`) ; tous les tests verts
-- notes : garantit une prise en main autonome et un README visuellement impeccable
-
-**Plan d’implémentation** :
-1. **Mise à jour de l’aide intégrée (`app/ui/src/help/` & `features/tour/` & `features/howto/`)** :
-   - Mettre à jour `glossary.ts` (ajouter MCP natif, recherche hybride, consolidation, minisign/mises à jour, synchro Git), `empty.ts`, `steps.ts` et `Howto`.
-   - Vérifier que chaque `data-tour` référencé dans `steps.ts` existe bien dans le DOM (test Vitest dédié).
-2. **Script de captures automatisées (`scripts/capture-screenshots.mjs` ou équivalent)** :
-   - Démarrer `npm --prefix app/ui run dev:mock`, ouvrir les écrans clés avec Playwright en taille fixe (`1280×800`, thème cohérent) et régénérer `docs/captures/*.jpg` de façon reproductible sans données personnelles.
-
----
-
 ### T-023 · Suite E2E complète, tests adversariaux / fuzzing parsers & CI bétonnée
-- statut : à faire
+- statut : tests intégrés et vérifiés sur le poste, exécution native des trois systèmes à confirmer
 - propriétaire : —
 - dépend de : T-006, T-009, T-019 (T-008, T-011, T-012, T-020 faits)
 - phase : 7
@@ -131,7 +115,7 @@ flowchart LR
 ---
 
 ### T-025 · Migrer les écrans restants vers l'i18n FR / EN
-- statut : à faire
+- statut : fait (2026-12-10, voir `fait.md`)
 - propriétaire : —
 - dépend de : T-021
 - phase : 6
@@ -141,8 +125,8 @@ flowchart LR
 ---
 
 ### T-024 · Distribution complète (Homebrew Cask, Winget, notes de release auto) & livraison V1.0.0
-- statut : à faire
-- propriétaire : —
+- statut : candidate 1.0.0 compilée pour Mac universel. Vérification des paquets, inventaires, signatures et brouillon intégrée. Restent les identités de diffusion, les essais natifs sur trois OS, le tag, la publication et les soumissions des gestionnaires de paquets.
+- propriétaire : `9chrk/feat/synapse-v1-rc`
 - dépend de : T-003, T-022, T-023
 - phase : 7
 - critère de fin : `docs/RELEASE.md` documente la procédure complète (clés minisign, signature/notarisation Apple & Windows, publication tag) ; `.github/workflows/synapse-release.yml` extrait automatiquement les notes de version depuis `CHANGELOG.md` et publie les manifestes Homebrew Cask / Winget (ou artefacts prêts à pousser) ; `README.md`, `INSTALL.md`, `docs/ARCHITECTURE.md` et `CHANGELOG.md` sont 100 % alignés pour `v1.0.0`

@@ -1,4 +1,5 @@
 // Séquence de l'écran de démarrage : logique PURE (étapes réelles, rythme de la taille, journal).
+import { frT, type Key, type TFn } from "../i18n";
 
 export interface BootInput {
   core: boolean; // pont IPC joint
@@ -15,15 +16,16 @@ export interface BootStep {
   info: string;
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
+/** « n » suivi du libellé singulier ou pluriel (clés de dictionnaire). */
+const plural = (t: TFn, n: number, one: Key, many: Key) => t(n > 1 ? many : one, { n });
 
 /** Les vraies étapes du démarrage, dans l'ordre, dérivées de l'état du store. */
-export function bootSteps(s: BootInput): BootStep[] {
+export function bootSteps(s: BootInput, t: TFn = frT): BootStep[] {
   return [
-    { key: "core", label: "cœur joint", done: s.core, info: "" },
-    { key: "profile", label: "profil lu", done: s.vaults !== null, info: s.vaults !== null ? plural(s.vaults, "coffre", "coffres") : "" },
-    { key: "queue", label: "file chargée", done: s.ready, info: s.ready ? `${s.pendingJobs} en attente` : "" },
-    { key: "providers", label: "fournisseurs", done: s.ready, info: s.ready ? plural(s.providers, "actif", "actifs") : "" },
+    { key: "core", label: t("splash.core"), done: s.core, info: "" },
+    { key: "profile", label: t("splash.profile"), done: s.vaults !== null, info: s.vaults !== null ? plural(t, s.vaults, "splash.nVault", "splash.nVaults") : "" },
+    { key: "queue", label: t("splash.queue"), done: s.ready, info: s.ready ? t("splash.pending", { n: s.pendingJobs }) : "" },
+    { key: "providers", label: t("splash.providers"), done: s.ready, info: s.ready ? plural(t, s.providers, "splash.nActive", "splash.nActives") : "" },
   ];
 }
 

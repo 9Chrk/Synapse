@@ -13,6 +13,8 @@ import {
   hopsFrom,
   jobNode,
   labelNeighbors,
+  labelFits,
+  labelLimit,
   MAX_CORTEX_NODES,
   nodeForJob,
   placeLabels,
@@ -21,6 +23,20 @@ import {
   sparks,
 } from "./graph";
 import { shouldPauseCortex } from "./power";
+import { translate } from "../../../i18n";
+
+describe("lisibilité des étiquettes", () => {
+  it("réserve la sélection et réduit le nombre de voisins quand le panneau de détail s'ouvre", () => {
+    const bounds = { x: 12, y: 12, w: 600, h: 220 };
+    const title = { x: 40, y: 30, w: 240, h: 30 };
+    expect(labelFits({ x: 40, y: 66, w: 160, h: 20 }, bounds, [title])).toBe(true);
+    expect(labelFits({ x: 44, y: 49, w: 160, h: 20 }, bounds, [title])).toBe(false);
+    expect(labelFits({ x: 450, y: 40, w: 170, h: 20 }, bounds, [])).toBe(false);
+    expect(labelLimit(1080, 360)).toBe(4);
+    expect(labelLimit(622, 320)).toBe(2);
+    expect(labelLimit(622 - 364, 320)).toBe(0);
+  });
+});
 
 describe("anatomie", () => {
   it("mulberry32 est déterministe et dans [0, 1)", () => {
@@ -100,6 +116,16 @@ describe("graphe des notes (données d'exemple)", () => {
 });
 
 describe("étiquettes", () => {
+  it("libère le centre des scènes larges sans saut en traversant l’axe", () => {
+    const bounds = { minX: 12, maxX: 1068, minY: 12, maxY: 510 };
+    const primary = { x: 700, y: 80, w: 260, h: 30 };
+    /** Renvoie l'abscisse du milieu d'une étiquette sans collision. */
+    const center = (nx: number) => placeLabels([{ nx, ny: 320, w: 180, h: 22 }], 681, 112, primary, bounds)[0].x + 90;
+    expect(center(360)).toBeLessThan(230);
+    expect(center(720)).toBeGreaterThan(850);
+    expect(Math.abs(center(541) - center(539))).toBeLessThan(8);
+  });
+
   it("ne se chevauchent pas et restent dans le cadre", () => {
     const labels = Array.from({ length: 6 }, (_, i) => ({ nx: 400 + Math.cos(i) * 20, ny: 300 + Math.sin(i) * 20, w: 90, h: 24 }));
     const bounds = { minX: 16, maxX: 900, minY: 16, maxY: 600 };
@@ -144,7 +170,7 @@ describe("données réelles", () => {
     expect(g.nodes.length).toBe(2 + 3);
     expect(g.nodes[g.focus].label).toBe("main/cours");
     const j = job("c", "ulb", "notes", "applied");
-    expect(g.nodes[nodeForJob(g, j)].label).toBe("notes/c.md");
+    expect(g.nodes[nodeForJob(g, j)!].label).toBe("notes/c.md");
     expect(nodeForJob(g, job("zz", "main", "autre", "running"))).toBeLessThan(g.nodes.length);
   });
   it("donne un pôle « Inbox » à un coffre vide", () => {
@@ -242,6 +268,19 @@ describe("graphe réel des coffres (Option A)", () => {
       unresolved_links: 0,
     };
     const g = buildGraphFromReal(data, []);
+    const english = buildGraphFromReal(data, [], { now: nowMs, t: (key, vars) => translate("en", key, vars) });
+    const first = english.nodes.find((n) => n.notePath === "01-Cours/Algebre");
+    const source = (name: string, vault: string | null = "main") => ({ id: "ingest", vault, pipeline: "cours", source: { name } } as Job);
+    expect(nodeForJob(g, source("Algebre.pdf"))).toBe(first?.index);
+    expect(nodeForJob(g, source("gebre.pdf"))).toBeNull();
+    expect(nodeForJob(g, source("Algebre.pdf", "autre"))).toBeNull();
+    expect(nodeForJob(g, source("Algebre.pdf", null))).toBeNull();
+    const duplicate = { ...first!, index: g.nodes.length, notePath: "02-Projets/Algebre" };
+    expect(nodeForJob({ ...g, nodes: [...g.nodes, duplicate] }, source("Algebre.pdf"))).toBeNull();
+    expect(first?.edits).toBe("420 words");
+    expect(first?.sync).toBe("1 h ago");
+    expect(first?.label).toBe("Algèbre linéaire");
+    expect(english.nodes.map((n) => n.id)).toEqual(g.nodes.map((n) => n.id));
     // 3 notes réelles (zéro nœud synthétique), dont 2 promues en pôles de dossier
     expect(g.nodes.length).toBe(3);
     const hubs = g.nodes.filter((n) => n.isHub);
@@ -250,6 +289,7 @@ describe("graphe réel des coffres (Option A)", () => {
     expect(new Set(hubs.map((h) => Math.sign(h.pos.x)))).toEqual(new Set([-1, 1]));
     const algebre = g.nodes.find((n) => n.notePath === "01-Cours/Algebre");
     const cortex = g.nodes.find((n) => n.notePath === "02-Projets/Cortex");
+    const matrices = g.nodes.find((n) => n.notePath === "01-Cours/Matrices");
     expect(algebre?.vaultId).toBe("main");
     expect(algebre?.real).toBe(true);
     expect(algebre?.inCount).toBe(1);
@@ -263,8 +303,22 @@ describe("graphe réel des coffres (Option A)", () => {
     expect(activity[12]).toBeGreaterThan(0.06);
     expect(activity[10]).toBe(0.06);
     expect(algebre!.spark[12]).toBe(0.06);
-    // Le vrai wikilink Algèbre <-> Cortex existe dans le graphe.
+    // L'inspecteur réunit le lien entrant depuis Matrices et le lien sortant vers Cortex.
     expect(algebre!.neighbors.has(cortex!.index)).toBe(true);
+    expect(algebre!.links).toEqual(new Set([matrices!.index, cortex!.index]));
+    expect(cortex!.links).toEqual(new Set([algebre!.index]));
+    expect(matrices!.links).toEqual(new Set([algebre!.index]));
+    // Les liens répétés, réflexifs ou sans cible visible ne créent aucun voisin supplémentaire.
+    const [outgoing, incoming] = data.edges;
+    const repeated = buildGraphFromReal({ ...data, edges: [
+      outgoing, incoming, outgoing,
+      { ...outgoing, to: outgoing.from },
+      { ...incoming, to: "main::Absente" },
+    ] }, []);
+    expect(repeated.nodes.map((n) => n.links)).toEqual(g.nodes.map((n) => n.links));
+    const withoutLinks = buildGraphFromReal({ ...data, edges: [] }, []);
+    expect(withoutLinks.edges.length).toBeGreaterThan(0);
+    expect(withoutLinks.nodes.every((n) => n.links?.size === 0)).toBe(true);
   });
 });
 
@@ -312,7 +366,7 @@ describe("LOD automatique et sobriété énergétique", () => {
     expect(lod.data.nodes.length).toBeLessThanOrEqual(MAX_CORTEX_NODES);
     expect(lod.clusterCounts.size).toBe(12);
 
-    const g = buildGraphFromReal(big, [], Date.now(), 20261126, MAX_CORTEX_NODES);
+    const g = buildGraphFromReal(big, [], { maxNodes: MAX_CORTEX_NODES });
     expect(g.lodApplied).toBe(true);
     expect(g.originalNodeCount).toBe(2500);
     expect(g.nodes.length).toBeLessThanOrEqual(MAX_CORTEX_NODES);

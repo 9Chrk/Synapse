@@ -7,6 +7,9 @@ use std::sync::Mutex as StdMutex;
 use sy_types::actions::ActionKind;
 use sy_types::provider::Caps;
 
+#[path = "review_tests.rs"]
+mod review_tests;
+
 /// Fournisseur simulé : enregistre chaque requête et renvoie `reply`.
 pub struct Mock {
     pub id: String,
@@ -485,6 +488,38 @@ fn approval_rejects_old_revision_and_losing_review_cannot_change_the_plan() {
     assert_eq!(env.e.plan_of(&job.id).unwrap(), Some(latest));
 }
 
+/// Aucun bouton de la revue ne doit accepter silencieusement une nouvelle proposition.
+#[test]
+fn review_batch_keeps_only_the_confirmed_revisions() {
+    let env = env("review", "");
+    env.e.set_provider_override("cloud", Mock::new("cloud", ProviderKind::Api, distill_reply("01-Cours")));
+    let job = drop_file(&env, "lot.md", "un document pour le lot");
+    env.e.run_until_idle(10).unwrap();
+    let (_, mut latest, _, old_revision) = env.e.review_snapshot(&job.id).unwrap();
+    let old_bytes = env.e.queue.get_artifact(&job.id, "plan").unwrap().unwrap();
+    latest.rationale = "autre proposition".into();
+    env.e.queue.put_json(&job.id, "plan", &latest).unwrap();
+
+    let ids = vec![job.id.clone()];
+    let stale = BTreeMap::from([(job.id.clone(), old_revision.clone())]);
+    assert!(matches!(env.e.queue.reject_review_checked(&job.id, Some(&old_bytes)), Err(SyError::Conflict(_))));
+    assert!(matches!(env.e.reject_revision(&job.id, Some(&old_revision)), Err(SyError::Conflict(_))));
+    for action in [ReviewAction::Approve, ReviewAction::SendToInbox, ReviewAction::Reject] {
+        for revisions in [&stale, &BTreeMap::new()] {
+            let report = env.e.batch_review_checked(&ids, action, Some(revisions)).unwrap();
+            assert_eq!(report.conflicts, ids);
+            assert!(report.succeeded.is_empty() && report.errors.is_empty());
+        }
+    }
+    assert_eq!(env.e.queue.get(&job.id).unwrap().unwrap().state, JobState::NeedsReview);
+    assert!(env.e.queue.undo_for_job(&job.id).unwrap().is_empty());
+    let revision = env.e.review_snapshot(&job.id).unwrap().3;
+    let confirmed = BTreeMap::from([(job.id.clone(), revision)]);
+    let report = env.e.batch_review_checked(&ids, ReviewAction::Reject, Some(&confirmed)).unwrap();
+    assert_eq!(report.succeeded, ids);
+    assert_eq!(env.e.queue.get(&job.id).unwrap().unwrap().state, JobState::Cancelled);
+}
+
 #[test]
 fn chat_export_splits_into_jobs() {
     let env = env("auto", "");
@@ -823,6 +858,19 @@ fn history_lists_applied_job_with_diff_and_obsidian_url() {
         assert!(env.e.history_diff(&j.id, bad).is_err(), "{bad}");
     }
     assert!(env.e.obsidian_url_for("job-inconnu", "01-Cours/Sous-groupes.md").is_err());
+}
+
+/// Le filtre des fichiers ignorés repose sur les mêmes données que l'historique complet.
+#[test]
+fn history_includes_skipped_sources_without_inventing_writes() {
+    let env = env("review", "");
+    let (j, _) = env.e.submit_text("Annexe", "Contenu", None, None).unwrap();
+    env.e.queue.set_state(&j.id, JobState::Skipped, Some("ignoré par la règle")).unwrap();
+    let h = env.e.history(50).unwrap();
+    assert_eq!(h[0].job_id, j.id);
+    assert_eq!(h[0].state, JobState::Skipped);
+    assert_eq!(h[0].last_error.as_deref(), Some("ignoré par la règle"));
+    assert!(h[0].files.is_empty());
 }
 
 #[test]
@@ -1236,6 +1284,7 @@ fn surcharge_llm_du_coffre_appliquee_au_job() {
 
 mod capture;
 mod cours;
+mod onboarding;
 mod retry_tools;
 mod thermal;
 mod tray;

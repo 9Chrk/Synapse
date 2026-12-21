@@ -2,22 +2,14 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import "./design/tokens.css";
 import "./design/app.css";
-import "./design/liquid-glass.css";
 import { App } from "./App";
 import { SyProvider } from "./store";
 import { isTauri } from "./ipc/api";
 import { applyPlatformClass } from "./platform";
-import { applyLiquidGlass, readLiquidGlass } from "./design/material";
+import { initAppearance } from "./design/appearance";
 
-// L'app est sombre uniquement : on oublie un éventuel ancien choix de thème.
-try {
-  localStorage.removeItem("sy.theme");
-} catch {
-  /* stockage indisponible */
-}
-
+initAppearance();
 applyPlatformClass(document.documentElement, navigator.userAgent, isTauri());
-applyLiquidGlass(readLiquidGlass());
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

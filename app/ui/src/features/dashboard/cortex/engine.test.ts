@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Vector3 } from "three";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import type { CortexGraphData } from "../../../ipc/api";
 import { buildDust } from "./anatomy";
-import { buildGraphFromReal } from "./graph";
+import { buildGraphFromReal, cortexFromVaults } from "./graph";
+import { Cortex } from "./Cortex";
 
 const spy = vi.hoisted(() => ({
   renderers: [] as {
@@ -12,8 +16,10 @@ const spy = vi.hoisted(() => ({
     forceContextLoss: ReturnType<typeof vi.fn>;
     renderLists: { dispose: ReturnType<typeof vi.fn> };
     setPixelRatio: ReturnType<typeof vi.fn>;
+    setSize: ReturnType<typeof vi.fn>;
   }[],
   controls: [] as {
+    camera: import("three").PerspectiveCamera;
     addEventListener: ReturnType<typeof vi.fn>;
     removeEventListener: ReturnType<typeof vi.fn>;
     dispose: ReturnType<typeof vi.fn>;
@@ -112,15 +118,7 @@ vi.mock("three", async (importOriginal) => {
 
 vi.mock("three/examples/jsm/controls/OrbitControls.js", () => ({
   OrbitControls: class {
-    target = {
-      x: 0,
-      y: 0,
-      z: 0,
-      copy: vi.fn(),
-      fromArray: vi.fn(),
-      set: vi.fn(),
-      distanceTo: () => 0,
-    };
+    target = new Vector3();
     enableDamping = true;
     dampingFactor = 0.055;
     rotateSpeed = 0.65;
@@ -134,7 +132,7 @@ vi.mock("three/examples/jsm/controls/OrbitControls.js", () => ({
     addEventListener = vi.fn();
     removeEventListener = vi.fn();
     dispose = vi.fn();
-    constructor() {
+    constructor(readonly camera: import("three").PerspectiveCamera) {
       spy.controls.push(this);
     }
   },
@@ -164,8 +162,9 @@ function makeOverlay(): Overlay {
   };
 }
 
-function tinyRealGraph(withEdges = true) {
-  const data: CortexGraphData = {
+/** Jeu de données minimal pour ajouter ou retirer une note entre deux lectures. */
+function tinyData(withEdges = true): CortexGraphData {
+  return {
     vaults: [{ id: "main", name: "Main", path: "~/Main", note_count: 2 }],
     nodes: [
       {
@@ -207,7 +206,11 @@ function tinyRealGraph(withEdges = true) {
     ambiguous_links: 0,
     unresolved_links: 0,
   };
-  return buildGraphFromReal(data, []);
+}
+
+/** Place les notes avec les mêmes règles que dans le tableau de bord. */
+function tinyRealGraph(withEdges = true) {
+  return buildGraphFromReal(tinyData(withEdges), []);
 }
 
 describe("Cortex WebGL engine (pause & dispose)", () => {
@@ -217,6 +220,8 @@ describe("Cortex WebGL engine (pause & dispose)", () => {
   let origCancelRaf: typeof globalThis.cancelAnimationFrame;
   let rafCalls: number;
   let cancelledRafs: number[];
+  let resize: (width: number, height: number) => void;
+  let intersect: (visible: boolean) => void;
 
   beforeEach(() => {
     spy.renderers.length = 0;
@@ -233,11 +238,17 @@ describe("Cortex WebGL engine (pause & dispose)", () => {
     origCancelRaf = globalThis.cancelAnimationFrame;
 
     globalThis.ResizeObserver = class {
+      constructor(notify: ResizeObserverCallback) {
+        resize = (width, height) => notify([{ contentRect: new DOMRect(0, 0, width, height) } as ResizeObserverEntry], this);
+      }
       observe = vi.fn();
       disconnect = vi.fn();
       unobserve = vi.fn();
     };
     globalThis.IntersectionObserver = class {
+      constructor(notify: IntersectionObserverCallback) {
+        intersect = (isIntersecting) => notify([{ isIntersecting } as IntersectionObserverEntry], this as unknown as IntersectionObserver);
+      }
       observe = vi.fn();
       disconnect = vi.fn();
       unobserve = vi.fn();
@@ -260,6 +271,129 @@ describe("Cortex WebGL engine (pause & dispose)", () => {
     globalThis.requestAnimationFrame = origRaf;
     globalThis.cancelAnimationFrame = origCancelRaf;
     Object.defineProperty(document, "hidden", { value: false, configurable: true });
+  });
+
+  it("conserve le contexte et la caméra, et regroupe les nouvelles données hors champ", async () => {
+    vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+    vi.stubGlobal("matchMedia", () => ({ matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() }));
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const data = cortexFromVaults([], []);
+    /** Émet une nouvelle version du même coffre. */
+    const render = async (realGraph: CortexGraphData) => {
+      await act(async () => root.render(createElement(Cortex, { data, realGraph, jobs: [] })));
+    };
+    try {
+      await render(tinyData(false));
+      const { domElement, dispose, forceContextLoss, setSize } = spy.renderers[0];
+      expect(host.querySelector("canvas")).toBe(domElement);
+      const initial = spy.controls[0].camera.position.clone();
+      await act(async () => host.querySelector<HTMLElement>('[data-icon="plus"]')!.closest("button")!.click());
+      const zoomed = spy.controls[0].camera.position.clone();
+      expect(zoomed.equals(initial)).toBe(false);
+      await render(tinyData());
+      expect(spy.controls).toHaveLength(2);
+      expect(spy.controls[1].camera.position.equals(zoomed)).toBe(true);
+      await act(async () => intersect(false));
+      await render(tinyData(false));
+      const latest = tinyData();
+      latest.nodes[0].title = "Version finale";
+      await render(latest);
+      expect(spy.controls).toHaveLength(2);
+      await act(async () => intersect(true));
+      expect(spy.controls).toHaveLength(3);
+      expect(spy.controls[2].camera.position.equals(zoomed)).toBe(true);
+      expect(host.querySelector(".cx-primary")?.textContent).toContain("Version finale");
+      expect(host.querySelector("canvas")).toBe(domElement);
+      expect(spy.renderers).toHaveLength(1);
+      expect(setSize).toHaveBeenCalledOnce();
+      expect(dispose).not.toHaveBeenCalled();
+      expect(forceContextLoss).not.toHaveBeenCalled();
+    } finally {
+      await act(async () => root.unmount());
+      host.remove();
+      vi.unstubAllGlobals();
+    }
+    expect(spy.renderers[0].dispose).toHaveBeenCalledOnce();
+    expect(spy.renderers[0].forceContextLoss).toHaveBeenCalledOnce();
+  });
+
+  it("ne redimensionne et ne dessine que si nécessaire, y compris au retour en mode sobre", () => {
+    const host = document.createElement("div");
+    let width = 800;
+    Object.defineProperty(host, "clientWidth", { get: () => width });
+    Object.defineProperty(host, "clientHeight", { value: 600 });
+    const engine = createCortex(host, tinyRealGraph(false), buildDust(7, 0.2), makeOverlay(), {
+      reducedMotion: false, onFocus: vi.fn(), onToggleInspector: vi.fn(), rightInset: () => 0,
+    });
+    try {
+      const renderer = spy.renderers[0];
+      renderer.render.mockClear();
+      renderer.setSize.mockClear();
+      renderer.setPixelRatio.mockClear();
+      resize(800, 600);
+      expect(renderer.render).not.toHaveBeenCalled();
+      width = 900;
+      resize(900, 600);
+      expect(renderer.setSize).toHaveBeenCalledExactlyOnceWith(900, 600, false);
+      expect(renderer.setPixelRatio).not.toHaveBeenCalled();
+      expect(renderer.render).toHaveBeenCalledOnce();
+      intersect(false);
+      const before = rafCalls;
+      width = 960;
+      resize(960, 600);
+      engine.setPowerSave(true);
+      engine.kick();
+      expect(renderer.setSize).toHaveBeenCalledOnce();
+      expect(renderer.render).toHaveBeenCalledOnce();
+      expect(rafCalls).toBe(before);
+      intersect(true);
+      expect(renderer.setSize).toHaveBeenLastCalledWith(960, 600, false);
+      expect(renderer.render).toHaveBeenCalledTimes(2);
+      expect(rafCalls).toBe(before);
+      engine.setActive(false);
+      engine.setPowerSave(false);
+      expect(renderer.render).toHaveBeenCalledTimes(2);
+      engine.setActive(true);
+      expect(rafCalls).toBe(before + 1);
+      expect(spy.renderers).toHaveLength(1);
+    } finally { engine.dispose(); }
+  });
+
+  it("laisse défiler l’accueil, réserve le pincement au graphe et borne le zoom sans animation", () => {
+    const host = document.createElement("div");
+    Object.defineProperty(host, "clientWidth", { value: 800 });
+    Object.defineProperty(host, "clientHeight", { value: 600 });
+    const engine = createCortex(host, tinyRealGraph(true), buildDust(7, 0.2), makeOverlay(), {
+      reducedMotion: true, onFocus: vi.fn(), onToggleInspector: vi.fn(), rightInset: () => 0,
+    });
+    try {
+      const canvas = spy.renderers[0].domElement;
+      const orbit = vi.fn((event: Event) => event.preventDefault());
+      canvas.addEventListener("wheel", orbit);
+      /** Simule l'écouteur de zoom non passif de Three. */
+      const wheel = (opts: WheelEventInit) => canvas.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ...opts }));
+      expect(wheel({})).toBe(true);
+      expect(orbit).not.toHaveBeenCalled();
+      expect(wheel({ ctrlKey: true })).toBe(false);
+      expect(wheel({ metaKey: true })).toBe(false);
+      const initial = engine.getView();
+      /** Distance entre le point visé et la caméra. */
+      const distance = () => new Vector3(...engine.getView().position).distanceTo(new Vector3(...engine.getView().target));
+      for (let i = 0; i < 10; i++) engine.zoom(1);
+      expect(distance()).toBeCloseTo(1.65);
+      for (let i = 0; i < 10; i++) engine.zoom(-1);
+      expect(distance()).toBeCloseTo(7.8);
+      engine.resetView();
+      expect(engine.getView()).toEqual(initial);
+      engine.setReducedMotion(false);
+      engine.zoom(1);
+      engine.setPowerSave(true);
+      expect(distance()).toBeLessThan(4);
+      engine.resetView();
+      expect(engine.getView()).toEqual(initial);
+    } finally { engine.dispose(); }
   });
 
   it("met en pause la boucle RAF sur document.hidden et setPowerSave, puis libère toutes les ressources WebGL au démontage", () => {

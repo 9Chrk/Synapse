@@ -1,6 +1,28 @@
-// Dictionnaire de référence (français). Toute clé ajoutée ici doit exister dans `en.ts` :
+import { common } from "./screens/common";
+import { shell } from "./screens/shell";
+import { vaults } from "./screens/vaults";
+import { review } from "./screens/review";
+import { drop } from "./screens/drop";
+import { home } from "./screens/home";
+import { cortex } from "./screens/cortex";
+import { llm } from "./screens/llm";
+import { settings } from "./screens/settings";
+import { search } from "./screens/search";
+import { routing } from "./screens/routing";
+import { history } from "./screens/history";
+import { watch } from "./screens/watch";
+import { machine } from "./screens/machine";
+import { queue } from "./screens/queue";
+import { audit } from "./screens/audit";
+import { notif } from "./screens/notif";
+import { splash } from "./screens/splash";
+import { recovery } from "./screens/recovery";
+import { onb } from "./screens/onb";
+import { updates } from "./screens/updates";
+// Dictionnaire de référence (français). Les textes propres à un écran vivent dans `screens/<écran>.ts`. Toute clé ajoutée ici doit exister dans `en.ts` :
 // TypeScript le vérifie (`Dict`), et `i18n.test.ts` contrôle aussi les variables `{x}`.
-export const fr = {
+/** Textes de la coquille, de la navigation, de la Palette et des mises à jour (socle T-021). */
+export const frCore = {
   // Navigation : une entrée par écran de `nav.ts` (libellé + phrase d'en-tête).
   "nav.home": "Accueil",
   "nav.home.blurb": "Ton cerveau de notes et l'activité en direct.",
@@ -70,10 +92,12 @@ export const fr = {
   "palette.appearance": "Apparence",
   "palette.history": "Historique",
   "palette.key": "Touche {key}",
-  "palette.liquidOn": "Activer Liquid Glass (Apple)",
-  "palette.liquidOff": "Désactiver Liquid Glass (Apple)",
+  "palette.light": "Passer au thème clair",
+  "palette.dark": "Passer au thème sombre",
   "palette.pauseAll": "Mettre tout en pause",
   "palette.resumeAll": "Reprendre tout",
+  "palette.undoWarning": "Les écritures de tous les coffres sur la dernière heure seront annulées. Les fichiers modifiés depuis seront préservés et signalés.",
+  "palette.confirmUndo": "Confirmer l’annulation",
   "palette.undoHour": "Annuler les écritures de la dernière heure",
   "palette.refresh": "Rafraîchir",
   "palette.kb.palette": "Ouvrir la palette de commandes",
@@ -101,7 +125,7 @@ export const fr = {
   // Mises à jour (T-003).
   "updates.title": "Mises à jour",
   "updates.intro":
-    "Synapse interroge uniquement les releases GitHub du projet, en HTTPS. L'installeur n'est ouvert qu'après vérification de sa signature. Chaque requête apparaît dans Audit.",
+    "Synapse consulte les versions publiées sur GitHub en HTTPS et vérifie la signature des fichiers téléchargés. Chaque requête apparaît dans le journal réseau.",
   "updates.auto": "Vérifier automatiquement",
   "updates.autoHint": "Au plus toutes les 12 h, jamais bloquant hors ligne.",
   "updates.autoLabel": "Vérifier automatiquement les mises à jour",
@@ -109,10 +133,37 @@ export const fr = {
   "updates.autoOff": "Vérification automatique coupée.",
   "updates.checkNow": "Vérifier maintenant",
   "updates.checking": "Vérification…",
-  "updates.install": "Mettre à jour et relancer",
+  "updates.install": "Ouvrir l’installeur",
   "updates.installing": "Téléchargement et vérification…",
   "updates.retry": "Réessayer",
   "updates.later": "Plus tard",
   "updates.hideLabel": "Masquer jusqu'au prochain démarrage",
   "updates.available": "est disponible",
 } as const;
+
+/** Dictionnaire complet : socle puis dictionnaires d'écran (`screens/`). */
+export const fr = {
+  ...frCore,
+  ...common.fr,
+  ...shell.fr,
+  ...vaults.fr,
+  ...review.fr,
+  ...drop.fr,
+  ...home.fr,
+  ...cortex.fr,
+  ...llm.fr,
+  ...settings.fr,
+  ...search.fr,
+  ...routing.fr,
+  ...history.fr,
+  ...watch.fr,
+  ...machine.fr,
+  ...queue.fr,
+  ...audit.fr,
+  ...notif.fr,
+  ...splash.fr,
+  ...recovery.fr,
+  ...onb.fr,
+  ...updates.fr,
+  // @screens-fr
+};

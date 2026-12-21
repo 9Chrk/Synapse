@@ -1,7 +1,30 @@
+import type { frCore } from "./fr";
 import type { Dict } from "./index";
+import { common } from "./screens/common";
+import { shell } from "./screens/shell";
+import { vaults } from "./screens/vaults";
+import { review } from "./screens/review";
+import { drop } from "./screens/drop";
+import { home } from "./screens/home";
+import { cortex } from "./screens/cortex";
+import { llm } from "./screens/llm";
+import { settings } from "./screens/settings";
+import { search } from "./screens/search";
+import { routing } from "./screens/routing";
+import { history } from "./screens/history";
+import { watch } from "./screens/watch";
+import { machine } from "./screens/machine";
+import { queue } from "./screens/queue";
+import { audit } from "./screens/audit";
+import { notif } from "./screens/notif";
+import { splash } from "./screens/splash";
+import { recovery } from "./screens/recovery";
+import { onb } from "./screens/onb";
+import { updates } from "./screens/updates";
 
 // Traduction anglaise : `Dict` impose exactement les clés de `fr.ts` (ni manque, ni surplus).
-export const en: Dict = {
+/** Traduction du socle (`frCore`). */
+const core: { [K in keyof typeof frCore]: string } = {
   "nav.home": "Home",
   "nav.home.blurb": "Your note brain and live activity.",
   "nav.search": "Search",
@@ -68,10 +91,12 @@ export const en: Dict = {
   "palette.appearance": "Appearance",
   "palette.history": "History",
   "palette.key": "Key {key}",
-  "palette.liquidOn": "Enable Liquid Glass (Apple)",
-  "palette.liquidOff": "Disable Liquid Glass (Apple)",
+  "palette.light": "Use light theme",
+  "palette.dark": "Use dark theme",
   "palette.pauseAll": "Pause everything",
   "palette.resumeAll": "Resume everything",
+  "palette.undoWarning": "This will undo writes to all vaults from the last hour. Files modified since then will be kept and reported.",
+  "palette.confirmUndo": "Confirm undo",
   "palette.undoHour": "Undo the writes of the last hour",
   "palette.refresh": "Refresh",
   "palette.kb.palette": "Open the command palette",
@@ -97,7 +122,7 @@ export const en: Dict = {
 
   "updates.title": "Updates",
   "updates.intro":
-    "Synapse only queries the project's GitHub releases, over HTTPS. The installer is opened only after its signature is verified. Every request shows up in Security.",
+    "Synapse checks GitHub releases over HTTPS and verifies the signature of downloaded files. Every request appears in the network log.",
   "updates.auto": "Check automatically",
   "updates.autoHint": "At most every 12 h, never blocking when offline.",
   "updates.autoLabel": "Check for updates automatically",
@@ -105,10 +130,37 @@ export const en: Dict = {
   "updates.autoOff": "Automatic check disabled.",
   "updates.checkNow": "Check now",
   "updates.checking": "Checking…",
-  "updates.install": "Update and restart",
+  "updates.install": "Open installer",
   "updates.installing": "Downloading and verifying…",
   "updates.retry": "Retry",
   "updates.later": "Later",
   "updates.hideLabel": "Hide until next launch",
   "updates.available": "is available",
+};
+
+/** Dictionnaire complet : socle puis dictionnaires d'écran (`screens/`). */
+export const en: Dict = {
+  ...core,
+  ...common.en,
+  ...shell.en,
+  ...vaults.en,
+  ...review.en,
+  ...drop.en,
+  ...home.en,
+  ...cortex.en,
+  ...llm.en,
+  ...settings.en,
+  ...search.en,
+  ...routing.en,
+  ...history.en,
+  ...watch.en,
+  ...machine.en,
+  ...queue.en,
+  ...audit.en,
+  ...notif.en,
+  ...splash.en,
+  ...recovery.en,
+  ...onb.en,
+  ...updates.en,
+  // @screens-en
 };

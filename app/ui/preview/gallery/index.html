@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="fr" data-tone="dark" data-size="1440"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src @JSHASH@; style-src @CSSHASH@; img-src data:; font-src data:; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="dark light">
+<title>Visite de Synapse</title><link rel="icon" href="@LOGO@"><style>@CSS@</style></head>
+<body>
+<header>
+<div class="brand"><img src="@LOGO@" alt="">Synapse <span>Visite de l’application</span></div>
+<div class="settings">
+<div class="segment" role="group" aria-label="Format de la fenêtre">
+<button data-width="1440" title="1440 × 900" aria-label="Grand écran" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M12 17v4M8 21h8"/></svg><span>Grand écran</span></button>
+<button data-width="720" title="720 × 520" aria-label="Compact" aria-pressed="false"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 4v16"/></svg><span>Compact</span></button>
+</div>
+<button id="tone" aria-label="Passer au thème clair"><svg class="sun" aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42m0-14.14-1.42 1.42m-11.3 11.3-1.42 1.42"/></svg><svg class="moon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 14A9 9 0 0 1 10 4a9 9 0 1 0 10 10Z"/></svg><span>Clair</span></button>
+</div>
+</header>
+<main><button aria-label="Voir la capture en taille réelle" id="open"><img id="shot" alt="Accueil de Synapse"><span><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="m15 15 6 6M10 7v6M7 10h6"/></svg></span></button></main>
+<div class="foot">
+<nav id="progress" aria-label="Accès direct aux écrans"></nav>
+<footer><div class="left"><label class="pick"><span id="current">01 / 17</span><select id="page" aria-label="Choisir un écran"></select><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg></label>
+<p id="info" aria-live="polite"></p></div>
+<div class="arrows"><button id="prev" title="Écran précédent" aria-label="Écran précédent"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7 7-7-7 7-7"/></svg></button>
+<button id="next" aria-label="Écran suivant"><span id="nextLabel">Suivant</span><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12h16m-7-7 7 7-7 7"/></svg></button></div></footer>
+<div class="meta"><span>Synapse @VERSION@ · Captures sur données fictives</span><span>← → Parcourir · Cliquer pour agrandir</span></div>
+</div>
+<dialog id="detail" aria-labelledby="zoomTitle"><header><span id="zoomTitle"></span><button id="close" autofocus>Fermer <svg aria-hidden="true" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header><div><img id="zoom" alt=""></div></dialog>
+<noscript>Ouvre cette visite dans ton navigateur avec JavaScript activé. Toutes les captures sont incluses dans ce fichier.</noscript>
+<script id="pages" type="application/json">@PAGES@</script>
+<script id="images" type="application/json">@SHOTS@</script>
+<script>@JS@</script>
+</body></html>

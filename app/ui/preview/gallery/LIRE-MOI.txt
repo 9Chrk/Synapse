@@ -1,0 +1,43 @@
+SYNAPSE    /    Découverte hors ligne
+
+Décompresse cette archive sur ton ordinateur. Ouvre ensuite Synapse-demo.html
+dans ton navigateur. Aucune installation ni connexion n’est nécessaire.
+
+Tout se passe dans une démo avec des documents fictifs. Ne saisis aucune
+donnée personnelle. Les modifications disparaissent au rechargement.
+
+Pour une première visite
+
+1. Dans Rechercher, saisis « groupes » et ouvre une note.
+2. Dans À réviser, compare les propositions à leur destination.
+   Choisis Tout sélectionner, puis Approuver la sélection.
+   Lis la confirmation avant de valider ou d’annuler.
+3. Dans Déposer, clique sur Essayer un exemple. Le document est simulé.
+4. Le bouton Recommencer restaure les exemples de départ.
+
+Dans le bandeau, choisis Premier démarrage pour découvrir la configuration
+et essayer le sélecteur de dossier fictif. Tu peux aussi passer en anglais.
+
+Pour voir les écrans sans suivre le parcours, ouvre Synapse-visite.html.
+Les commandes en haut permettent de changer de thème et de taille de fenêtre.
+
+Ces deux fichiers servent à explorer Synapse. Pour travailler sur tes
+propres documents, il faudra l'application de bureau.
+
+---
+
+SYNAPSE    /    Offline preview
+
+Extract the archive on your computer, then open Synapse-demo.html in a
+desktop browser. No installation or internet connection is required.
+
+The demo uses sample documents. Do not enter personal information.
+Reloading the page clears your changes.
+
+Choose Premier démarrage at the top and select EN to try the setup in English.
+With sample vaults, use Réglages, then select English to change the language.
+Search for “groupes”, review the proposed notes or import a sample.
+Restart restores the original data.
+
+Open Synapse-visite.html for the French gallery of all 17 screens
+in light and dark themes at two window sizes.

@@ -77,7 +77,7 @@ describe("libellés et tons", () => {
     expect(loadTone(90)).toBe("danger");
   });
   it("niveaux thermiques en français", () => {
-    expect(LEVEL.critical).toMatchObject({ label: "Critique", tone: "danger" });
+    expect(LEVEL.critical).toMatchObject({ label: "machine.levelCritical", tone: "danger" });
     expect(LEVEL.unknown.tone).toBe("muted");
   });
   it("alimentation", () => {

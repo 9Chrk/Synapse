@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="fr" data-theme="dark">
+<head>
+<meta charset="UTF-8"><meta http-equiv="Content-Security-Policy" content="@CSP@">
+<meta name="viewport" content="width=device-width, initial-scale=1"><title>Synapse · Démo hors ligne</title>
+<link rel="icon" href="@ICON@">
+<style>
+@font-face{font-family:Geist;src:url(data:font/woff2;base64,@FONT@) format("woff2");font-weight:100 900;font-display:swap}
+:root{color-scheme:dark;--bg:#101014;--ink:#f5f5f8;--dim:#b3b3bd;--line:#303038;--button:#1b1b20;--hover:#28282f;--accent:#b4a0ff}
+:root[data-theme=light]{color-scheme:light;--bg:#f4f4f7;--ink:#16161a;--dim:#565661;--line:#d5d5dd;--button:#fff;--hover:#eaeaf0;--accent:#583bcc}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);height:100vh;height:100dvh;font:13px/1.35 Geist,system-ui,sans-serif;display:flex;flex-direction:column;margin:0}
+header,.status,.actions,button,label{display:flex;align-items:center}
+header{flex:none;padding:7px 16px 7px 22px;gap:12px;min-height:44px;border-bottom:1px solid var(--line);justify-content:space-between}
+.status{gap:10px;font-weight:560}
+.status::before{content:"";width:7px;height:7px;background:var(--accent);border-radius:50%;box-shadow:0 0 0 4px color-mix(in srgb,var(--accent) 10%,transparent)}
+.status small{border-left:1px solid var(--line);padding-left:12px;margin-left:2px;color:var(--dim);font-size:12px;font-weight:400}
+button,select{color:inherit;font:inherit;font-size:12px;font-weight:500;cursor:pointer;background:var(--button);border-radius:6px;border:1px solid var(--line);min-height:30px}
+button:focus-visible,select:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:hover,select:hover{background:var(--hover)}
+button{padding:5px 10px;gap:7px}
+label{position:relative}
+select{appearance:none;padding:5px 28px 5px 10px}
+svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+label svg{position:absolute;pointer-events:none;right:9px}
+.actions{gap:7px}
+main{flex:1;min-height:0;overflow:auto}
+iframe{display:block;width:100%;height:100%;min-height:520px;min-width:720px;border:0}
+@media(max-width:850px){.status small{display:none}}
+@media(max-width:560px){button span{display:none}header{padding:6px 9px 6px 14px;gap:6px}.status{gap:6px;font-size:12px}button{padding:5px 7px}}
+</style>
+</head>
+<body>
+<header>
+  <div class="status">
+    <span data-en="Offline demo">Démo hors ligne</span>
+    <small data-en="All actions are simulated. Nothing is saved.">Les actions sont simulées. Rien n’est enregistré.</small>
+  </div>
+  <div class="actions">
+    <label>
+      <select id="scenario" aria-label="Choisir le point de départ">
+        <option value="example" data-en="Sample vaults">Coffres d’exemple</option>
+        <option value="first" data-en="First launch">Premier démarrage</option>
+      </select>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+    </label>
+    <button id="restart" title="Recommencer la démonstration" aria-label="Recommencer la démonstration">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11a9 9 0 1 1 3 8M3 5v6h6"/></svg>
+      <span data-en="Restart">Recommencer</span>
+    </button>
+  </div>
+</header>
+<main id="holder"><noscript>Pour interagir avec cette démonstration, active JavaScript dans ton navigateur. Aucune connexion n’est nécessaire.</noscript></main>
+<script type="application/octet-stream" id="content">@CONTENT@</script>
+<script>@JS@</script>
+</body></html>

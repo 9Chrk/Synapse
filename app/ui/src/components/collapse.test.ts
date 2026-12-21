@@ -55,11 +55,3 @@ describe("replis mémorisés", () => {
     expect(visiblePages(pages, false, "machine", false).map((p) => p.id)).toEqual(["settings"]);
   });
 });
-
-import { tickerDuration } from "./Live";
-describe("ticker", () => {
-  it("lent : au moins 90 s, ~14 s par entrée", () => {
-    expect(tickerDuration(0)).toBe(90);
-    expect(tickerDuration(14)).toBe(196);
-  });
-});

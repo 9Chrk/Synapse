@@ -43,10 +43,10 @@ const qa = (sel: string) => [...host.querySelectorAll<HTMLElement>(sel)];
 const byText = (sel: string, text: string) => qa(sel).find((e) => e.textContent?.includes(text));
 const click = (el: HTMLElement | undefined | null) => act(async () => { el!.click(); });
 
-async function mount(n = 320, feed: unknown[] = []) {
+async function mount(n = 320, feed: unknown[] = [], counts = {}, globalPaused = false) {
   const jobs = makeFailedJobs(n);
   const fb = fakeBackend(jobs);
-  sy.cur = { b: fb.b, status: { failed_open: n, notif_seen_at: null, vaults: [], providers: [] }, jobs: [], feed };
+  sy.cur = { b: fb.b, globalPaused, status: { counts, failed_open: n, notif_seen_at: null, vaults: [], providers: [] }, jobs: [], feed };
   await act(async () => {
     root.render(
       <NotificationsProvider>
@@ -138,6 +138,32 @@ describe("<NotificationCenter>", () => {
     expect(heads[1].getAttribute("aria-expanded")).toBe("true");
   });
 
+  it("montre la cause avant dépliage et garde Tab dans le dialogue", async () => {
+    await mount(1);
+    await click(q("#opener"));
+    const dialog = q('[role="dialog"]')!;
+    expect(dialog.getAttribute("aria-modal")).toBe("true");
+    expect(q(".nc-cause")?.textContent?.length).toBeGreaterThan(0);
+    expect(qa("[data-nc-row]")).toHaveLength(0);
+    const buttons = qa('.nc button').filter((el) => !(el as HTMLButtonElement).disabled && el.tabIndex >= 0);
+    const first = buttons[0];
+    const last = buttons[buttons.length - 1];
+    last.focus();
+    await act(async () => { last.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true })); });
+    expect(document.activeElement).toBe(first);
+    expect(q(".nc-x")?.getAttribute("title")).toBe("Fermer");
+  });
+
+  it("signale une copie impossible au lieu d’annoncer un faux succès", async () => {
+    await mount(1);
+    await click(q("#opener"));
+    await click(qa("[data-nc-head]")[0]);
+    await click(q(".nc-detailbtn"));
+    await click(byText(".nc-detail button", "Copier"));
+    expect(q('[role="alert"]')?.textContent).toContain("Copie impossible");
+    expect(q(".nc-detail")?.textContent).not.toContain("Copié");
+  });
+
   it("filtres Tout / Erreurs / Infos avec compteurs", async () => {
     await mount(40, [{ at: Date.now(), text: "Pause activée", level: "info" }]);
     await click(q("#opener"));
@@ -160,6 +186,13 @@ describe("barre d'état", () => {
     expect(q(".ticker-roll")!.textContent).not.toContain("tesseract");
     await click(seg);
     expect(q('[role="dialog"]')).not.toBeNull();
+  });
+
+  it("ne contredit pas une file active ou suspendue en l’absence de journal", async () => {
+    await mount(2, [], { running: 1, queued: 3 });
+    expect(q(".ticker-roll")!.textContent).toBe("1 en cours · 3 en attente");
+    await mount(2, [], { queued: 3 }, true);
+    expect(q(".ticker-roll")!.textContent).toBe("Pause activée");
   });
 
   it("aucun segment sans échec", async () => {

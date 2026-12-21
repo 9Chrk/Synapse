@@ -40,7 +40,10 @@ import type { PluginsOverview } from "./generated/PluginsOverview";
 import type { BatchReviewItemError } from "./generated/BatchReviewItemError";
 import type { BatchReviewReport } from "./generated/BatchReviewReport";
 import type { ReviewAction } from "./generated/ReviewAction";
+import type { ReviewTarget } from "./generated/ReviewTarget";
+import type { EditedReview } from "./generated/EditedReview";
 
+export type { EditedReview, ReviewTarget };
 export type { PluginInfo, PluginTestResult, PluginsOverview, BatchReviewItemError, BatchReviewReport, ReviewAction };
 import type { CortexGraphData } from "./generated/CortexGraphData";
 import type { CortexVaultInfo } from "./generated/CortexVaultInfo";
@@ -54,6 +57,7 @@ import type { PricingFile } from "./generated/PricingFile";
 import type { UsageBreakdown } from "./generated/UsageBreakdown";
 import type { UsageBucket } from "./generated/UsageBucket";
 import type { UsageDay } from "./generated/UsageDay";
+import type { Key } from "../i18n";
 
 export type {
   CliInstallStatus,
@@ -293,10 +297,13 @@ export interface ProfileJson {
 export interface QuestionOption {
   id: string;
   label: string;
+  label_en?: string | null;
 }
 export interface Question {
   id: string;
   question: string;
+  question_en?: string | null;
+  help_en?: string | null;
   kind: "single" | "multi" | "text" | "path" | "number";
   help?: string | null;
   options: QuestionOption[];
@@ -313,17 +320,20 @@ export interface Backend {
   status(): Promise<Status>;
   listJobs(state?: JobState, limit?: number): Promise<Job[]>;
   listJobsByStates(states: JobState[], limit?: number, offset?: number): Promise<Job[]>;
+  /** État actuel et position du traitement dans la liste demandée. Rang nul si son état a changé. */
+  jobLocation(job: string, states: JobState[]): Promise<[JobState, number | null] | null>;
   submitPaths(paths: string[], vault?: string): Promise<DropReport>;
   submitText(title: string, text: string, vault?: string): Promise<Job>;
   preview(job: string): Promise<OpPreview[]>;
   planOf(job: string): Promise<WritePlan | null>;
   promptOf(job: string): Promise<string | null>;
   reviewSnapshot(job: string): Promise<ReviewSnapshot>;
-  approve(job: string, plan?: WritePlan, expectedRevision?: string): Promise<Job>;
-  reject(job: string): Promise<void>;
-  sendToInbox(job: string, expectedRevision?: string): Promise<Job>;
-  previewEdited(job: string, plan: WritePlan): Promise<OpPreview[]>;
-  batchReview(jobIds: string[], action: ReviewAction): Promise<BatchReviewReport>;
+  reviewTarget(job: string, action: ReviewAction): Promise<ReviewTarget>;
+  approve(job: string, plan: WritePlan | undefined, expectedRevision: string): Promise<Job>;
+  reject(job: string, expectedRevision: string): Promise<void>;
+  sendToInbox(job: string, expectedRevision: string): Promise<Job>;
+  previewEdited(job: string, plan: WritePlan, expectedRevision: string): Promise<EditedReview>;
+  batchReview(jobIds: string[], action: ReviewAction, revisions: Record<string, string>): Promise<BatchReviewReport>;
   retry(job: string): Promise<void>;
   /** Relance tous les jobs échoués (et ignorés faute d'outil local) ; renvoie leur nombre. */
   retryFailed(): Promise<number>;
@@ -358,9 +368,10 @@ export interface Backend {
   /** Change le profil thermique (persisté dans le profil) et renvoie le nouvel état. */
   setThermalMode(mode: ThermalMode): Promise<ThermalStatus>;
   getProfile(): Promise<string>;
-  saveProfile(toml: string): Promise<void>;
+  saveProfile(toml: string, expected: string): Promise<void>;
   profileJson(): Promise<ProfileJson>;
-  saveProfileJson(p: ProfileJson): Promise<void>;
+  /** Le moteur compare la base lue par l'écran avant de remplacer le profil complet. */
+  saveProfileJson(p: ProfileJson, expected: ProfileJson): Promise<void>;
   /** Un dossier est-il un coffre, ou en contient-il plusieurs ? (lecture seule) */
   detectVaults(path: string): Promise<VaultDetection>;
   /** État disque (dossier, `.obsidian/`) et sources rattachées de chaque coffre. */
@@ -397,8 +408,8 @@ export interface Backend {
   installCli?(): Promise<CliInstallStatus>;
   /** Vérifie la dernière version publiée (`manual` : bouton « Vérifier maintenant ») ; absente des backends simulés. */
   checkForUpdate?(manual: boolean): Promise<UpdateInfo>;
-  /** Télécharge, vérifie (minisign) et ouvre l'installeur, puis l'app se ferme ; renvoie le chemin déposé. */
-  installUpdate?(): Promise<string>;
+  /** Télécharge la version montrée, vérifie la signature et renvoie le chemin retenu par le système. */
+  installUpdate?(expectedVersion: string): Promise<string>;
   /** Active ou coupe la vérification automatique (`app.updates`). */
   setAutoUpdates?(enabled: boolean): Promise<boolean>;
   /** Ouvre une note trouvée par la recherche (le moteur vérifie qu'elle existe dans le coffre). */
@@ -452,17 +463,19 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     status: () => invoke("status"),
     listJobs: (state, limit = 200) => invoke("list_jobs", { state: state ?? null, limit }),
     listJobsByStates: (states, limit = 200, offset = 0) => invoke("list_jobs_by_states", { states, limit, offset }),
+    jobLocation: (job, states) => invoke("job_location", { job, states }),
     submitPaths: (paths, vault) => invoke("submit_paths", { paths, vault: vault ?? null }),
     submitText: (title, text, vault) => invoke("submit_text", { title, text, vault: vault ?? null }),
     preview: (job) => invoke("preview", { job }),
     planOf: (job) => invoke("plan_of", { job }),
     promptOf: (job) => invoke("prompt_of", { job }),
     reviewSnapshot: (job) => invoke("review_snapshot", { job }),
-    approve: (job, plan, expectedRevision) => invoke("approve", { job, plan: plan ?? null, expectedRevision: expectedRevision ?? null }),
-    reject: (job) => invoke("reject", { job }),
-    sendToInbox: (job, expectedRevision) => invoke("send_to_inbox", { job, expectedRevision: expectedRevision ?? null }),
-    previewEdited: (job, plan) => invoke("preview_edited", { job, plan }),
-    batchReview: (jobIds, action) => invoke("batch_review", { jobIds, action }),
+    reviewTarget: (job, action) => invoke("review_target", { job, action }),
+    approve: (job, plan, expectedRevision) => invoke("approve", { job, plan: plan ?? null, expectedRevision }),
+    reject: (job, expectedRevision) => invoke("reject", { job, expectedRevision }),
+    sendToInbox: (job, expectedRevision) => invoke("send_to_inbox", { job, expectedRevision }),
+    previewEdited: (job, plan, expectedRevision) => invoke("preview_edited", { job, plan, expectedRevision }),
+    batchReview: (jobIds, action, revisions) => invoke("batch_review", { jobIds, action, revisions }),
     retry: (job) => invoke("retry", { job }),
     retryFailed: () => invoke("retry_failed"),
     ackJobs: (ids, acked) => invoke("ack_jobs", { ids, acked }),
@@ -489,9 +502,9 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     thermalStatus: () => invoke("thermal_status"),
     setThermalMode: (mode) => invoke("set_thermal_mode", { mode }),
     getProfile: () => invoke("get_profile"),
-    saveProfile: (toml) => invoke("save_profile", { toml }),
+    saveProfile: (toml, expected) => invoke("save_profile", { toml, expected }),
     profileJson: () => invoke("profile_json"),
-    saveProfileJson: (profile) => invoke("save_profile_json", { profile }),
+    saveProfileJson: (profile, expected) => invoke("save_profile_json", { profile, expected }),
     detectVaults: (path) => invoke("detect_vaults", { path }),
     vaultsHealth: () => invoke("vaults_health"),
     addVaults: (vaults) => invoke("add_vaults", { vaults }),
@@ -515,7 +528,7 @@ function tauriBackend(invoke: Invoke, listen: (cb: (e: Event) => void) => Promis
     cliStatus: () => invoke("cli_status"),
     installCli: () => invoke("install_cli"),
     checkForUpdate: (manual) => invoke("check_for_update", { manual }),
-    installUpdate: () => invoke("install_update"),
+    installUpdate: (expectedVersion) => invoke("install_update", { expectedVersion }),
     setAutoUpdates: (enabled) => invoke("set_auto_updates", { enabled }),
     searchNotesReport: (query, vault, limit) => invoke("search_notes_report", { query, vault: vault ?? null, limit: limit ?? 30 }),
     openNote: (vault, path) => invoke("open_note", { vault, path }),
@@ -592,14 +605,15 @@ export function fmtCost(usd: number): string {
   return usd === 0 ? "0 $" : usd < 0.01 ? "< 0,01 $" : `${usd.toFixed(2).replace(".", ",")} $`;
 }
 
-export const STATE_LABEL: Record<JobState, string> = {
-  queued: "en file",
-  running: "en cours",
-  paused: "en pause",
-  waiting_budget: "budget",
-  needs_review: "à revoir",
-  applied: "appliqué",
-  failed: "échec",
-  cancelled: "annulé",
-  skipped: "ignoré",
+/** Clé de dictionnaire du libellé de chaque état de job (traduire avec `t`). */
+export const STATE_LABEL: Record<JobState, Key> = {
+  queued: "common.stateQueued",
+  running: "common.stateRunning",
+  paused: "common.statePaused",
+  waiting_budget: "common.stateWaitingBudget",
+  needs_review: "common.stateNeedsReview",
+  applied: "common.stateApplied",
+  failed: "common.stateFailed",
+  cancelled: "common.stateCancelled",
+  skipped: "common.stateSkipped",
 };

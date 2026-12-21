@@ -1,14 +1,10 @@
 //! Installation en un clic de la CLI `sy` livrée dans le bundle de l'app (T-002).
 //!
-//! * macOS / Linux : lien symbolique `~/.local/bin/sy` → binaire embarqué, posé de façon
-//!   atomique (lien temporaire puis `rename`). Après une mise à jour de l'app, le lien
-//!   suit automatiquement la nouvelle version.
-//! * Windows : copie atomique de `sy.exe` (copie temporaire puis `rename`), comparée octet
-//!   par octet pour l'état « à jour ».
-//!
-//! Aucun sous-process, aucun shell : uniquement `std::fs`. Un `sy` déjà présent qui n'est
-//! ni un lien ni une copie gérée (installé par `cargo install`, Homebrew…) n'est **jamais**
-//! remplacé : l'utilisateur garde la main.
+//! Un lien suit le paquet installé à un emplacement stable. Windows et les montages
+//! temporaires nécessitent une copie. L’empreinte de la dernière installation empêche
+//! de remplacer le lien ou le binaire d’un autre outil.
+
+mod managed;
 
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
@@ -39,62 +35,45 @@ pub fn default_target(home: &Path) -> PathBuf {
     home.join(".local").join("bin").join(exe_name())
 }
 
-/// Ligne à copier pour ajouter le dossier cible au `PATH`, ou `None` s'il y figure déjà.
+/// Dossier Windows ou commande Unix pour ajouter la cible au PATH sans réécrire celui de l’utilisateur.
 pub fn path_hint(target: &Path, path_env: Option<&OsStr>) -> Option<String> {
     let dir = target.parent()?;
     let in_path = path_env.is_some_and(|p| std::env::split_paths(p).any(|entry| entry == dir));
     if in_path {
         return None;
     }
-    Some(if cfg!(windows) {
-        format!("setx PATH \"%PATH%;{}\"", dir.display())
-    } else {
-        "export PATH=\"$HOME/.local/bin:$PATH\"".to_string()
-    })
+    Some(if cfg!(windows) { dir.display().to_string() } else { "export PATH=\"$HOME/.local/bin:$PATH\"".to_string() })
 }
 
-/// La cible est-elle déjà le binaire embarqué (lien vers lui, ou copie identique) ?
-fn matches_bundled(target: &Path, bundled: &Path) -> bool {
-    if let Ok(link) = std::fs::read_link(target) {
-        return link == bundled;
-    }
-    match (std::fs::read(target), std::fs::read(bundled)) {
-        (Ok(a), Ok(b)) => a == b,
-        _ => false,
-    }
-}
-
-/// Une cible existante peut-elle être remplacée sans risque (lien, ou copie gérée sous Windows) ?
-fn replaceable(target: &Path, bundled: &Path) -> bool {
-    match std::fs::symlink_metadata(target) {
-        Err(_) => true,
-        Ok(meta) if meta.file_type().is_symlink() => true,
-        Ok(_) => cfg!(windows) && is_managed_copy(target, bundled),
-    }
-}
-
-/// Sous Windows, une copie gérée porte le même nom de fichier que le binaire embarqué
-/// et vit dans le dossier cible : on la reconnaît à son marqueur `.sy-managed`.
-fn is_managed_copy(target: &Path, _bundled: &Path) -> bool {
-    target.with_extension("sy-managed").is_file()
+/// Un montage AppImage, un DMG ou un chemin de translocation disparaît à la fermeture.
+fn needs_copy(bundled: &Path) -> bool {
+    cfg!(windows)
+        || (cfg!(target_os = "linux") && std::env::var_os("APPIMAGE").is_some_and(|p| !p.is_empty()))
+        || (cfg!(target_os = "macos") && bundled.starts_with("/Volumes"))
+        || bundled.iter().any(|part| part.to_string_lossy().starts_with(".mount_") || part == "AppTranslocation")
 }
 
 /// État courant de l'installation (lecture seule).
 pub fn cli_status(bundled: Option<&Path>, target: &Path, path_env: Option<&OsStr>) -> CliInstallStatus {
     let installed = std::fs::symlink_metadata(target).is_ok();
-    let up_to_date = bundled.is_some_and(|b| installed && matches_bundled(target, b));
+    let uses_copy = bundled.is_some_and(needs_copy);
+    let up_to_date = bundled.is_some_and(|b| installed && managed::matches_bundled(target, b, uses_copy));
+    let can_install = bundled.is_some() && !up_to_date && managed::replaceable(target);
     let hint = path_hint(target, path_env);
     let detail = match (bundled, installed, up_to_date) {
         (None, true, _) => "CLI présente ; ce build de l'app n'embarque pas de sy (développement)".into(),
         (None, false, _) => "ce build de l'app n'embarque pas de sy (développement) : `just cli`".into(),
-        (Some(_), false, _) => "CLI non installée".into(),
-        (Some(_), true, true) => "CLI installée, liée à l'app".into(),
-        (Some(b), true, false) if replaceable(target, b) => "CLI installée, mise à jour disponible".into(),
+        (Some(_), false, _) if can_install => "CLI non installée".into(),
+        (Some(_), false, _) => "emplacement de la CLI indisponible".into(),
+        (Some(_), true, true) => "CLI installée et à jour".into(),
+        (Some(_), true, false) if can_install => "CLI installée, mise à jour disponible".into(),
         (Some(_), true, false) => "un autre sy est déjà installé à cet emplacement (laissé tel quel)".into(),
     };
     CliInstallStatus {
         installed,
         up_to_date,
+        can_install,
+        uses_copy,
         in_path: hint.is_none(),
         target_path: target.display().to_string(),
         bundled_path: bundled.map(|b| b.display().to_string()),
@@ -108,31 +87,15 @@ fn io_err(action: &str, path: &Path, e: std::io::Error) -> SyError {
     SyError::Other(format!("{action} {} : {e}", path.display()))
 }
 
-/// Pose le lien ou la copie de façon atomique : élément temporaire puis `rename`.
-fn place(bundled: &Path, target: &Path) -> SyResult<()> {
-    let tmp = target.with_extension(format!("tmp.{}", std::process::id()));
-    let _ = std::fs::remove_file(&tmp);
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(bundled, &tmp).map_err(|e| io_err("lien", &tmp, e))?;
-    #[cfg(not(unix))]
-    {
-        std::fs::copy(bundled, &tmp).map_err(|e| io_err("copie", &tmp, e))?;
-        std::fs::write(target.with_extension("sy-managed"), b"copie geree par Synapse\n").map_err(|e| io_err("marqueur", target, e))?;
-    }
-    std::fs::rename(&tmp, target).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        io_err("installation", target, e)
-    })
-}
-
 /// Installe (ou met à jour) la CLI à `target`. Idempotent ; refuse de remplacer un `sy`
 /// qui n'a pas été posé par l'app.
 pub fn install_cli(bundled: &Path, target: &Path, path_env: Option<&OsStr>) -> SyResult<CliInstallStatus> {
     if !bundled.is_file() {
         return Err(SyError::Other(format!("binaire embarqué introuvable : {}", bundled.display())));
     }
-    if !matches_bundled(target, bundled) {
-        if !replaceable(target, bundled) {
+    let copy = needs_copy(bundled);
+    if !managed::matches_bundled(target, bundled, copy) {
+        if !managed::replaceable(target) {
             return Err(SyError::Other(format!(
                 "{} existe déjà et n'a pas été installé par Synapse : laissé tel quel (retire-le à la main pour utiliser la CLI de l'app)",
                 target.display()
@@ -141,7 +104,7 @@ pub fn install_cli(bundled: &Path, target: &Path, path_env: Option<&OsStr>) -> S
         if let Some(dir) = target.parent() {
             std::fs::create_dir_all(dir).map_err(|e| io_err("création", dir, e))?;
         }
-        place(bundled, target)?;
+        managed::place(bundled, target, copy).map_err(|e| io_err("installation", target, e))?;
     }
     Ok(cli_status(Some(bundled), target, path_env))
 }
@@ -185,8 +148,7 @@ mod tests {
         let (d, bundled, target) = fixture();
         let old = d.path().join("old-sy");
         std::fs::write(&old, b"old").unwrap();
-        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
-        std::os::unix::fs::symlink(&old, &target).unwrap();
+        install_cli(&old, &target, None).unwrap();
         let before = cli_status(Some(&bundled), &target, None);
         assert!(before.installed && !before.up_to_date);
         assert!(before.detail.contains("mise à jour"), "{}", before.detail);
@@ -206,6 +168,66 @@ mod tests {
         assert!(cli_status(Some(&bundled), &target, None).detail.contains("autre sy"));
     }
 
+    /// La commande reste exécutable après la disparition du montage temporaire.
+    #[test]
+    fn appimage_copy_survives_unmount_and_only_updates_its_own_binary() {
+        let (d, bundled, target) = fixture();
+        let mount = d.path().join(".mount_Synapse1").join("usr").join("bin");
+        std::fs::create_dir_all(&mount).unwrap();
+        let source = mount.join(exe_name());
+        std::fs::copy(&bundled, &source).unwrap();
+        install_cli(&source, &target, None).unwrap();
+        assert!(!target.is_symlink());
+        std::fs::rename(&source, mount.join("démonté")).unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), std::fs::read(&bundled).unwrap());
+        std::fs::write(&source, b"version 2").unwrap();
+        assert!(install_cli(&source, &target, None).unwrap().up_to_date);
+        assert_eq!(std::fs::read(&target).unwrap(), b"version 2");
+        std::fs::write(&target, b"autre outil").unwrap();
+        assert!(install_cli(&source, &target, None).is_err());
+        assert_eq!(std::fs::read(&target).unwrap(), b"autre outil");
+    }
+
+    /// Les liens personnels, y compris les liens cassés, ne portent aucune preuve de gestion.
+    #[cfg(unix)]
+    #[test]
+    fn foreign_symlink_is_preserved_even_if_its_destination_is_missing() {
+        let (d, bundled, target) = fixture();
+        let other = d.path().join("autre-sy");
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(&other, &target).unwrap();
+        assert!(install_cli(&bundled, &target, None).is_err());
+        assert_eq!(std::fs::read_link(&target).unwrap(), other);
+    }
+
+    /// La preuve doit toujours correspondre à la dernière installation, même pour un lien.
+    #[cfg(unix)]
+    #[test]
+    fn link_changed_by_user_is_not_replaced() {
+        let (d, bundled, target) = fixture();
+        install_cli(&bundled, &target, None).unwrap();
+        let custom = d.path().join("lien-personnel");
+        let user_binary = d.path().join("autre-outil");
+        std::os::unix::fs::symlink(&user_binary, &custom).unwrap();
+        std::fs::rename(custom, &target).unwrap();
+        assert!(!cli_status(Some(&bundled), &target, None).can_install);
+        assert!(install_cli(&bundled, &target, None).is_err());
+        assert_eq!(std::fs::read_link(target).unwrap(), user_binary);
+    }
+
+    /// Aucun fichier auxiliaire personnel ne doit être écrasé par une première installation.
+    #[test]
+    fn foreign_marker_is_not_a_license_to_overwrite() {
+        let (_d, bundled, target) = fixture();
+        std::fs::create_dir_all(target.parent().unwrap()).unwrap();
+        let marker = target.with_extension("sy-managed");
+        std::fs::write(&marker, b"personnel").unwrap();
+        assert!(!cli_status(Some(&bundled), &target, None).can_install);
+        assert!(install_cli(&bundled, &target, None).is_err());
+        assert_eq!(std::fs::read(marker).unwrap(), b"personnel");
+        assert!(!target.exists());
+    }
+
     #[test]
     fn missing_bundled_binary_is_reported_not_installed() {
         let (_d, bundled, target) = fixture();
@@ -223,5 +245,8 @@ mod tests {
         let without = std::env::join_paths([Path::new("/usr/bin")]).unwrap();
         assert!(path_hint(&target, Some(&without)).is_some());
         assert!(path_hint(&target, None).is_some());
+        if cfg!(windows) {
+            assert_eq!(path_hint(&target, None).unwrap(), dir.to_string_lossy());
+        }
     }
 }

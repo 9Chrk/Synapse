@@ -1,3 +1,4 @@
+import { translate, type TFn } from "../../i18n";
 // Logique pure de l'écran « Modèles » : agrégats, histogrammes, valeurs par défaut de l'assistant.
 // Aucun appel IPC ici : tout est testable sans backend (voir model.test.ts).
 import type { LlmDetection, ProviderCfg, Usage } from "../../ipc/api";
@@ -136,13 +137,13 @@ export function withFlavor(cfg: ProviderCfg, flavor: string, taken: readonly str
   };
 }
 
-/** Erreur lisible si la configuration ne peut pas être enregistrée, sinon null. */
-export function validateCfg(cfg: ProviderCfg, taken: readonly string[]): string | null {
-  if (!ID_PATTERN.test(cfg.id)) return "Identifiant : lettres, chiffres, « - » et « _ » uniquement.";
-  if (taken.includes(cfg.id)) return `L'identifiant « ${cfg.id} » existe déjà.`;
-  if (cfg.kind === "api" && cfg.base_url && !/^https:\/\//i.test(cfg.base_url)) return "URL de base : HTTPS obligatoire (laisser vide = URL officielle).";
-  if (cfg.kind === "local" && !cfg.base_url) return "URL du serveur local requise.";
-  if (cfg.kind === "agent" && !cfg.command) return "Commande de l'agent requise.";
+/** Erreur lisible (langue de l'interface) si la configuration ne peut pas être enregistrée, sinon null. */
+export function validateCfg(cfg: ProviderCfg, taken: readonly string[], t: TFn = (key, vars) => translate("fr", key, vars)): string | null {
+  if (!ID_PATTERN.test(cfg.id)) return t("llm.errId");
+  if (taken.includes(cfg.id)) return t("llm.errIdTaken", { id: cfg.id });
+  if (cfg.kind === "api" && cfg.base_url && !/^https:\/\//i.test(cfg.base_url)) return t("llm.errHttps");
+  if (cfg.kind === "local" && !cfg.base_url) return t("llm.errLocalUrl");
+  if (cfg.kind === "agent" && !cfg.command) return t("llm.errCommand");
   return null;
 }
 

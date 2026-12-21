@@ -315,3 +315,68 @@ fn mcp_zero_network_with_spy_proxy() {
     assert_eq!(resps.len(), 3);
     assert_eq!(hits.load(Ordering::SeqCst), 0, "sy mcp ne doit ouvrir aucune connexion réseau");
 }
+
+/// T-023 : flux JSON-RPC hostile (tronqué, géant, binaire, profond, types faux, traversée) :
+/// le serveur ne panique pas, répond en JSON valide et sert encore la requête suivante.
+#[test]
+fn mcp_flux_hostile_sans_panic_et_toujours_servi() {
+    let d = tempfile::tempdir().unwrap();
+    let (home, _auto_v, _review_v, _locked_v) = setup(d.path());
+    let init = r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2024-11-05","clientInfo":{"name":"t","version":"1"}}}"#;
+    let mut input: Vec<u8> = Vec::new();
+    let mut line = |bytes: &[u8]| {
+        input.extend_from_slice(bytes);
+        input.push(b'\n');
+    };
+    line(init.as_bytes());
+    line(br#"{"jsonrpc":"2.0","id":2,"method":"tools/li"#);
+    line(&[b'{'; 3 * 1024 * 1024]);
+    line(&[0xff, 0xfe, 0x00, 0x80, b'{', b'}']);
+    line(format!("{}{}", "[".repeat(100_000), "]".repeat(100_000)).as_bytes());
+    line(br#"{"jsonrpc":"2.0","id":{"x":1},"method":"tools/list"}"#);
+    line(br#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":"pas un objet"}"#);
+    line(br#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"read_note","arguments":{"vault":"auto_v","path":"../../../../etc/passwd"}}}"#);
+    line(br#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"search_memory","arguments":{"query":7,"limit":-1}}}"#);
+    line(
+        format!(
+            r#"{{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{{"name":"search_memory","arguments":{{"query":"{}"}}}}}}"#,
+            "a".repeat(500_000)
+        )
+        .as_bytes(),
+    );
+    line(br#"{"jsonrpc":"2.0","id":7,"method":"inconnu/methode"}"#);
+    line(br#"{"jsonrpc":"2.0","id":99,"method":"tools/list"}"#);
+
+    let mut child = Command::new(env!("CARGO_BIN_EXE_sy"))
+        .args(["mcp"])
+        .env("SY_HOME", &home)
+        .env("SY_SECRETS", "memory")
+        .env_remove("SY_CHILD")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let writer = std::thread::spawn(move || {
+        let _ = stdin.write_all(&input);
+    });
+    let out = child.wait_with_output().unwrap();
+    writer.join().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!stderr.contains("panicked"), "panic : {stderr}");
+    assert_eq!(out.status.code(), Some(0), "{stderr}");
+    let replies: Vec<Value> = stdout
+        .lines()
+        .filter(|l| !l.trim().is_empty())
+        .map(|l| serde_json::from_str(l).unwrap_or_else(|e| panic!("sortie non JSON ({e}) : {l}")))
+        .collect();
+    let by_id = |id: i64| replies.iter().find(|r| r["id"] == id);
+    let last = by_id(99).unwrap_or_else(|| panic!("tools/list final non servi : {stdout}"));
+    assert!(last["result"]["tools"].as_array().is_some_and(|t| !t.is_empty()), "{last}");
+    let traversal = by_id(4).expect("réponse à la traversée");
+    assert!(!traversal.to_string().contains("root:"), "contenu hors coffre servi : {traversal}");
+    assert!(traversal.get("error").is_some() || traversal["result"]["isError"] == true, "traversée acceptée : {traversal}");
+    assert!(by_id(7).and_then(|r| r.get("error")).is_some(), "méthode inconnue sans erreur");
+}

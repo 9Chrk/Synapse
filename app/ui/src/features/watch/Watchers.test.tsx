@@ -93,6 +93,32 @@ describe("Watchers IDs, glob drafts & error handling (SY-103)", () => {
     }
   });
 
+  it("préserve le brouillon en cas de lecture tardive et conserve la base d’un enregistrement refusé", async () => {
+    const profile = makeProfile();
+    let finish!: (value: ProfileJson) => void;
+    const read = new Promise<ProfileJson>((resolve) => { finish = resolve; });
+    const saveProfileJson = vi.fn().mockRejectedValueOnce(new Error("conflit")).mockResolvedValue(undefined);
+    state.store = { profile, toast: vi.fn(), refresh: vi.fn(), status: { paused: [] }, b: { profileJson: () => read, saveProfileJson } };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    /** Déclenche le bouton d’enregistrement à partir du formulaire courant. */
+    const save = () => Array.from(host.querySelectorAll("button")).find((button) => /^enregistrer$/i.test(button.textContent?.trim() ?? ""))!.click();
+    try {
+      await act(async () => root.render(<Watchers go={vi.fn()} ascii={false} setAscii={vi.fn()} />));
+      const input = host.querySelector<HTMLInputElement>(".watch-source input")!;
+      await act(async () => setInputValue(input, "documents"));
+      await act(async () => finish({ ...profile, app: { ...profile.app, language: "en" } }));
+      expect(input.value).toBe("documents");
+      await act(async () => save());
+      await act(async () => save());
+      expect(saveProfileJson).toHaveBeenCalledTimes(2);
+      expect(saveProfileJson.mock.calls[0][1]).toEqual(profile);
+      expect(saveProfileJson.mock.calls[1]).toEqual(saveProfileJson.mock.calls[0]);
+      await act(async () => save());
+      expect(saveProfileJson.mock.calls[2][1]).toEqual(saveProfileJson.mock.calls[1][0]);
+    } finally { act(() => root.unmount()); }
+  });
+
   it("permet de taper '*.pdf, *.md' caractère par caractère sans perdre la virgule", async () => {
     const saveProfileJson = vi.fn(async () => {});
     state.store = {
@@ -135,6 +161,7 @@ describe("Watchers IDs, glob drafts & error handling (SY-103)", () => {
 
       expect(saveProfileJson).toHaveBeenCalledTimes(1);
       const saved = (saveProfileJson.mock.calls as unknown as [ProfileJson][])[0][0];
+      expect((saveProfileJson.mock.calls as unknown as [ProfileJson, ProfileJson][])[0][1]).toEqual(makeProfile());
       expect(saved.watchers[0].include).toEqual(["*.pdf", "*.md"]);
     } finally {
       act(() => root.unmount());
@@ -187,9 +214,7 @@ describe("Watchers IDs, glob drafts & error handling (SY-103)", () => {
       refresh: vi.fn(),
       status: { paused: [] },
       b: {
-        profileJson: async () => {
-          throw new Error("corrupt profile");
-        },
+        profileJson: vi.fn().mockRejectedValueOnce(new Error("corrupt profile")).mockResolvedValueOnce(makeProfile()),
         saveProfileJson: vi.fn(async () => {}),
         setPause: vi.fn(async () => {}),
       },
@@ -206,6 +231,10 @@ describe("Watchers IDs, glob drafts & error handling (SY-103)", () => {
 
       const alert = host.querySelector('[role="alert"]');
       expect(alert?.textContent).toContain("corrupt profile");
+      const retry = Array.from(host.querySelectorAll("button")).find((button) => button.textContent?.includes("Réessayer"))!;
+      await act(async () => { retry.click(); });
+      expect(host.querySelector(".watch-source")).toBeTruthy();
+      expect(host.querySelector('[role="alert"]')).toBeNull();
       expect(toast).toHaveBeenCalledWith(expect.stringContaining("corrupt profile"), "error");
     } finally {
       act(() => root.unmount());

@@ -1,0 +1,15 @@
+/* Protections lisibles, destinations puis journal détaillé. */
+.audit-screen { container-type: inline-size; }
+.audit-intro { margin: 0; max-width: var(--size-prose-max); color: var(--text-muted); }
+.audit-overview { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-6); align-items: start; }
+.audit-screen .checks { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: var(--space-3); font-size: var(--font-size-sm); line-height: var(--line-height-base); }
+.audit-screen .checks li { overflow-wrap: anywhere; }
+.audit-screen .host-list { display: flex; flex-direction: column; gap: var(--space-3); margin: 0; padding: 0; list-style: none; }
+.audit-screen .host-list li { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-2); }
+.audit-screen .host-list code { overflow-wrap: anywhere; font-size: var(--font-size-sm); }
+.audit-tools { flex-wrap: wrap; gap: var(--space-2); }
+.audit-table-wrap { overflow-x: auto; }
+.audit-table-wrap td { font-variant-numeric: tabular-nums; }
+.audit-table-wrap td:last-child { min-width: var(--size-column); white-space: normal; overflow-wrap: anywhere; }
+.audit-table-wrap:focus-visible { outline: var(--border-width-focus) solid var(--focus); outline-offset: var(--border-width-focus); }
+@container (max-width: 48rem) { .audit-overview { grid-template-columns: 1fr; } }

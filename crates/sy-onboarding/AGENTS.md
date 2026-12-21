@@ -13,3 +13,5 @@
 **Pont `agent-brain`** : `detect_agent_brain` / `inspect_agent_brain` / `profile_from_brain` / `apply_brain_preview` (`brain_bridge.rs`) — parseur POSIX pur Rust (sans exécution shell) de `~/.config/agent-brain/profile.conf`, câble les coffres (`agent` en `Auto` + `git_backup`, `personal` en `Review`) et `[capture]`.
 
 **Tests** : `cargo test -p sy-onboarding` (valide le questionnaire, les presets livrés et le pont `agent-brain`).
+
+**Questionnaire embarqué** — `Question::check_answer` valide les réponses avant les effets. Les variantes anglaises sont facultatives. Les choix dynamiques et les modèles sont contrôlés dans `src/effects.rs`. Après modification du YAML, lancer `just gen-questionnaire` puis `just lint`.

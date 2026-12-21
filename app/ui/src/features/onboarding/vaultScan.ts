@@ -1,5 +1,6 @@
 // Présentation PURE du scan du dossier de coffre (verdict, schéma ASCII, liste). Testée dans vaultScan.test.ts.
 import type { VaultScan } from "../../ipc/api";
+import { frT, type TFn } from "../../i18n";
 
 export type Tone = "ok" | "info" | "warn" | "error";
 export interface Verdict {
@@ -20,56 +21,53 @@ function relTo(root: string, child: string): string {
   return child.startsWith(r) && child.length > r.length ? child.slice(r.length).replace(/^[\\/]+/, "") : baseName(child);
 }
 
-/** Verdict en français simple. */
-export function verdict(s: VaultScan): Verdict {
+/** Verdict en langage simple. */
+export function verdict(s: VaultScan, t: TFn = frT): Verdict {
   const first = s.vaults[0];
   switch (s.kind) {
     case "vault":
-      return { tone: "ok", title: "C'est un coffre Obsidian.", detail: `On l'utilisera tel quel${notes(first?.notes_estimate)}.` };
+      return { tone: "ok", title: t("onb.vVault"), detail: t("onb.vVaultDetail", { notes: notes(first?.notes_estimate, t) }) };
     case "parent":
       return {
         tone: "info",
-        title: `Ce dossier contient ${s.vaults.length} coffre${s.vaults.length > 1 ? "s" : ""}${s.truncated ? " ou plus" : ""}.`,
-        detail: "Choisis celui à utiliser comme coffre principal.",
+        title: t(s.vaults.length > 1 ? (s.truncated ? "onb.vParentManyMore" : "onb.vParentMany") : "onb.vParentOne", { n: s.vaults.length }),
+        detail: t("onb.vParentDetail"),
       };
     case "empty":
-      return { tone: "info", title: "Aucun coffre ici.", detail: "Ce dossier deviendra ton coffre (il sera préparé à la fin du questionnaire)." };
+      return { tone: "info", title: t("onb.vEmpty"), detail: t("onb.vEmptyDetail") };
     case "missing":
-      return { tone: "info", title: "Ce dossier n'existe pas encore.", detail: "Il sera créé et deviendra ton coffre." };
+      return { tone: "info", title: t("onb.vMissing"), detail: t("onb.vMissingDetail") };
     case "inside_vault":
-      return {
-        tone: "warn",
-        title: `Ce dossier est dans le coffre « ${first?.name ?? "?"} ».`,
-        detail: "Mieux vaut choisir le coffre lui-même plutôt qu'un de ses sous-dossiers.",
-      };
+      return { tone: "warn", title: t("onb.vInside", { name: first?.name ?? "?" }), detail: t("onb.vInsideDetail") };
     default:
-      return { tone: "error", title: "Dossier inutilisable.", detail: s.message ?? "Ce chemin ne peut pas être lu." };
+      return { tone: "error", title: t("onb.vInvalid"), detail: s.message ?? t("onb.vInvalidDetail") };
   }
 }
 
-function notes(n: number | null | undefined): string {
-  return n == null ? "" : ` (${n} note${n > 1 ? "s" : ""} à la racine)`;
+/** « (12 notes à la racine) », ou rien si l'estimation manque. */
+function notes(n: number | null | undefined, t: TFn): string {
+  return n == null ? "" : t(n > 1 ? "onb.rootNotesMany" : "onb.rootNotesOne", { n });
 }
 
 /** Petit schéma d'arborescence (texte brut, une ligne par entrée). */
-export function schemaLines(s: VaultScan): string[] {
+export function schemaLines(s: VaultScan, t: TFn = frT): string[] {
   if (s.kind === "invalid") return [];
   const root = `${baseName(s.path) || s.path}/`;
   switch (s.kind) {
     case "vault":
-      return [root, "└─ .obsidian/   ✓ coffre"];
+      return [root, t("onb.sVault")];
     case "empty":
-      return [root, "└─ (pas de .obsidian)   → deviendra le coffre"];
+      return [root, t("onb.sEmpty")];
     case "missing":
-      return [`${root}   (n'existe pas encore)`, "└─ .obsidian/   → créé au besoin"];
+      return [t("onb.sMissingRoot", { root }), t("onb.sMissing")];
     case "inside_vault": {
       const v = s.vaults[0];
-      return [`${v?.name ?? "?"}/   .obsidian ✓ coffre`, `└─ …/${root}   ← ton choix`];
+      return [t("onb.sInsideVault", { name: v?.name ?? "?" }), t("onb.sInsideChoice", { root })];
     }
     default: {
       const rels = s.vaults.map((v) => relTo(s.path, v.path).replace(/\\/g, "/"));
       const width = Math.max(0, ...rels.map((r) => r.length)) + 2;
-      const rows = rels.map((r, i) => `${i === rels.length - 1 ? "└─" : "├─"} ${`${r}/`.padEnd(width)}.obsidian ✓ coffre`);
+      const rows = rels.map((r, i) => `${i === rels.length - 1 ? "└─" : "├─"} ${`${r}/`.padEnd(width)}.obsidian ✓ ${t("onb.vaultWord")}`);
       return [root, ...rows, ...(s.truncated ? ["└─ …"] : [])];
     }
   }

@@ -1,5 +1,10 @@
 /* Emblème vectoriel Synapse (brand/Logo.tsx). Le reflet n'anime que `transform`. */
-.logo-synapse { display: inline-block; flex: none; overflow: visible; color: var(--fg); }
+.logo-synapse {
+  display: inline-block;
+  flex: none;
+  overflow: visible;
+  color: color-mix(in srgb, var(--fg) 72%, var(--accent));
+}
 .logo-mono { color: inherit; }
 .logo-glint {
   transform-box: fill-box;

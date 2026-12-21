@@ -1,20 +1,64 @@
 # Installation
 
-## Utilisateur final
-Les installateurs et leurs sommes SHA-256 sont disponibles après publication d'une release. Si aucune release n'est publiée, utiliser le parcours depuis les sources ci-dessous.
+## Démo hors ligne
 
-1. Télécharger l'installeur de ta plateforme dans les Releases GitHub : `.dmg` (macOS), `.msi` (Windows), `.AppImage` / `.deb` / `.rpm` (Linux). Vérifier le `SHA256SUMS` publié à côté.
-2. Lancer l'app → le questionnaire s'ouvre (≈ 3 min) → c'est prêt.
-3. Si tu as choisi une API : écran **LLM** → saisir la clé (elle va au trousseau de l'OS), renseigner les identifiants de modèles.
-4. Si tu as choisi le local : installer [Ollama](https://ollama.com) et `ollama pull qwen2.5:7b` (ou le modèle indiqué).
+Si vous avez reçu **Synapse-demo.html**, ouvrez-le dans un navigateur récent sur ordinateur. Aucune installation ni connexion n’est nécessaire. Le bandeau **Démo hors ligne** confirme que vous utilisez des exemples. Les changements disparaissent au rechargement de la page.
 
-> Tant que les binaires ne sont pas signés, macOS demande un clic droit → Ouvrir (Windows : « Informations complémentaires » → Exécuter quand même).
+1. Dans **Rechercher**, ouvrez une note, puis revenez à la liste avec Échap.
+2. Dans **Déposer**, cliquez sur **Essayer un exemple**. Le document est fictif. La démo n’ouvre aucun fichier de votre ordinateur.
+3. Dans **À réviser**, examinez une proposition et testez l’approbation. **Recommencer** rétablit les exemples de départ.
+4. Choisissez **Premier démarrage** dans le bandeau pour essayer la configuration. Les chemins saisis restent fictifs.
 
-## Mises à jour manuelles
-Synapse n'effectue **aucune mise à jour automatique** : les montées de version sont manuelles.
-1. Télécharger le nouvel installeur depuis les Releases GitHub et vérifier sa somme dans `SHA256SUMS` (ou recompiler avec `just build` / `just cli`).
-2. Installer la nouvelle version par-dessus la précédente : `profile.toml`, la file SQLite, le trousseau de l'OS et les coffres Obsidian sont conservés tels quels.
-3. Le champ `app.updates` de `profile.toml` est actuellement **réservé** et ne déclenche ni vérification réseau ni téléchargement automatique.
+Pour générer ce fichier depuis les sources, installez Node.js et `just`, puis lancez les commandes suivantes à la racine du dépôt.
+
+```sh
+npm --prefix app/ui ci
+just demo
+```
+
+La commande affiche le chemin du fichier à partager. Il est autonome, sans serveur Vite ni application installée. Pour vérifier l’assemblage sans créer de fichier, utilisez `just demo --check`.
+
+Si `agent-browser` est installé, `just audit-ui --offline` produit et teste le fichier directement dans Chromium sans connexion réseau. Le contrôle parcourt la revue, le dépôt fictif, la réinitialisation et le premier démarrage dans les deux langues. Il affiche à la fin le chemin du fichier testé.
+
+Pour préparer le **ZIP Découverte**, installez aussi Python 3 et lancez `just demo-kit`. La commande teste la démo, capture les 17 écrans en deux tailles dans les deux thèmes, puis vérifie le contenu de l’archive. Vous pouvez envoyer le fichier `Synapse-decouverte.zip` indiqué à la fin. Il contient un guide français et anglais, la démo interactive et une galerie en français. Décompressez l’archive avant d’ouvrir les fichiers.
+
+## Premier essai de la candidate 1.0.0
+
+Pour découvrir l’interface avec des données fictives, suivre [la procédure depuis les sources](#depuis-les-sources-macos-windows-linux) puis lancer `npm --prefix app/ui run dev:mock`. L’adresse locale indiquée par Vite accepte `?scenario=showcase`. Cette démonstration ne modifie aucun coffre personnel.
+
+Pour tester l’application installée, créer un **dossier vide**, choisir **Pas d’IA** et **Je valide tout**, et laisser la surveillance de dossiers désactivée. Déposer un fichier Markdown sans données privées. Lire la proposition dans **À réviser** avant de l’approuver. La note doit apparaître dans **Rechercher**.
+
+Dans **Historique**, l’annulation retire les écritures concernées lorsque leur contenu le permet. La copie brute peut rester dans les archives. La purge explicite de cette copie et l’annulation d’une note sont deux opérations différentes. Le fichier d’origine reste à sa place.
+
+## Installer la version publiée
+
+Le statut de chaque plateforme figure dans [le suivi de livraison](docs/plan/phases.md). Un ZIP de test signé localement sert aux vérifications sur la machine de compilation. Pour le partager, attendre le paquet de diffusion validé pour le système concerné.
+
+1. Télécharger l’installeur et `SHA256SUMS` depuis [les versions officielles de Synapse](https://github.com/9Chrk/Synapse/releases). Vérifier que la somme du fichier correspond à sa ligne dans la liste.
+2. Sur macOS, ouvrir le DMG universel et glisser Synapse dans Applications. Sur Windows x64, lancer le MSI. Sous Linux x86-64, utiliser le paquet de sa distribution ou l’AppImage.
+3. En cas d’alerte sur la signature ou d’empreinte différente, interrompre l’installation. Conserver les protections du système actives.
+4. Si une IA est souhaitée, ouvrir **Modèles**. Pour une API, la clé saisie est conservée dans le trousseau du système. Pour un modèle local, installer par exemple [Ollama](https://ollama.com), puis exécuter `ollama pull qwen2.5:7b`. Utiliser **Tester** pour contrôler la connexion.
+
+### Installer la commande `sy`
+
+Dans **Réglages**, choisir **Installer la CLI sy**. Une installation fixe sur Mac ou Linux crée un lien vers la commande embarquée. L’AppImage et la version Windows déposent une copie durable. Pour actualiser cette copie après une mise à jour, revenir au même endroit et choisir **Mettre à jour la CLI sy**. Synapse laisse en place un binaire ou un lien qui appartient à un autre outil.
+
+- Sur Mac et Linux, si nécessaire, exécuter `export PATH="$HOME/.local/bin:$PATH"` dans le terminal. Pour retrouver ce chemin dans les prochains terminaux, ajouter cette ligne à la configuration du shell.
+- Sur Windows, ajouter le dossier indiqué par Synapse à la variable **Path** du compte utilisateur, en conservant toutes les entrées existantes. Ouvrir un nouveau terminal.
+- Vérifier le résultat avec `sy --version`. La candidate doit répondre `sy 1.0.0`.
+
+La diffusion prévoit aussi les archives autonomes `sy-macos-universal.tar.gz`, `sy-windows-x86_64.zip` et `sy-linux-x86_64.tar.gz`. Homebrew et Winget nécessitent une [publication supplémentaire](docs/RELEASE.md) sur chaque canal.
+
+## Mises à jour
+
+La vérification périodique est désactivée au départ. **Réglages → Mises à jour** propose une vérification manuelle et une option de vérification automatique, au plus une fois toutes les douze heures. Les requêtes apparaissent dans **Réglages → Sécurité**.
+
+Sur une version de diffusion, Synapse vérifie le manifeste, la version choisie et la signature du fichier. Si une nouvelle version paraît entre le contrôle et le clic, vérifier à nouveau avant de continuer. Un téléchargement existant du même nom est conservé.
+
+- **Mac et Windows** — Enregistrer son travail avant de choisir **Ouvrir l’installeur**. Synapse se ferme après l’ouverture et l’installation se termine dans l’assistant du système.
+- **Linux** — **Télécharger l’AppImage** affiche le chemin du fichier vérifié et laisse Synapse ouvert. Fermer l’ancienne version avant de lancer ce fichier. Si Synapse a été installé depuis un paquet `.deb` ou `.rpm`, utiliser le même format pour le mettre à jour.
+
+Une candidate dépourvue de la clé publique permet de consulter les versions disponibles. L’installation intégrée reste désactivée.
 
 ## Depuis les sources (macOS, Windows, Linux)
 Prérequis :

@@ -29,6 +29,44 @@ const job = (id: string, jobState: JobState): Job => ({
 });
 
 describe("Queue (SY-72)", () => {
+  it("retrouve le fichier au-delà de la première page et ne relance qu'une fois un double clic", async () => {
+    const rows = Array.from({ length: 85 }, (_, i) => job("f-" + i, "paused"));
+    const listJobsByStates = vi.fn(async (_: JobState[], n: number, offset: number) => rows.slice(offset, offset + n));
+    const retry = vi.fn(async () => {});
+    const jobLocation = vi.fn(async () => ["paused", 68]);
+    state.store = { jobs: [], b: { listJobsByStates, jobLocation, retry }, refresh: vi.fn(), toast: vi.fn() };
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<Queue go={vi.fn()} ascii={false} setAscii={vi.fn()} focusJobId="f-68" />));
+      expect(jobLocation).toHaveBeenCalledWith("f-68", ACTIVE);
+      expect(listJobsByStates).toHaveBeenLastCalledWith(ACTIVE, 50, 50);
+      const target = host.querySelector("tr[aria-current=true]");
+      expect(target?.textContent).toContain("f-68.pdf");
+      expect(document.activeElement).toBe(target);
+      const button = target!.querySelector<HTMLButtonElement>(".queue-task-actions button")!;
+      await act(async () => { button.click(); button.click(); });
+      expect(retry).toHaveBeenCalledExactlyOnceWith("f-68");
+    } finally { act(() => root.unmount()); host.remove(); }
+  });
+
+  it("propose d'ouvrir la revue si le traitement s'est terminé pendant le trajet", async () => {
+    const go = vi.fn();
+    state.store = {
+      jobs: [], toast: vi.fn(), refresh: vi.fn(),
+      b: { listJobsByStates: vi.fn(async () => []), jobLocation: vi.fn(async () => ["needs_review", null]) },
+    };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<Queue go={go} ascii={false} setAscii={vi.fn()} focusJobId="f-19" />));
+      expect(host.textContent).toContain("changé d’état");
+      await act(async () => host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
+      expect(go).toHaveBeenCalledWith("review", { jobId: "f-19" });
+    } finally { act(() => root.unmount()); }
+  });
+
   it("affiche un ancien job paused via listJobsByStates même si store.jobs ne contient que 300 jobs applied récents", async () => {
     const applied300 = Array.from({ length: 300 }, (_, i) => job(`done-${i}`, "applied"));
     const oldPaused = job("old-paused-301", "paused");

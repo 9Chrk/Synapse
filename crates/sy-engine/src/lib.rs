@@ -18,6 +18,7 @@ pub mod mcp;
 mod ocr;
 pub mod pipeline;
 pub mod prompts;
+mod review;
 pub mod search;
 pub mod thermal;
 pub mod tray;
@@ -40,6 +41,7 @@ use sy_vault::Vault;
 pub use courses::SyncReport;
 pub use graph::{CortexGraphData, CortexNoteEdge, CortexNoteNode, CortexVaultInfo};
 pub use pipeline::{PipelineCfg, PipelineOutput};
+pub use review::{EditedReview, ReviewTarget};
 
 const MAX_LOG_BYTES: u64 = 2 * 1024 * 1024;
 const SECRET_PRESENCE_TTL: Duration = Duration::from_secs(5);
@@ -475,10 +477,30 @@ impl Engine {
 
     /// Remplace le profil (validé), le sauvegarde (avec vérification CAS) et reconstruit la liste blanche réseau.
     pub fn set_profile(&self, p: Profile) -> SyResult<()> {
+        self.replace_profile(p, None, false)
+    }
+
+    /// Refuse un brouillon obsolète, même si une autre fenêtre a déjà actualisé l'empreinte disque.
+    pub fn set_profile_if_current(&self, p: Profile, expected: &str) -> SyResult<()> {
+        self.replace_profile(p, Some(expected), false)
+    }
+
+    /// Prépare uniquement les nouveaux coffres du questionnaire avant de rendre le profil visible.
+    pub fn install_onboarding_profile(&self, p: Profile, base: &Profile) -> SyResult<()> {
+        self.replace_profile(p, Some(&base.to_toml()?), true)
+    }
+
+    /// Compare la base et installe le profil sous le même verrou, puis réveille les traitements concernés.
+    fn replace_profile(&self, p: Profile, expected: Option<&str>, onboarding: bool) -> SyResult<()> {
         let mode = p.app.thermal_mode;
         let thermal = {
             let mut slot = self.profile.write().unwrap_or_else(|x| x.into_inner());
-            self.commit_profile(&mut slot, p)?;
+            if let Some(base) = expected {
+                if slot.to_toml()? != base {
+                    return Err(SyError::Conflict("profil modifié entre-temps. Recharge la configuration avant de réessayer.".into()));
+                }
+            }
+            self.install_profile(&mut slot, p, onboarding, None)?;
             // Le mode thermique édité via le profil s'applique sans redémarrage.
             self.sync_thermal_mode_locked(mode)
         };
@@ -489,26 +511,33 @@ impl Engine {
         Ok(())
     }
 
-    /// Valide, sauvegarde avec CAS (SY-31) et installe `p` ; l'appelant tient le verrou d'écriture du profil.
-    fn commit_profile(&self, slot: &mut Profile, p: Profile) -> SyResult<()> {
+    /// Valide avant toute création de dossier. Un volume connu et déconnecté ne doit jamais être recréé.
+    fn install_profile(&self, slot: &mut Profile, p: Profile, onboarding: bool, retry_hash: Option<String>) -> SyResult<()> {
         let errs = p.validate();
         if !errs.is_empty() {
             return Err(SyError::Config(errs.join(" ; ")));
         }
         let guard = EgressGuard::from_profile(&p)?;
-        let expected_hash = self.profile_hash.read().unwrap_or_else(|x| x.into_inner()).clone();
-        let new_hash = p.save_checked(&self.paths.profile(), Some(&expected_hash))?;
-        // SY-48 : détecte un changement d'origine/protocole sur un fournisseur qui possède déjà une clé API
-        // sans liaison enregistrée (migration transparente des profils existants).
-        for old_p in &slot.providers {
-            if let Some(new_p) = p.provider(&old_p.id) {
-                let old_fp = provider_endpoint_fingerprint(old_p);
-                let new_fp = provider_endpoint_fingerprint(new_p);
-                if old_fp != new_fp && self.get_secret_binding(&old_p.id)?.is_none() && self.secrets.check(&old_p.id).unwrap_or(false) {
-                    self.queue.set_meta(&secret_binding_key(&old_p.id), &old_fp)?;
+        let expected_hash = retry_hash.unwrap_or_else(|| self.profile_hash.read().unwrap_or_else(|x| x.into_inner()).clone());
+        let new_hash = p.save_checked_with(&self.paths.profile(), Some(&expected_hash), || {
+            // Une liaison historique doit être durable avant tout changement d'origine ou retrait.
+            // Si le trousseau est indisponible, laisser l'ancien profil intact et permettre une nouvelle tentative.
+            for old in slot.providers.iter().filter(|old| old.kind == ProviderKind::Api) {
+                let fingerprint = provider_endpoint_fingerprint(old);
+                let changed = p.provider(&old.id).is_none_or(|next| provider_endpoint_fingerprint(next) != fingerprint);
+                if changed && self.get_secret_binding(&old.id)?.is_none() && self.secrets.check(&old.id)? {
+                    self.queue.set_meta(&secret_binding_key(&old.id), &fingerprint)?;
                 }
             }
-        }
+            if onboarding {
+                for vault in &p.vaults {
+                    if !slot.vaults.iter().any(|old| old.root() == vault.root()) {
+                        self.prepare_vault(vault)?;
+                    }
+                }
+            }
+            Ok(())
+        })?;
         for old in &slot.vaults {
             if p.vault(&old.id).is_none_or(|next| next.root() != old.root()) {
                 if let Err(error) = self.queue.purge_search_vault(&old.id) {
@@ -536,13 +565,12 @@ impl Engine {
         let mut slot = self.profile.write().unwrap_or_else(|x| x.into_inner());
         let mut p = slot.clone();
         mutate(&mut p)?;
-        match self.commit_profile(&mut slot, p) {
+        match self.install_profile(&mut slot, p, false, None) {
             Ok(()) => Ok(slot.clone()),
             Err(SyError::Conflict(_)) => {
                 let (mut fresh, fresh_hash) = Profile::load_with_hash(&self.paths.profile())?;
-                *self.profile_hash.write().unwrap_or_else(|x| x.into_inner()) = fresh_hash;
                 mutate(&mut fresh)?;
-                self.commit_profile(&mut slot, fresh)?;
+                self.install_profile(&mut slot, fresh, false, Some(fresh_hash))?;
                 Ok(slot.clone())
             }
             Err(e) => Err(e),
@@ -604,14 +632,6 @@ impl Engine {
     /// Supprime un fournisseur du profil ; si `delete_secret` est `true`, efface aussi sa clé API
     /// et sa liaison d'origine, sinon les conserve pour prévenir toute réutilisation involontaire (SY-48).
     pub fn remove_provider(&self, id: &str, delete_secret: bool) -> SyResult<()> {
-        let old_cfg = self.profile().provider(id).cloned();
-        if !delete_secret {
-            if let Some(cfg) = old_cfg.as_ref() {
-                if self.get_secret_binding(id)?.is_none() && self.secrets.check(id).unwrap_or(false) {
-                    self.queue.set_meta(&secret_binding_key(id), &provider_endpoint_fingerprint(cfg))?;
-                }
-            }
-        }
         self.update_profile_retrying(|p| {
             let before = p.providers.len();
             p.providers.retain(|x| x.id != id);
@@ -721,11 +741,12 @@ impl Engine {
     pub fn bootstrap_vault(&self, id: &str) -> SyResult<Vault> {
         let p = self.profile();
         let v = p.vault(id).ok_or_else(|| SyError::Config(format!("coffre inconnu : {id}")))?;
-        let root = v.root();
-        if !root.exists() {
-            sy_vault_bootstrap(&root)?;
-        }
-        Vault::open(&v.id, &root, v.allowed_folders(), &v.inbox_dir, &v.archive_dir, &self.lock_dir)
+        self.prepare_vault(v)
+    }
+
+    /// Délègue la création du dossier et son ouverture à la frontière d'écriture du coffre.
+    fn prepare_vault(&self, v: &sy_config::VaultCfg) -> SyResult<Vault> {
+        Vault::bootstrap(&v.id, &v.root(), v.allowed_folders(), &v.inbox_dir, &v.archive_dir, &self.lock_dir)
     }
 
     /// Coffre par défaut : `default_vault` du profil, sinon le premier coffre.
@@ -1498,8 +1519,23 @@ impl Engine {
         self.approve_review(job, edited, None)
     }
 
-    pub fn approve_review(&self, job: &str, edited: Option<WritePlan>, revision: Option<&str>) -> SyResult<Job> {
+    /// Vérifie la proposition d’origine et, après édition, les cibles présentées à l’écran.
+    pub fn approve_review(&self, job: &str, mut edited: Option<WritePlan>, revision: Option<&str>) -> SyResult<Job> {
         let original = self.review_plan_bytes(job, revision)?;
+        if let Some(plan) = edited.as_mut() {
+            let orig: WritePlan = serde_json::from_slice(&original).map_err(|e| SyError::Other(e.to_string()))?;
+            let expected = std::mem::take(&mut plan.base);
+            plan.job_id.clone_from(&orig.job_id);
+            plan.vault.clone_from(&orig.vault);
+            if revision.is_some() {
+                sy_plan::follow_renames(&orig, plan);
+            }
+            let vault = self.open_vault(&orig.vault)?;
+            sy_plan::rebase_preserving(plan, &orig.base, &vault)?;
+            if revision.is_some() && plan.base != expected {
+                return Err(SyError::Conflict("la destination a changé depuis l’aperçu, relire le plan édité".into()));
+            }
+        }
         self.approve_revision(job, &original, edited)
     }
 
@@ -1511,16 +1547,9 @@ impl Engine {
         Ok(bytes)
     }
 
-    fn approve_revision(&self, job: &str, original: &[u8], mut edited: Option<WritePlan>) -> SyResult<Job> {
+    /// Réserve le plan sans recalculer les empreintes acceptées. Le coffre les contrôle sous verrou.
+    fn approve_revision(&self, job: &str, original: &[u8], edited: Option<WritePlan>) -> SyResult<Job> {
         let _owner = sy_vault::lock_shared(&self.lock_dir.join("jobs.lock"))?;
-        if let Some(p) = edited.as_mut() {
-            // Un plan édité garde le job, le coffre et les empreintes `base` des notes déjà visées.
-            let orig: WritePlan = serde_json::from_slice(original).map_err(|e| SyError::Other(e.to_string()))?;
-            p.job_id = orig.job_id;
-            p.vault = orig.vault;
-            let v = self.open_vault(&p.vault)?;
-            sy_plan::rebase_preserving(p, &orig.base, &v)?;
-        }
         let (j, run_id) = self.queue.claim_for_apply_with_run(job, original, edited.as_ref())?;
         self.emit_job(&j);
         let id = j.id.clone();
@@ -1528,8 +1557,15 @@ impl Engine {
         self.queue.get(&id)?.ok_or_else(|| SyError::Other("job disparu".into()))
     }
 
+    /// Rejette le plan courant depuis la CLI.
     pub fn reject(&self, job: &str) -> SyResult<()> {
-        self.emit_job(&self.queue.reject_review(job)?);
+        self.reject_revision(job, None)
+    }
+
+    /// Garde la révision présentée par l'interface jusqu'au changement d'état atomique.
+    pub fn reject_revision(&self, job: &str, revision: Option<&str>) -> SyResult<()> {
+        let expected = revision.map(|value| self.review_plan_bytes(job, Some(value))).transpose()?;
+        self.emit_job(&self.queue.reject_review_checked(job, expected.as_deref())?);
         Ok(())
     }
 
@@ -1547,12 +1583,18 @@ impl Engine {
     }
 
     /// Valide et prévisualise un `WritePlan` édité en revue (jail, dossiers autorisés, verrous, rebase) sans écrire dans le coffre.
-    pub fn preview_edited(&self, job: &str, mut plan: WritePlan) -> SyResult<Vec<OpPreview>> {
-        let orig_bytes = self.review_plan_bytes(job, None)?;
+    pub fn preview_edited(&self, job: &str, plan: WritePlan) -> SyResult<Vec<OpPreview>> {
+        Ok(self.preview_edited_snapshot(job, plan, None)?.preview)
+    }
+
+    /// Lie le diff et les empreintes des destinations à la révision du plan en cours d’édition.
+    pub fn preview_edited_snapshot(&self, job: &str, mut plan: WritePlan, revision: Option<&str>) -> SyResult<EditedReview> {
+        let orig_bytes = self.review_plan_bytes(job, revision)?;
         let orig: WritePlan = serde_json::from_slice(&orig_bytes).map_err(|e| SyError::Other(e.to_string()))?;
         if plan.vault != orig.vault {
             return Err(SyError::Config(format!("le plan édité cible le coffre '{}' au lieu de '{}'", plan.vault, orig.vault)));
         }
+        sy_plan::follow_renames(&orig, &mut plan);
         if plan.ops.is_empty() {
             return Err(SyError::Other("le plan édité ne contient aucune opération".into()));
         }
@@ -1571,13 +1613,24 @@ impl Engine {
             }
         }
         let vault = self.open_vault(&orig.vault)?;
-        sy_plan::rebase_preserving(&mut plan, &orig.base, &vault)?;
-        vault.preview(&plan, &today())
+        let preview = vault.preview(&plan, &today())?;
+        sy_plan::bind_preview(&mut plan, &orig, &preview)?;
+        Ok(EditedReview { preview, base: plan.base })
     }
 
     /// Applique une action de revue (`Approve`, `Reject`, `SendToInbox`) à un lot de jobs
     /// en dédupliquant les identifiants dans l'ordre et en classant succès, conflits et erreurs.
     pub fn batch_review(&self, job_ids: &[String], action: ReviewAction) -> SyResult<BatchReviewReport> {
+        self.batch_review_checked(job_ids, action, None)
+    }
+
+    /// Si le lot provient de l'interface, chaque élément doit porter la révision qui a été confirmée.
+    pub fn batch_review_checked(
+        &self,
+        job_ids: &[String],
+        action: ReviewAction,
+        revisions: Option<&BTreeMap<String, String>>,
+    ) -> SyResult<BatchReviewReport> {
         fn is_review_conflict(msg: &str) -> bool {
             let lower = msg.to_ascii_lowercase();
             lower.contains("conflit")
@@ -1616,10 +1669,15 @@ impl Engine {
                     }
                 }
             };
+            let revision = revisions.and_then(|values| values.get(id)).map(String::as_str);
+            if revisions.is_some() && revision.is_none() {
+                report.conflicts.push(id.clone());
+                continue;
+            }
             match action {
-                ReviewAction::Approve => record_job_outcome(self.approve(id, None), &mut report),
-                ReviewAction::SendToInbox => record_job_outcome(self.send_to_inbox(id), &mut report),
-                ReviewAction::Reject => match self.reject(id) {
+                ReviewAction::Approve => record_job_outcome(self.approve_review(id, None, revision), &mut report),
+                ReviewAction::SendToInbox => record_job_outcome(self.send_review_to_inbox(id, revision), &mut report),
+                ReviewAction::Reject => match self.reject_revision(id, revision) {
                     Ok(()) => report.succeeded.push(id.clone()),
                     Err(SyError::Conflict(_)) => report.conflicts.push(id.clone()),
                     Err(e) => report.errors.push(BatchReviewItemError { job_id: id.clone(), reason: e.to_string() }),
@@ -2437,11 +2495,6 @@ pub(crate) fn provider_endpoint_fingerprint(cfg: &sy_config::ProviderCfg) -> Str
     format!("{kind}|{flavor}|{origin}")
 }
 
-/// Crée le dossier d'un coffre neuf (onboarding « nouveau coffre »).
-fn sy_vault_bootstrap(root: &Path) -> SyResult<()> {
-    std::fs::create_dir_all(root).map_err(|e| SyError::Config(format!("création du coffre {} : {e}", root.display())))
-}
-
 fn load_pricing(paths: &AppPaths, presets: &Path) -> Pricing {
     if let Some((t, _)) = sy_config::presets::read_preset(Some(&paths.user_presets()), Some(presets), "pricing.toml") {
         if let Ok(pr) = Pricing::parse(&t) {
@@ -2610,6 +2663,37 @@ mod wave3b1_tests {
         // `reload_profile` resynchronise aussi l'empreinte CAS.
         let reloaded = e.reload_profile().unwrap();
         assert!(!reloaded.provider("cloud").unwrap().enabled);
+    }
+
+    /// Si le deuxième essai échoue, l'ancien profil ne doit pas obtenir l'empreinte du fichier plus récent.
+    #[test]
+    fn failed_retry_does_not_authorize_a_stale_write() {
+        let (_dir, _vault, _inbox, engine) = make_engine(Arc::new(sy_secrets::MemoryStore::default()));
+        let original = engine.profile();
+        let mut external = original.clone();
+        external.providers.clear();
+        external.app.allow_url_fetch = true;
+        external.save(&engine.paths.profile()).unwrap();
+
+        assert!(engine.toggle_provider("cloud", false).is_err());
+        assert!(matches!(engine.set_profile(original), Err(SyError::Conflict(_))));
+        let saved = Profile::load(&engine.paths.profile()).unwrap();
+        assert!(saved.providers.is_empty() && saved.app.allow_url_fetch);
+    }
+
+    /// Un trousseau indisponible ne doit jamais laisser le profil pointer vers une nouvelle origine.
+    #[test]
+    fn unavailable_keyring_aborts_endpoint_change_before_save() {
+        let store = Arc::new(FailingSecrets { fail: AtomicBool::new(true), inner: sy_secrets::MemoryStore::default() });
+        let (_dir, _vault, _inbox, engine) = make_engine(store.clone());
+        let mut edited = engine.profile();
+        edited.providers.iter_mut().find(|p| p.id == "cloud").unwrap().base_url = Some("https://proxy.example.com/v1".into());
+        assert!(engine.set_profile(edited.clone()).is_err());
+        assert_eq!(engine.profile().provider("cloud").unwrap().base_url, None);
+        assert_eq!(Profile::load(&engine.paths.profile()).unwrap().provider("cloud").unwrap().base_url, None);
+        store.fail.store(false, Ordering::SeqCst);
+        engine.set_profile(edited).unwrap();
+        assert_eq!(engine.profile().provider("cloud").unwrap().base_url.as_deref(), Some("https://proxy.example.com/v1"));
     }
 
     #[test]

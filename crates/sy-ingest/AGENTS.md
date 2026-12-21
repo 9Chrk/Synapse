@@ -6,7 +6,7 @@ Convertisseurs : md/txt, PDF (`pdf-extract`, isolé contre les paniques), DOCX/O
 
 **Texte, JSON et capture**. Le convertisseur md/txt reconnaît l’UTF-8 avec ou sans BOM, l’UTF-16 LE/BE avec BOM et le Latin-1. Il refuse les caractères de contrôle hors tabulation, fins de ligne et saut de page. `.jsonl` et `.ndjson` acceptent un enregistrement JSON valide par ligne non vide. `.json` essaie d’abord un document JSON complet, avec détection des exports de conversation, puis le même repli par lignes. Le module `capture` parse Claude Code JSONL, Codex rollout, Gemini CLI (session JSON complète ou JSONL) et un format JSONL générique (`{"role":"user"|"assistant","content":"..."}` ou paires `prompt`/`response`).
 
-**Invariants** : aucune IO ; tailles max (`MAX_INPUT`, `MAX_TEXT`, `MAX_UNZIPPED`) ; masquage = motifs intégrés (clés API, IBAN, n° de registre national, JWT, clés privées, cartes avec Luhn) + entropie + motifs utilisateur.
+**Invariants** : aucune IO ; tailles max (`MAX_INPUT`, `MAX_TEXT`, `MAX_UNZIPPED`) ; HTML imbriqué au-delà de 256 niveaux converti par retrait linéaire des balises (`html2text` est quadratique en profondeur) ; corpus adversarial `tests/adversarial.rs` (aucun panic) ; masquage = motifs intégrés (clés API, IBAN, n° de registre national, JWT, clés privées, cartes avec Luhn) + entropie + motifs utilisateur.
 
 **Étendre** : `docs/extending/add-converter.md`.
 

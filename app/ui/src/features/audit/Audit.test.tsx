@@ -61,6 +61,20 @@ describe("Audit (SY-64)", () => {
     }
   });
 
+  it("signale une lecture impossible et permet de recharger le journal", async () => {
+    const audit = vi.fn().mockRejectedValueOnce(new Error("audit unavailable")).mockResolvedValue([]);
+    state.store = { status: { allowed_hosts: [] }, b: { audit, profileJson: vi.fn(async () => ({ app: { updates: false } })) } };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<Audit go={vi.fn()} ascii={false} setAscii={vi.fn()} />));
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain("audit unavailable");
+      await act(async () => host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
+      expect(audit).toHaveBeenCalledTimes(2);
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+    } finally { act(() => root.unmount()); }
+  });
+
   it("garde strictement moins de 100 lignes DOM et pagine sur 250 sorties réseau", async () => {
     const records = Array.from({ length: 250 }, (_, i) => ({
       at: `2026-12-01T10:00:${String(i).padStart(3, "0")}Z`,

@@ -76,6 +76,7 @@ pub fn load(user: &Path, bundled: &Path, name: &str) -> SyResult<PipelineCfg> {
     let Some((t, origin)) = sy_config::presets::read_preset(Some(user), Some(bundled), &rel) else {
         return Err(SyError::Config(format!("pipeline introuvable : {name}")));
     };
+    sy_types::toml_depth::check(&t)?;
     let cfg: PipelineCfg = toml::from_str(&t).map_err(|e| SyError::Config(format!("{origin}:{rel} : {e}")))?;
     for must in [Stage::Detect, Stage::Convert, Stage::Archive, Stage::Redact, Stage::Plan, Stage::Review, Stage::Apply] {
         if !cfg.stages.contains(&must) {

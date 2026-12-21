@@ -364,3 +364,59 @@ describe("Vaults Git sync multi-machines (T-011)", () => {
   });
 });
 
+
+describe("Vaults sélection et brouillon", () => {
+  it("permet de réessayer après l'échec du premier chargement", async () => {
+    const profileJson = vi.fn().mockRejectedValueOnce(new Error("profile unavailable")).mockResolvedValue(baseProfile);
+    state.store = { b: { profileJson, vaultsHealth: vi.fn(async () => []) }, toast: vi.fn(), refresh: vi.fn() };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<Vaults go={vi.fn()} ascii={false} setAscii={vi.fn()} />));
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain("profile unavailable");
+      await act(async () => host.querySelector<HTMLButtonElement>('[role="alert"] button')!.click());
+      expect(host.querySelector('.vx-card[aria-label="perso"]')).toBeTruthy();
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+    } finally { act(() => root.unmount()); }
+  });
+
+  it("ne remplace pas un brouillon par la réponse tardive du premier chargement", async () => {
+    let complete: ((profile: ProfileJson) => void) | undefined;
+    state.store = { profile: baseProfile, b: { profileJson: vi.fn(() => new Promise<ProfileJson>((resolve) => { complete = resolve; })), vaultsHealth: vi.fn(async () => []) }, toast: vi.fn(), refresh: vi.fn() };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      await act(async () => root.render(<Vaults go={vi.fn()} ascii={false} setAscii={vi.fn()} activeVault="perso" selectVault={vi.fn()} />));
+      const secret = Array.from(host.querySelectorAll<HTMLButtonElement>('.vx-opt')).find((button) => button.querySelector('b')?.textContent === "secrète")!;
+      await act(async () => secret.click());
+      await act(async () => complete?.(baseProfile));
+      expect(secret.getAttribute("aria-pressed")).toBe("true");
+      expect(host.querySelector('.vx-savebar')).toBeTruthy();
+    } finally { act(() => root.unmount()); }
+  });
+
+  it("garde les modifications du premier coffre après une sélection externe puis un échec d'enregistrement", async () => {
+    const profile = { ...baseProfile, vaults: [...baseProfile.vaults, { ...baseProfile.vaults[0], id: "work" }] };
+    const saveProfileJson = vi.fn().mockRejectedValueOnce(new Error("save unavailable")).mockResolvedValue(undefined);
+    state.store = { profile, b: { profileJson: vi.fn(async () => profile), vaultsHealth: vi.fn(async () => []), saveProfileJson }, toast: vi.fn(), refresh: vi.fn() };
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    const selectVault = vi.fn();
+    /** Simule la sélection partagée depuis la barre latérale. */
+    const render = (activeVault: string) => root.render(<Vaults go={vi.fn()} ascii={false} setAscii={vi.fn()} activeVault={activeVault} selectVault={selectVault} />);
+    try {
+      await act(async () => render("perso"));
+      const secret = Array.from(host.querySelectorAll<HTMLButtonElement>('.vx-opt')).find((button) => button.querySelector('b')?.textContent === "secrète")!;
+      expect(secret).toBeTruthy();
+      await act(async () => secret.click());
+      expect(host.querySelector('.vx-savebar')).toBeTruthy();
+      await act(async () => render("work"));
+      expect(host.querySelector('.vx-card[aria-label="work"]')).toBeTruthy();
+      await act(async () => host.querySelector<HTMLButtonElement>('.vx-savebar .btn-primary')!.click());
+      expect(host.querySelector('.vx-savebar')).toBeTruthy();
+      await act(async () => host.querySelector<HTMLButtonElement>('.vx-savebar .btn-primary')!.click());
+      expect(saveProfileJson).toHaveBeenLastCalledWith(expect.objectContaining({ vaults: [expect.objectContaining({ id: "perso", sensitivity: "secret" }), expect.objectContaining({ id: "work", sensitivity: "private" })] }), profile);
+      expect(host.querySelector('.vx-savebar')).toBeNull();
+    } finally { act(() => root.unmount()); }
+  });
+});

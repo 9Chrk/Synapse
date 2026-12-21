@@ -2,39 +2,40 @@
 // « N coffres indépendants ; un coffre = une config ; chaque source mène à un coffre ;
 //   le coffre ★ reçoit ce qui n'a pas de destination ».
 import type { LlmPolicy, ProfileJson, VaultBackup, VaultCandidate, VaultCfg, VaultDetection, VaultRefs } from "../../ipc/api";
+import { frT, type Key, type TFn } from "../../i18n";
 
 export type Role = "default" | "agent_memory" | "preferences";
 
-export const ROLE_LABEL: Record<Role, string> = {
-  default: "par défaut",
-  agent_memory: "mémoire des agents",
-  preferences: "préférences",
+export const ROLE_LABEL: Record<Role, Key> = {
+  default: "vaults.roleDefault",
+  agent_memory: "vaults.roleAgent",
+  preferences: "vaults.rolePrefs",
 };
 
-export const ROLE_HELP: Record<Role, string> = {
-  default: "Reçoit les dépôts « Automatique » sans règle, le texte collé et la CLI.",
-  agent_memory: "Reçoit les récaps et faits des sessions d'agents (projets, runbooks).",
-  preferences: "Reçoit tes préférences et habitudes repérées pendant les sessions.",
+export const ROLE_HELP: Record<Role, Key> = {
+  default: "vaults.roleDefaultHelp",
+  agent_memory: "vaults.roleAgentHelp",
+  preferences: "vaults.rolePrefsHelp",
 };
 
-export const SENS_LABEL = { public: "publique", private: "privée", secret: "secrète" } as const;
+export const SENS_LABEL = { public: "vaults.sensPublic", private: "vaults.sensPrivate", secret: "vaults.sensSecret" } as const;
 export const SENS_HELP = {
-  public: "Rien de sensible : tout fournisseur autorisé.",
-  private: "Cloud autorisé après masquage des secrets.",
-  secret: "100 % local : rien ne quitte la machine.",
+  public: "vaults.sensPublicHelp",
+  private: "vaults.sensPrivateHelp",
+  secret: "vaults.sensSecretHelp",
 } as const;
 
-export const POLICY_LABEL = { review: "je valide tout", auto: "auto si confiance haute", never_llm: "sans IA" } as const;
+export const POLICY_LABEL = { review: "vaults.polReview", auto: "vaults.polAuto", never_llm: "vaults.polNever" } as const;
 
-export const LLM_POLICY_LABEL: Record<LlmPolicy, string> = {
-  local_only: "local uniquement",
-  local_first: "local d'abord",
-  cloud_first: "cloud d'abord",
-  off: "IA coupée",
+export const LLM_POLICY_LABEL: Record<LlmPolicy, Key> = {
+  local_only: "vaults.llmLocalOnly",
+  local_first: "vaults.llmLocalFirst",
+  cloud_first: "vaults.llmCloudFirst",
+  off: "vaults.llmOff",
 };
 
 export const TASKS = ["classify", "distill", "recap"] as const;
-export const TASK_LABEL: Record<(typeof TASKS)[number], string> = { classify: "classer", distill: "rédiger", recap: "récap" };
+export const TASK_LABEL: Record<(typeof TASKS)[number], Key> = { classify: "vaults.taskClassify", distill: "vaults.taskDistill", recap: "vaults.taskRecap" };
 
 /** Coffre par défaut effectif : `default_vault` s'il existe, sinon le premier (comme le moteur). */
 export function defaultVaultId(p: ProfileJson): string | undefined {
@@ -80,25 +81,26 @@ export function patchVault(p: ProfileJson, id: string, patch: Partial<VaultCfg>)
 }
 
 /** Une ligne de résumé, affichée sous le nom (sans répéter le mot « coffre »). */
-export function summary(p: ProfileJson, v: VaultCfg): string {
+export function summary(p: ProfileJson, v: VaultCfg, t: TFn = frT): string {
   const refs = refsOf(p, v.id);
   const nFolders = Object.keys(v.folders).length;
+  const nW = refs.watchers.length;
   const parts = [
-    SENS_LABEL[v.sensitivity],
-    v.policy === "auto" ? `auto ≥ ${v.auto_threshold}` : POLICY_LABEL[v.policy],
-    `${nFolders} dossier${nFolders > 1 ? "s" : ""}`,
-    refs.watchers.length ? `${refs.watchers.length} source${refs.watchers.length > 1 ? "s" : ""} suivie${refs.watchers.length > 1 ? "s" : ""}` : "aucune source suivie",
+    t(SENS_LABEL[v.sensitivity]),
+    v.policy === "auto" ? `auto ≥ ${v.auto_threshold}` : t(POLICY_LABEL[v.policy]),
+    t(nFolders > 1 ? "vaults.nFolders" : "vaults.nFolder", { n: nFolders }),
+    nW ? t(nW > 1 ? "vaults.nSources" : "vaults.nSource", { n: nW }) : t("vaults.noSource"),
   ];
-  if (v.llm_policy) parts.push(`IA : ${LLM_POLICY_LABEL[v.llm_policy]}`);
+  if (v.llm_policy) parts.push(t("vaults.aiPolicyShort", { policy: t(LLM_POLICY_LABEL[v.llm_policy]) }));
   return parts.join(" · ");
 }
 
 const ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** Message d'erreur d'un identifiant, ou null s'il est valable. */
-export function idError(id: string, taken: string[]): string | null {
-  if (!ID_RE.test(id)) return "lettres, chiffres, - et _ uniquement";
-  if (taken.includes(id)) return "déjà pris";
+export function idError(id: string, taken: string[], t: TFn = frT): string | null {
+  if (!ID_RE.test(id)) return t("vaults.idChars");
+  if (taken.includes(id)) return t("vaults.idTaken");
   return null;
 }
 
@@ -110,11 +112,11 @@ export function candidatesOf(d: VaultDetection): VaultCandidate[] {
 }
 
 /** Phrase de détection : « c'est un coffre » / « ce dossier contient 3 coffres : lesquels ? ». */
-export function detectionTitle(d: VaultDetection): string {
-  if (d.kind === "vault") return d.vault.already ? `Déjà enregistré sous « ${d.vault.already} ».` : "C'est un coffre Obsidian.";
+export function detectionTitle(d: VaultDetection, t: TFn = frT): string {
+  if (d.kind === "vault") return d.vault.already ? t("vaults.detAlready", { id: d.vault.already }) : t("vaults.detVault");
   if (d.kind === "none") return d.reason;
   const n = d.vaults.length;
-  return n === 1 ? "Ce dossier contient 1 coffre." : `Ce dossier contient ${n} coffres : lesquels ajouter ?`;
+  return n === 1 ? t("vaults.detOne") : t("vaults.detMany", { n });
 }
 
 /** Types de notes : texte « title, date » ⇄ liste. */
@@ -130,9 +132,9 @@ export const parseFields = (s: string): string[] =>
 export const SENS_GLYPH = { public: "░", private: "▒", secret: "▓" } as const;
 export const POLICY_GLYPH = { review: "✓", auto: "↻", never_llm: "∅" } as const;
 export const POLICY_HELP = {
-  review: "Chaque écriture t'attend dans « À réviser ».",
-  auto: "Appliqué seul au-dessus du seuil, le reste t'attend. Tout reste annulable.",
-  never_llm: "Classement par règles seulement, aucun modèle appelé.",
+  review: "vaults.polReviewHelp",
+  auto: "vaults.polAutoHelp",
+  never_llm: "vaults.polNeverHelp",
 } as const;
 
 /** Dernier segment d'un chemin (« ~/Obsidian/MonCoffre » → « MonCoffre »). */
@@ -151,11 +153,11 @@ export function swatches(v: VaultCfg, max = 12): (string | null)[] {
 export type HealthTone = "ok" | "warn" | "unknown";
 
 /** État du dossier : trouvé et reconnu comme coffre, ou à vérifier. */
-export function healthOf(h: { exists: boolean; obsidian: boolean } | undefined): { tone: HealthTone; label: string } {
-  if (!h) return { tone: "unknown", label: "vérification…" };
-  if (!h.exists) return { tone: "warn", label: "dossier introuvable" };
-  if (!h.obsidian) return { tone: "warn", label: "pas de .obsidian/ : est-ce bien un coffre ?" };
-  return { tone: "ok", label: "coffre trouvé" };
+export function healthOf(h: { exists: boolean; obsidian: boolean } | undefined, t: TFn = frT): { tone: HealthTone; label: string } {
+  if (!h) return { tone: "unknown", label: t("vaults.hChecking") };
+  if (!h.exists) return { tone: "warn", label: t("vaults.hMissing") };
+  if (!h.obsidian) return { tone: "warn", label: t("vaults.hNoObsidian") };
+  return { tone: "ok", label: t("vaults.hFound") };
 }
 
 /** Coffre à afficher : la sélection mémorisée si elle existe encore, sinon le coffre par défaut. */
@@ -171,28 +173,25 @@ export function feedCount(p: ProfileJson, id: string): number {
 }
 
 /** Résumé et tonalité de toast pour `backupVaults()` (SY-13 / T-011). */
-export function backupFeedback(reports: VaultBackup[]): { text: string; level: "ok" | "info" | "warn" | "error" } {
+export function backupFeedback(reports: VaultBackup[], t: TFn = frT): { text: string; level: "ok" | "info" | "warn" | "error" } {
   if (reports.length === 0) {
-    return { text: "Aucun coffre sauvegardé", level: "info" };
+    return { text: t("vaults.bNone"), level: "info" };
   }
   const parts = reports.map((r) => {
-    if (r.conflict) return `${r.vault} : conflit Git (rebase annulé — aucune donnée perdue)${r.error ? ` — ${r.error}` : ""}`;
-    if (r.error) return `${r.vault} : échec — ${r.error}`;
-    if (r.skipped_no_repo) return `${r.vault} : ignoré (aucun dépôt Git)`;
-    const pullNote = r.pulled > 0 ? `${r.pulled} commit(s) tiré(s)` : "";
-    const pushNote = r.pushed === true ? "poussé" : r.pushed === false ? "sans remote origin" : "";
+    if (r.conflict) return t("vaults.bConflict", { vault: r.vault }) + (r.error ? ` — ${r.error}` : "");
+    if (r.error) return t("vaults.bFailed", { vault: r.vault, error: r.error });
+    if (r.skipped_no_repo) return t("vaults.bNoRepo", { vault: r.vault });
+    const pullNote = r.pulled > 0 ? t("vaults.bPulled", { n: r.pulled }) : "";
+    const pushNote = r.pushed === true ? t("vaults.bPushed") : r.pushed === false ? t("vaults.bNoOrigin") : "";
     if (r.committed || r.pulled > 0 || r.pushed !== null) {
-      const details = [
-        r.committed ? `${r.files} fichier(s) sauvegardé(s)` : "",
-        pullNote,
-        pushNote,
-      ].filter(Boolean);
+      const saved = t("vaults.bSaved", { n: r.files });
+      const details = [r.committed ? saved : "", pullNote, pushNote].filter(Boolean);
       if (r.committed && !r.pulled && r.pushed !== null) {
-        return `${r.vault} : ${r.files} fichier(s) sauvegardé(s) (${pushNote})`;
+        return `${r.vault} : ${saved} (${pushNote})`;
       }
       return `${r.vault} : ${details.join(" · ")}`;
     }
-    return `${r.vault} : déjà à jour (aucun changement)`;
+    return t("vaults.bUpToDate", { vault: r.vault });
   });
   const level: "ok" | "info" | "warn" | "error" = reports.some((r) => Boolean(r.error) || r.conflict)
     ? "error"

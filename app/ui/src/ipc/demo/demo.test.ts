@@ -19,6 +19,16 @@ describe("backend de démo", () => {
     expect(hits[0].snippet).toContain(">>> ");
   });
 
+  it("scénario de présentation : un traitement et deux décisions reproductibles", async () => {
+    const b = demoBackend("?scenario=showcase");
+    const { counts } = await b.status();
+    expect(counts).toMatchObject({ queued: 2, running: 1, needs_review: 2 });
+    expect(counts.failed ?? 0).toBe(0);
+    expect((await b.listJobs("running"))[0].stage).toBe("distill");
+    const [item] = await b.listJobs("needs_review");
+    expect((await b.reviewSnapshot(item.id))[0].length).toBeGreaterThan(0);
+  });
+
   it("scénario empty : tout est vide", async () => {
     const b = demoBackend("?scenario=empty");
     expect(await b.listJobs()).toEqual([]);
@@ -28,10 +38,22 @@ describe("backend de démo", () => {
     expect((await demoBackend("?scenario=empty&vaults=0").status()).vaults).toEqual([]);
   });
 
-  it("scénario many : 3000 notes, 1500 tâches, 500 entrées d'historique", async () => {
+  it("distingue le dossier Obsidian de ses nouveaux sous-dossiers au premier démarrage", async () => {
+    const b = demoBackend("?scenario=empty&vaults=0");
+    expect(await b.scanVaultPath("~/Obsidian/")).toMatchObject({ kind: "parent" });
+    expect(await b.scanVaultPath("~/Obsidian/Coffre de démonstration")).toMatchObject({ kind: "empty", vaults: [] });
+    expect(await b.scanVaultPath("C:\\Obsidian\\Mes fiches")).toMatchObject({ kind: "empty", vaults: [] });
+    expect(await b.scanVaultPath("~/Obsidian/ULBVault")).toMatchObject({ kind: "vault" });
+  });
+
+  it("scénario many : 3000 notes, 1500 tâches, 650 entrées d'historique", async () => {
     const b = demoBackend("?scenario=many");
     expect((await b.listJobs(undefined, 5000)).length).toBe(1500);
-    expect((await b.history(1000)).length).toBe(500);
+    const rows = await b.history(1000);
+    expect(rows).toHaveLength(650);
+    expect(rows.filter((h) => h.state === "applied")).toHaveLength(500);
+    expect(rows.filter((h) => h.state === "skipped" && h.files.length === 0)).toHaveLength(40);
+    expect(await b.jobLocation(rows[72].job_id, ["applied", "failed", "cancelled", "skipped"])).toEqual([rows[72].state, 72]);
     const total = (await Promise.all(["etude", "perso", "travail"].map((v) => b.lint(v)))).reduce((n, l) => n + l.notes, 0);
     expect(total).toBeGreaterThanOrEqual(3000);
   });
@@ -85,10 +107,26 @@ describe("backend de démo", () => {
     const plan = await b.planOf(r.id);
     expect(plan?.ops.length).toBeGreaterThan(0);
     expect((await b.preview(r.id)).length).toBe(plan!.ops.length);
-    await b.approve(r.id);
+    const revision = (await b.reviewSnapshot(r.id))[3];
+    await expect(b.reject(r.id, "ancienne-révision")).rejects.toThrow("Conflit");
+    expect((await b.batchReview([r.id], "approve", {})).conflicts).toEqual([r.id]);
+    await b.approve(r.id, undefined, revision);
     expect((await b.listJobs("applied", 1000)).some((j) => j.id === r.id)).toBe(true);
     expect((await b.history(5))[0].job_id).toBe(r.id);
     expect(seen).toContain("job_updated");
     off();
   });
+});
+
+it("reflète le coffre, le moteur, le budget et la langue au premier lancement", async () => {
+  const b = demoBackend("?scenario=empty&vaults=0");
+  expect((await b.status()).vaults).toEqual([]);
+  await b.finishOnboarding({ vault_path: "~/Notes", llm_mode: ["api"], api_provider: ["mistral"], api_model: "example-v1", budget: "2,5", language: ["en"] });
+  const p = await b.profileJson();
+  expect(p.app.language).toBe("en");
+  expect(p.providers.map((x) => x.model_fast)).toEqual(["example-v1"]);
+  expect(p.llm.monthly_budget).toBe(2.5);
+  expect(p.llm.routing.distill).toBe("mistral");
+  expect(p.watchers).toEqual([]);
+  expect((await b.status()).vaults).toEqual([["main", "~/Notes", true]]);
 });

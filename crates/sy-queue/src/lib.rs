@@ -19,8 +19,29 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
 use sy_types::*;
 
+const SQLITE_BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Réessaie uniquement SQLITE_BUSY, même si SQLite refuse d'appeler son gestionnaire
+/// d'attente pour éviter un interblocage. Chaque tentative reçoit le budget restant.
+fn retry_sqlite_busy<T>(
+    timeout: std::time::Duration,
+    mut operation: impl FnMut(std::time::Duration) -> rusqlite::Result<T>,
+) -> rusqlite::Result<T> {
+    let started = std::time::Instant::now();
+    loop {
+        let result = operation(timeout.saturating_sub(started.elapsed()));
+        if !matches!(&result, Err(rusqlite::Error::SqliteFailure(code, _)) if code.code == rusqlite::ErrorCode::DatabaseBusy) {
+            return result;
+        }
+        let remaining = timeout.saturating_sub(started.elapsed());
+        if remaining.is_zero() {
+            return result;
+        }
+        std::thread::sleep(remaining.min(std::time::Duration::from_millis(10)));
+    }
+}
+
 const CONNECTION_PRAGMAS: &str = r#"
-PRAGMA journal_mode = WAL;
 -- WAL + NORMAL : pas de corruption possible ; au pire les dernières transactions sont perdues
 -- sur coupure de courant (jobs idempotents, reprise). FULL = un fsync par écriture (banc F4).
 PRAGMA synchronous = NORMAL;
@@ -331,7 +352,7 @@ impl Queue {
     }
 
     fn init(mut conn: Connection, db_path: Option<&Path>) -> SyResult<Self> {
-        conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(e)?;
+        conn.busy_timeout(SQLITE_BUSY_TIMEOUT).map_err(e)?;
 
         // Vérifier la version AVANT tout PRAGMA d'écriture ou DDL afin de ne jamais
         // altérer une base produite par une version plus récente de l'app.
@@ -348,6 +369,14 @@ impl Queue {
             conn.pragma_update(None, "auto_vacuum", "INCREMENTAL").map_err(e)?;
         }
 
+        // La promotion DELETE → WAL peut refuser immédiatement un verrou partagé,
+        // même avec busy_timeout : reprendre le PRAGMA hors transaction est sûr.
+        let wal_result = retry_sqlite_busy(SQLITE_BUSY_TIMEOUT, |remaining| {
+            conn.busy_timeout(remaining)?;
+            conn.execute_batch("PRAGMA journal_mode = WAL;")
+        });
+        conn.busy_timeout(SQLITE_BUSY_TIMEOUT).map_err(e)?;
+        wal_result.map_err(e)?;
         conn.execute_batch(CONNECTION_PRAGMAS).map_err(e)?;
 
         if !has_meta || current < SCHEMA_VERSION || uv < SCHEMA_VERSION || meta_v != Some(SCHEMA_VERSION) {
@@ -853,17 +882,31 @@ impl Queue {
         Ok(Some(job))
     }
 
+    /// Rejette le plan courant d'une revue en ligne de commande.
     pub fn reject_review(&self, id: &str) -> SyResult<Job> {
+        self.reject_review_checked(id, None)
+    }
+
+    /// La condition sur les octets est évaluée dans la même écriture SQLite que le changement d'état.
+    pub fn reject_review_checked(&self, id: &str, expected_plan: Option<&[u8]>) -> SyResult<Job> {
         self.c()
             .query_row(
                 "UPDATE jobs SET state='cancelled', last_error='rejeté en revue', acked_at=NULL, updated_at=?2, run_id=run_id+1
-                 WHERE id=?1 AND state='needs_review' RETURNING *",
-                params![id, now_iso()],
+                 WHERE id=?1 AND state='needs_review'
+                 AND (?3 IS NULL OR EXISTS (SELECT 1 FROM artifacts WHERE job_id=?1 AND key='plan' AND value=?3))
+                 RETURNING *",
+                params![id, now_iso(), expected_plan],
                 row_to_job,
             )
             .optional()
             .map_err(e)?
-            .ok_or_else(|| SyError::Other(format!("job {id} n'est plus en revue")))
+            .ok_or_else(|| {
+                if expected_plan.is_some() {
+                    SyError::Conflict(format!("la revue du job {id} a changé, rouvrir son aperçu"))
+                } else {
+                    SyError::Other(format!("job {id} n'est plus en revue"))
+                }
+            })
     }
 
     /// Met à jour la priorité sans réécrire une étape ou un état potentiellement obsolète.
@@ -1686,6 +1729,30 @@ impl Queue {
         rows.collect::<Result<Vec<_>, _>>().map_err(e)
     }
 
+    /// État et position d'un traitement dans le même ordre que `list_states_paged`.
+    /// Une lecture unique évite de mélanger l'état et le rang de deux instantanés.
+    /// Un rang absent indique que le traitement est sorti du filtre.
+    pub fn job_location(&self, id: &str, states: &[JobState]) -> SyResult<Option<(JobState, Option<usize>)>> {
+        let names = states.iter().map(|state| state.as_str()).collect::<std::collections::BTreeSet<_>>();
+        let marks = (2..=names.len() + 1).map(|i| format!("?{i}")).collect::<Vec<_>>().join(",");
+        let sql = format!(
+            "SELECT j.state, CASE WHEN j.state IN ({marks}) THEN (
+                SELECT count(*) FROM jobs newer
+                WHERE newer.state IN ({marks}) AND (newer.updated_at, newer.rowid) > (j.updated_at, j.rowid)
+             ) END FROM jobs j WHERE j.id=?1"
+        );
+        let args = std::iter::once(id).chain(names);
+        self.c()
+            .query_row(&sql, rusqlite::params_from_iter(args), |row| {
+                let state: String = row.get(0)?;
+                let state = JobState::parse(&state)
+                    .ok_or_else(|| rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, state.into()))?;
+                Ok((state, row.get::<_, Option<i64>>(1)?.map(|rank| rank as usize)))
+            })
+            .optional()
+            .map_err(e)
+    }
+
     /// Entrées non annulées appliquées depuis un horodatage ISO.
     pub fn undo_since(&self, since_iso: &str) -> SyResult<Vec<(i64, String, String)>> {
         self.undo_query("SELECT id,vault,entry FROM undo WHERE applied_at>=?1 AND reverted=0 ORDER BY id DESC", since_iso)
@@ -2193,6 +2260,56 @@ mod tests {
         assert_eq!(tables, vec!["custom_future".to_string()], "no tables must be created");
     }
 
+    /// Reproduit un refus immédiat de promotion WAL malgré un lecteur concurrent.
+    #[test]
+    fn wal_activation_retries_busy_until_reader_releases() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("reader.db");
+        let reader = Connection::open(&path).unwrap();
+        reader.execute_batch("CREATE TABLE retained (value INTEGER); BEGIN; SELECT * FROM retained;").unwrap();
+        let writer = Connection::open(&path).unwrap();
+        writer.busy_timeout(std::time::Duration::ZERO).unwrap();
+        let (attempted, observed) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            let worker = scope.spawn(move || {
+                retry_sqlite_busy(std::time::Duration::from_secs(2), |_| {
+                    let result = writer.execute_batch("PRAGMA journal_mode = WAL;");
+                    if result.is_err() {
+                        attempted.send(()).unwrap();
+                    }
+                    result
+                })
+                .unwrap();
+                let mode: String = writer.pragma_query_value(None, "journal_mode", |row| row.get(0)).unwrap();
+                assert_eq!(mode, "wal");
+            });
+            observed.recv_timeout(std::time::Duration::from_secs(1)).unwrap();
+            reader.execute_batch("COMMIT;").unwrap();
+            worker.join().unwrap();
+        });
+    }
+
+    /// Une contention persistante expire et une autre erreur ne déclenche aucune reprise.
+    #[test]
+    fn sqlite_busy_retry_is_bounded_and_preserves_other_errors() {
+        let busy = || rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(5), None);
+        let mut attempts = 0;
+        let result: rusqlite::Result<()> = retry_sqlite_busy(std::time::Duration::ZERO, |remaining| {
+            assert!(remaining.is_zero());
+            attempts += 1;
+            Err(busy())
+        });
+        assert!(matches!(result, Err(rusqlite::Error::SqliteFailure(code, _)) if code.code == rusqlite::ErrorCode::DatabaseBusy));
+        assert_eq!(attempts, 1);
+        let mut attempts = 0;
+        let result: rusqlite::Result<()> = retry_sqlite_busy(std::time::Duration::from_secs(1), |_| {
+            attempts += 1;
+            Err(rusqlite::Error::InvalidQuery)
+        });
+        assert!(matches!(result, Err(rusqlite::Error::InvalidQuery)));
+        assert_eq!(attempts, 1);
+    }
+
     #[test]
     fn concurrent_open_migrates_v1_to_v3_with_rows_and_cloud_backfill() {
         let dir = tempfile::tempdir().unwrap();
@@ -2490,6 +2607,24 @@ mod tests {
         let p4 = q.list_states_paged(&[JobState::Queued], 2, 10).unwrap();
         assert_eq!((p1.len(), p2.len(), p3.len(), p4.len()), (2, 2, 1, 0));
         assert_ne!(p1[0].id, p2[0].id);
+    }
+
+    /// Un changement de page, une égalité de dates ou un changement d'état conserve le bon identifiant.
+    #[test]
+    fn location_tracks_paged_jobs_and_state_changes() {
+        let q = Queue::open_in_memory().unwrap();
+        let states = [JobState::Queued, JobState::Paused];
+        for i in 0..65 {
+            q.enqueue(JobKind::Ingest, src(&format!("page-{i}")), "p", None, 0, 1).unwrap();
+        }
+        q.c().execute("UPDATE jobs SET updated_at='2026-12-01T10:00:00Z'", []).unwrap();
+        let id = &q.list_states_paged(&states, 1, 53).unwrap()[0].id;
+        assert_eq!(q.job_location(id, &states).unwrap(), Some((JobState::Queued, Some(53))));
+        assert_eq!(q.job_location(id, &[]).unwrap(), Some((JobState::Queued, None)));
+        assert_eq!(q.job_location("' OR 1 = 1", &states).unwrap(), None);
+        q.set_state(id, JobState::Applied, None).unwrap();
+        assert_eq!(q.job_location(id, &states).unwrap(), Some((JobState::Applied, None)));
+        assert_eq!(q.job_location(id, &[JobState::Applied; 2]).unwrap(), Some((JobState::Applied, Some(0))));
     }
 
     #[test]

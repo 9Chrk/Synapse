@@ -91,6 +91,7 @@ impl Plugin {
     pub fn load_dir(dir: &Path) -> SyResult<Self> {
         let canon_dir = std::fs::canonicalize(dir).map_err(|e| SyError::Config(format!("{} : {e}", dir.display())))?;
         let mt = std::fs::read_to_string(canon_dir.join("plugin.toml")).map_err(|e| SyError::Config(format!("{} : {e}", dir.display())))?;
+        sy_types::toml_depth::check(&mt)?;
         let m: Manifest = toml::from_str(&mt).map_err(|e| SyError::Config(format!("plugin.toml : {e}")))?;
         if !sy_types::distill::is_safe_relative(&m.module) {
             return Err(SyError::Config(format!("plugin {} : chemin de module invalide", m.name)));

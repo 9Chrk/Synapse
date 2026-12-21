@@ -36,16 +36,19 @@ pub fn set_auto_updates(s: State<'_, ManagedState>, enabled: bool) -> Result<boo
     ready_engine(&s)?.engine.set_auto_updates(enabled).map_err(|x| x.to_string())
 }
 
-/// Télécharge, vérifie (minisign) et ouvre l'installeur, puis ferme l'app pour qu'il la remplace.
+/// Ne ferme l’application qu’après remise à l’assistant natif sous macOS ou Windows.
 #[tauri::command]
-pub async fn install_update(app: AppHandle, s: State<'_, ManagedState>) -> Result<String, String> {
+pub async fn install_update(app: AppHandle, s: State<'_, ManagedState>, expected_version: String) -> Result<String, String> {
     let eng = ready_engine(&s)?.engine;
     let version = current(&app);
-    let path = tauri::async_runtime::spawn_blocking(move || eng.install_update(&version))
+    let path = tauri::async_runtime::spawn_blocking(move || eng.install_update(&version, &expected_version))
         .await
         .map_err(|x| x.to_string())?
         .map_err(|x| x.to_string())?;
     let shown = path.display().to_string();
+    if UpdateInfo::DOWNLOAD_ONLY {
+        return Ok(shown);
+    }
     let handle = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_secs(2));

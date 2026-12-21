@@ -84,7 +84,7 @@ export const COURSES: Course[] = [
 
 /** Documents de cours : Cours1..15, TP, séances (noms réalistes, comme sur le disque de l'étudiant). */
 export function courseDocs(c: Course): { name: string; chapter: string; path: string }[] {
-  const base = `/Users/Jawad/Documents/ULB - Sciences Informatiques/${c.dir}`;
+  const base = `/Users/demo/Documents/ULB - Sciences Informatiques/${c.dir}`;
   const out: { name: string; chapter: string; path: string }[] = [];
   c.chapters.forEach((ch, i) => out.push({ name: `Cours${i + 1}.pdf`, chapter: ch, path: `${base}/Cours${i + 1}.pdf` }));
   for (let i = 1; i <= 10; i++) out.push({ name: `TP${i}.pdf`, chapter: c.chapters[(i * 3) % 15], path: `${base}/TP${i}.pdf` });
@@ -218,7 +218,7 @@ export function longError(seed: string, len = 2000): string {
   let s = `${seed} — Caused by: tesseract a échoué (code 1) : Error in pixReadStream: Pdf reading is not supported. Leptonica Error in pixRead: pix not read. `;
   let i = 0;
   while (s.length < len) {
-    s += `#${i} ${frames[i % frames.length]} at /rustc/abc123/library/core/src/ops/function.rs:${250 + i}:5 — contexte : /Users/Jawad/Documents/ULB - Sciences Informatiques/BA1/MATH/F114 Mathématiques Q2/Séances/Cours${(i % 15) + 1}.pdf ; `;
+    s += `#${i} ${frames[i % frames.length]} at /rustc/abc123/library/core/src/ops/function.rs:${250 + i}:5 — contexte : /Users/demo/Documents/ULB - Sciences Informatiques/BA1/MATH/F114 Mathématiques Q2/Séances/Cours${(i % 15) + 1}.pdf ; `;
     i++;
   }
   return s.slice(0, len);

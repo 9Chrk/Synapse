@@ -26,6 +26,7 @@ import {
   type Tone,
 } from "./model";
 import "./machine.css";
+import { useT } from "../../i18n";
 
 interface Point {
   id: number;
@@ -41,7 +42,9 @@ const tone = (t: Tone) => `mc-tone-${t}`;
 const TAG: Record<Tone, string> = { ok: "tag-ok", warn: "tag-warn", danger: "tag-danger", accent: "tag-accent", muted: "" };
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** Mesure l’ordinateur et applique le profil choisi sans inventer de télémétrie. */
 export function Machine(_: ScreenProps) {
+  const { t, locale } = useT();
   const { b, toast } = useSy();
   const [st, setSt] = useState<ThermalStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -86,9 +89,9 @@ export function Machine(_: ScreenProps) {
     try {
       const s = await b.setThermalMode(mode);
       setSt(s);
-      toast(`Profil ${modeLabel(mode)} — ${REGIME[s.regime].label.toLowerCase()} (${s.reason})`, "ok");
+      toast(t("machine.profileApplied", { mode: modeLabel(mode, t), regime: t(REGIME[s.regime].label).toLowerCase(), reason: s.reason }), "ok");
     } catch (e) {
-      toast(`Changement de profil impossible : ${String(e)}`, "error");
+      toast(t("machine.profileFailed", { v0: String(e) }), "error");
     } finally {
       setBusy(null);
     }
@@ -104,12 +107,13 @@ export function Machine(_: ScreenProps) {
   const pad = Math.max(0, HISTORY_CAP - hist.length);
 
   return (
-    <div className="stack stagger mc">
-      {err && !st && <p className="hint mc-tone-danger" role="alert">Sonde indisponible : {err}</p>}
+    <div className="stack mc">
+      <p className="mc-intro">{t("machine.intro")}</p>
+      {err && <p className="hint mc-tone-danger" role="alert">{t("machine.probeDown")} {err}</p>}
 
-      <Panel title="Instrument" actions={<span className="mc-live" aria-hidden="true">● {POLL_MS / 1000} s</span>}>
+      <Panel title={t("machine.instrument")} actions={<span className="mc-live" aria-hidden="true">● {POLL_MS / 1000} s</span>}>
         <div className="mc-hero">
-          <figure className="mc-gauge" aria-label={load == null ? "Charge CPU inconnue" : `Charge CPU lissée : ${Math.round(load)} %`}>
+          <figure className="mc-gauge" aria-label={load == null ? t("machine.cpuUnknown") : t("machine.cpuSmoothed", { v0: Math.round(load) })}>
             <svg viewBox="0 0 240 136" role="img" aria-hidden="true">
               {TICKS.map((t) => (
                 <line key={t.pct} x1={t.x1} y1={t.y1} x2={t.x2} y2={t.y2} className={t.major ? "mc-tick major" : "mc-tick"} />
@@ -126,43 +130,43 @@ export function Machine(_: ScreenProps) {
                 {load == null ? "—" : Math.round(load)}
                 <small>%</small>
               </span>
-              <span className="l">Charge CPU</span>
-              <span className="d">lissée · brute {sample?.cpu_load == null ? "—" : `${Math.round(sample.cpu_load)} %`}</span>
+              <span className="l">{t("machine.cpuLoad")}</span>
+              <span className="d">{t("machine.smoothedRaw")} {sample?.cpu_load == null ? "—" : `${Math.round(sample.cpu_load)} %`}</span>
             </figcaption>
           </figure>
 
           <div className="mc-tiles">
             <div className="stat">
-              <span className="l">État thermique</span>
-              <span className={`v ${tone(level.tone)}`}>{level.label}</span>
-              <span className="d">{level.note}</span>
+              <span className="l">{t("machine.thermal")}</span>
+              <span className={`v ${tone(level.tone)}`}>{t(level.label)}</span>
+              <span className="d">{t(level.note)}</span>
             </div>
             <div className="stat">
-              <span className="l">Alimentation</span>
+              <span className="l">{t("machine.power")}</span>
               <span className={`v ${tone(sample ? powerTone(sample.power, sample.battery_percent) : "muted")}`}>
-                {sample ? powerLabel(sample.power, sample.battery_percent) : "—"}
+                {sample ? powerLabel(sample.power, sample.battery_percent, t) : "—"}
               </span>
-              <span className="d">{sample?.power === "battery" ? "échantillon toutes les 15 s" : "échantillon toutes les 5 s"}</span>
+              <span className="d">{sample?.power === "battery" ? t("machine.sample15") : t("machine.sample5")}</span>
             </div>
             <div className="stat">
-              <span className="l">Cœurs logiques</span>
+              <span className="l">{t("machine.cores")}</span>
               <span className="v">{sample?.logical_cores ?? "—"}</span>
-              <span className="d">vus par l'OS</span>
+              <span className="d">{t("machine.seenByOs")}</span>
             </div>
             <div className="stat">
-              <span className="l">Régime</span>
-              <span className={`v ${regime ? tone(regime.tone) : ""}`}>{regime?.label ?? "—"}</span>
-              <span className="d">{regime?.note ?? "en attente de la sonde"}</span>
+              <span className="l">{t("machine.regime")}</span>
+              <span className={`v ${regime ? tone(regime.tone) : ""}`}>{regime ? t(regime.label) : "—"}</span>
+              <span className="d">{regime ? t(regime.note) : t("machine.waitingProbe")}</span>
             </div>
           </div>
         </div>
 
         <div className="mc-history">
           <div className="row mc-history-head">
-            <span className="mc-label">Historique CPU</span>
-            <span className="hint">{hist.length} × {POLL_MS / 1000} s · récent à droite</span>
+            <span className="mc-label">{t("machine.cpuHistory")}</span>
+            <span className="hint">{hist.length} × {POLL_MS / 1000} {t("machine.recentRight")}</span>
           </div>
-          <span className="dots mc-dots" aria-label={`Historique de la charge CPU, ${hist.length} échantillons`} role="img">
+          <span className="dots mc-dots" aria-label={t("machine.cpuHistoryLabel", { v0: hist.length })} role="img">
             {Array.from({ length: pad }, (_, i) => (
               <i key={`p${i}`} className="cold mc-pad" style={{ "--h": 0 } as CSSProperties} />
             ))}
@@ -171,15 +175,15 @@ export function Machine(_: ScreenProps) {
                 key={p.id}
                 className={p.pct == null ? "cold" : p.pct >= 85 ? "mc-hot" : undefined}
                 style={{ "--h": barHeight(p.pct) } as CSSProperties}
-                title={p.pct == null ? "inconnu" : `${Math.round(p.pct)} %`}
+                title={p.pct == null ? t("machine.unknown") : `${Math.round(p.pct)} %`}
               />
             ))}
           </span>
         </div>
       </Panel>
 
-      <Panel title="Profil de régulation" help="thermique" tour="machine-modes" actions={busy ? <span className="hint">Application…</span> : undefined}>
-        <div className="mc-modes" role="radiogroup" aria-label="Profil de régulation" aria-busy={busy != null}>
+      <Panel title={t("machine.profile")} help="thermique" tour="machine-modes" actions={busy ? <span className="hint">{t("machine.applying")}</span> : undefined}>
+        <div className="mc-modes" role="radiogroup" aria-label={t("machine.profile")} aria-busy={busy != null}>
           {MODES.map((m) => {
             const on = st?.mode === m.id;
             return (
@@ -189,70 +193,70 @@ export function Machine(_: ScreenProps) {
                   name="mc-mode"
                   value={m.id}
                   checked={on}
-                  disabled={!st}
+                  disabled={!st || busy !== null}
                   onChange={() => void choose(m.id)}
                 />
                 <span className="mc-mode-head">
                   <span className="mc-radio" aria-hidden="true" />
-                  <span className="mc-mode-name">{m.label}</span>
+                  <span className="mc-mode-name">{t(m.label)}</span>
                 </span>
-                <span className="mc-mode-desc">{m.explain}</span>
+                <span className="mc-mode-desc">{t(m.explain)}</span>
               </label>
             );
           })}
         </div>
-        <p className="hint mc-modes-foot">Un changement de profil s'applique tout de suite ; le retour au calme attend 60 s.</p>
+        <p className="hint mc-modes-foot">{t("machine.profileHint")}</p>
       </Panel>
 
       <Panel
-        title="Bridage appliqué"
-        actions={regime ? <span className={`tag ${TAG[regime.tone]}`}>{regime.label}</span> : undefined}
+        title={t("machine.throttling")}
+        actions={regime ? <span className={`tag ${TAG[regime.tone]}`}>{t(regime.label)}</span> : undefined}
       >
         <p className="mc-cause">
-          <span className="mc-cause-k">Cause</span>
-          <span>{st?.reason ?? "en attente de la sonde…"}</span>
+          <span className="mc-cause-k">{t("machine.cause")}</span>
+          <span data-i18n-data={st?.reason ? "" : undefined}>{st?.reason ?? t("machine.waitingProbeDots")}</span>
         </p>
         <dl className="mc-limits">
           <div className={th?.max_concurrent_jobs === 0 ? "mc-limit-alert" : undefined}>
-            <dt>Jobs simultanés</dt>
+            <dt>{t("machine.concurrentJobs")}</dt>
             <dd className="mc-limit-v">{th ? th.max_concurrent_jobs : "—"}</dd>
-            <dd className="mc-limit-d">{th?.max_concurrent_jobs === 0 ? "aucun ne démarre" : "en parallèle, au plus"}</dd>
+            <dd className="mc-limit-d">{th?.max_concurrent_jobs === 0 ? t("machine.noneStarts") : t("machine.atMost")}</dd>
           </div>
           <div>
-            <dt>LLM local</dt>
+            <dt>{t("machine.localLlm")}</dt>
             <dd className="mc-limit-v">
               {th ? (
-                <span className={`tag ${th.local_llm_paused ? "tag-danger" : "tag-ok"}`}>{th.local_llm_paused ? "En pause" : "Actif"}</span>
+                <span className={`tag ${th.local_llm_paused ? "tag-danger" : "tag-ok"}`}>{th.local_llm_paused ? t("common.paused") : t("machine.active")}</span>
               ) : (
                 "—"
               )}
             </dd>
-            <dd className="mc-limit-d">{th?.local_llm_paused ? "reprend au calme" : "via Ollama"}</dd>
+            <dd className="mc-limit-d">{th?.local_llm_paused ? t("machine.resumesCalm") : "via Ollama"}</dd>
           </div>
           <div>
-            <dt>Pause entre jobs</dt>
-            <dd className="mc-limit-v">{th ? cap(formatCooldown(th.cooldown_ms)) : "—"}</dd>
-            <dd className="mc-limit-d">temps de refroidissement</dd>
+            <dt>{t("machine.jobPause")}</dt>
+            <dd className="mc-limit-v">{th ? cap(formatCooldown(th.cooldown_ms, t)) : "—"}</dd>
+            <dd className="mc-limit-d">{t("machine.cooldown")}</dd>
           </div>
           <div>
-            <dt>Threads Ollama</dt>
-            <dd className="mc-limit-v">{th ? (th.local.num_thread ?? "Par défaut") : "—"}</dd>
+            <dt>{t("machine.ollamaThreads")}</dt>
+            <dd className="mc-limit-v">{th ? (th.local.num_thread ?? t("common.default")) : "—"}</dd>
             <dd className="mc-limit-d mono">num_thread</dd>
           </div>
           <div>
-            <dt>Contexte Ollama</dt>
-            <dd className="mc-limit-v">{th ? (th.local.num_ctx?.toLocaleString("fr-FR") ?? "Par défaut") : "—"}</dd>
+            <dt>{t("machine.ollamaCtx")}</dt>
+            <dd className="mc-limit-v">{th ? (th.local.num_ctx?.toLocaleString(locale) ?? t("common.default")) : "—"}</dd>
             <dd className="mc-limit-d mono">num_ctx</dd>
           </div>
         </dl>
       </Panel>
 
       <p className="mc-note">
-        <Icon name="info" size={15} />
+        <Icon name="info" />
         <span>
           {st && !st.fan_speed_readable
-            ? "La vitesse des ventilateurs n'est pas lisible sans droits administrateur sur Apple Silicon (ni de façon portable ailleurs). Synapse se fonde sur l'état thermique rapporté par l'OS, la charge CPU et l'alimentation."
-            : "Synapse se fonde sur l'état thermique rapporté par l'OS, la charge CPU et l'alimentation."}
+            ? t("machine.fans")
+            : t("machine.basis")}
         </span>
       </p>
     </div>

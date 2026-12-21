@@ -18,6 +18,7 @@ jardinage du graphe. Architecture de référence :
 | UI seule (backend simulé) | `just ui` |
 | CLI | `cargo run -p sy-cli -- <cmd>` (`sy --help`) |
 | Types TS depuis Rust | `just gen-bindings` |
+| Captures du README (mode démo, headless) | `just captures` |
 | Installeur | `just build` |
 
 Un agent peut tout vérifier **sans lancer l'UI** : `cargo test --workspace` couvre
