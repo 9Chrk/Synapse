@@ -42,7 +42,10 @@ new MutationObserver(publishAppearance).observe(document.documentElement, {
   attributes: true,
   attributeFilter: ["data-theme", "lang"],
 });
-for (const type of ["dragover", "drop"]) document.addEventListener(type, (event) => event.preventDefault(), { capture: true });
+// React traite les actions dans la démo. Le navigateur ne doit jamais envoyer un formulaire ni ouvrir un fichier.
+for (const type of ["dragover", "drop", "submit"]) {
+  document.addEventListener(type, (event) => event.preventDefault(), { capture: true });
+}
 
 // Le stockage et les libellés doivent être prêts avant l’initialisation de React.
 void import("../src/main");

@@ -3,7 +3,7 @@
 #
 # - Démarre `vite` en mode démo (`VITE_SY_MOCK=1`, backend simulé, aucune donnée personnelle).
 # - Pilote un Chromium headless avec `agent-browser` (session isolée, jamais le navigateur actif).
-# - Taille fixe 1440×900, thèmes sombre et clair, visite guidée marquée comme vue.
+# - Images en 720×520 et 1440×900, thèmes sombre et clair, visite guidée marquée comme vue.
 #
 # Usage : sh scripts/capture-screenshots.sh [dossier_de_sortie]   (défaut : docs/captures)
 # Prérequis : `npm --prefix app/ui ci` et `agent-browser` dans le PATH.

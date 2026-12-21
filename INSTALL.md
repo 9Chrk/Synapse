@@ -18,6 +18,8 @@ just demo
 
 La commande affiche le chemin du fichier à partager. Il est autonome, sans serveur Vite ni application installée. Pour vérifier l’assemblage sans créer de fichier, utilisez `just demo --check`.
 
+Si `agent-browser` est installé, `just audit-ui --offline` produit et teste le fichier directement dans Chromium sans connexion réseau. Le contrôle parcourt la revue, le dépôt fictif, la réinitialisation et le premier démarrage dans les deux langues. Il affiche à la fin le chemin du fichier testé.
+
 ## Premier essai de la candidate 1.0.0
 
 Pour découvrir l’interface avec des données fictives, suivre [la procédure depuis les sources](#depuis-les-sources-macos-windows-linux) puis lancer `npm --prefix app/ui run dev:mock`. L’adresse locale indiquée par Vite accepte `?scenario=showcase`. Cette démonstration ne modifie aucun coffre personnel.

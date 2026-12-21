@@ -319,6 +319,7 @@ just test     # Rust (unitaires, sécurité, bout en bout, zéro réseau) + UI (
 just lint     # rustfmt, clippy -D warnings, garde-fous de frontières
 just audit-ui --quick     # contrôle la démo aux formats compact et bureau
 just audit-ui --journeys  # rejoue le premier démarrage, la revue, la recherche et le repli 2D
+just audit-ui --offline   # crée la démo autonome et teste le fichier HTML en coupant le réseau
 just audit-ui --cortex    # mesure la rotation, le zoom et la pause de la scène WebGL
 just captures             # renouvelle les illustrations du guide en local
 just audit    # cargo deny, cargo audit, npm audit

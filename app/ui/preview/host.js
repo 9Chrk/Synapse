@@ -12,7 +12,8 @@ let frame;
 function restart() {
   const view = document.createElement("iframe");
   view.title = "Synapse · Démonstration interactive";
-  view.setAttribute("sandbox", "allow-scripts");
+  // Chromium requiert allow-forms pour émettre submit. La CSP interdit toute destination de formulaire.
+  view.setAttribute("sandbox", "allow-scripts allow-forms");
   view.setAttribute("allow", "camera 'none'; microphone 'none'; geolocation 'none'; clipboard-read 'none'; clipboard-write 'none'");
   view.name = scenario.value === "first" ? "first" : "example";
   view.srcdoc = specimen;

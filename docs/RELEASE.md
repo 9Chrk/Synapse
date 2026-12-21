@@ -14,6 +14,7 @@ npm --prefix app/ui run build
 just audit-ui
 just audit-ui --macos --stress
 just audit-ui --journeys
+just audit-ui --offline
 just audit-ui --cortex --macos
 scripts/check-release-version.sh sy-v1.0.0
 sh scripts/release-notes.sh sy-v1.0.0

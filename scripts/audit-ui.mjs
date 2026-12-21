@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runJourneys } from "./ui-journeys.mjs";
+import { runOffline } from "./ui-offline.mjs";
 import { runCortex } from "./ui-cortex.mjs";
 import { measureScreen } from "./ui-measures.mjs";
 
@@ -16,12 +17,12 @@ const session = "sy-audit-" + process.pid;
 const dir = resolve(process.env.SY_UI_OUT || join(tmpdir(), session));
 const report = [];
 const images = args.has("--screenshots") || args.has("--capture");
-const modes = ["--quick", "--stress", "--capture", "--journeys", "--cortex"];
+const modes = ["--quick", "--stress", "--capture", "--journeys", "--cortex", "--offline"];
 if (modes.filter((arg) => args.has(arg)).length > 1 || [...args].some((arg) => ![...modes, "--help", "--screenshots", "--macos"].includes(arg))) {
   throw new Error("Choisis un seul mode d’audit. Voir just audit-ui --help.");
 }
 if (args.has("--help")) {
-  console.log("node scripts/audit-ui.mjs [--quick|--stress|--capture|--journeys|--cortex] [--screenshots] [--macos]\n--macos  Simuler la zone de titre native de la fenêtre Tauri.\n--quick  Deux formats   --stress  Volumes et erreurs   --capture  Images dans les deux thèmes   --journeys  Parcours interactifs\n--cortex  Mesurer la scène WebGL au premier plan, hors écran et en mouvement réduit.\nSY_UI_OUT définit le dossier des résultats. Par défaut, la matrice complète est vérifiée.");
+  console.log("node scripts/audit-ui.mjs [--quick|--stress|--capture|--journeys|--cortex|--offline] [--screenshots] [--macos]\n--macos  Simuler la zone de titre native de la fenêtre Tauri.\n--quick  Deux formats   --stress  Volumes et erreurs   --capture  Images dans les deux thèmes   --journeys  Parcours interactifs\n--cortex  Mesurer la scène WebGL au premier plan, hors écran et en mouvement réduit.\n--offline  Créer et tester le fichier HTML autonome, sans serveur ni réseau.\nSY_UI_OUT définit le dossier des résultats. Par défaut, la matrice complète est vérifiée.");
   process.exit(0);
 }
 
@@ -47,7 +48,8 @@ async function batch(commands) {
 
 /** Construit les quatre formats de référence ou un passage ciblé sur les cas difficiles. */
 function matrix() {
-  if (args.has("--capture")) return ["dark", "light"].map((theme) => ({ scenario: "showcase", size: sizes[2], theme, reduced: true }));
+  if (args.has("--capture")) return [sizes[0], sizes[2]].flatMap((size) =>
+    ["dark", "light"].map((theme) => ({ scenario: "showcase", size, theme, reduced: true })));
   if (args.has("--stress")) return ["long", "empty", "errors", "avalanche", "many"].flatMap((scenario) =>
     [sizes[0], sizes[2]].map((size, i) => ({ scenario, size, theme: i ? "dark" : "light", reduced: !i })));
   if (args.has("--quick")) return [sizes[0], sizes[2]].map((size, i) => ({ scenario: "showcase", size, theme: i ? "dark" : "light", reduced: !i }));
@@ -69,7 +71,7 @@ async function inspect(url, id, { scenario, size: [width, height], theme, reduce
     ["wait", "--fn", `document.fonts.status === 'loaded' && !document.querySelector('.splash') && !!document.querySelector('[data-screen-ready="${screen}"]')`],
   ];
   if (args.has("--macos")) commands.push(["eval", "document.documentElement.classList.add('platform-macos')"]);
-  if (screen === "onboarding") commands.push(["wait", ".onb"]);
+  if (screen === "onboarding") commands.push(["wait", ".onb .onb-vp-title"]);
   if (screen === "home" && scenario === "showcase") commands.push(["wait", ".review-summary .diff"], ["wait", "[data-cortex-count]"]);
   if (screen === "search" && args.has("--capture")) {
     commands.push(["wait", "#search-q"], ["fill", "#search-q", "groupes"], ["press", "Enter"], ["wait", ".hit-open"]);
@@ -88,15 +90,21 @@ async function inspect(url, id, { scenario, size: [width, height], theme, reduce
   if (issues.length) console.warn(file, issues.join(", "));
 }
 
-/** Lance Vite sur une boucle locale disponible et le ferme même en cas d’erreur. */
+/** Ouvre le fichier autonome ou lance un serveur de démonstration limité à la boucle locale. */
 async function run() {
-  const root = fileURLToPath(new URL("../app/ui/", import.meta.url));
-  process.chdir(root);
-  process.env.VITE_SY_MOCK = "1";
-  const { createServer } = await import("../app/ui/node_modules/vite/dist/node/index.js");
-  const server = await createServer({ root, envFile: false, server: { host: "127.0.0.1", port: 5199, strictPort: false, hmr: false }, logLevel: "error" });
   mkdirSync(dir, { recursive: true });
+  let server;
   try {
+    if (args.has("--offline")) {
+      try { await runOffline({ batch, images, dir, report }); }
+      finally { writeFileSync(join(dir, "report.json"), JSON.stringify(report, null, 2)); }
+      return;
+    }
+    const root = fileURLToPath(new URL("../app/ui/", import.meta.url));
+    process.chdir(root);
+    process.env.VITE_SY_MOCK = "1";
+    const { createServer } = await import("../app/ui/node_modules/vite/dist/node/index.js");
+    server = await createServer({ root, envFile: false, server: { host: "127.0.0.1", port: 5199, strictPort: false, hmr: false }, logLevel: "error" });
     await server.listen();
     const url = server.resolvedUrls.local[0];
     console.log("Rapport dans " + dir);
@@ -124,7 +132,7 @@ async function run() {
     if (report.some((item) => item.issues.length)) process.exitCode = 1;
   } finally {
     spawnSync("agent-browser", ["--session", session, "close"], { timeout: 10000 });
-    await server.close();
+    await server?.close();
   }
 }
 await run();
