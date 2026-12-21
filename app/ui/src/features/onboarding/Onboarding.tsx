@@ -400,6 +400,8 @@ function Questionnaire({ go, chooseLanguage }: Pick<Partial<ScreenProps>, "go"> 
   const text = splitQuestion(display);
   const showIssue = issue && !isEmpty(draft);
   const modelField = ["api_model", "local_model"].includes(cur.id);
+  const description = [text.notes.length ? `qs-${cur.id}` : "", cur.kind === "path" ? "onb-path-hint" : ""]
+    .filter(Boolean).join(" ") || undefined;
 
   return (
     <div className="onb">
@@ -500,43 +502,45 @@ function Questionnaire({ go, chooseLanguage }: Pick<Partial<ScreenProps>, "go"> 
           )}
           {!choice &&
             (cur.id === "custom_needs" ? (
-              <textarea className="onb-input" rows={5} autoFocus aria-labelledby={`q-${cur.id}`} aria-describedby={text.notes.length ? `qs-${cur.id}` : undefined} value={draft as string} onChange={(e) => setDraft(e.target.value)} placeholder={t("onb.needPlaceholder")} />
+              <textarea className="onb-input" rows={5} autoFocus aria-labelledby={`q-${cur.id}`} aria-describedby={description} value={draft as string} onChange={(e) => setDraft(e.target.value)} placeholder={t("onb.needPlaceholder")} />
             ) : (
               <div className="onb-field">
-                <span className="onb-prompt" aria-hidden="true">
-                  {cur.kind === "path" ? "⌂ " : cur.kind === "number" ? "# " : "› "}
-                </span>
-                <input
-                  className="onb-input"
-                  autoFocus
-                  aria-labelledby={`q-${cur.id}`}
-                  aria-describedby={text.notes.length ? `qs-${cur.id}` : undefined}
-                  inputMode={cur.kind === "number" ? "decimal" : undefined}
-                  spellCheck={cur.kind === "text" && !modelField}
-                  autoComplete="off"
-                  aria-invalid={Boolean(showIssue)}
-                  aria-errormessage={showIssue ? "question-error" : undefined}
-                  value={draft as string}
-                  onChange={(e) => cur.id === "vault_path" ? pickVault(e.target.value) : setDraft(e.target.value)}
-                  placeholder={cur.kind === "path" ? (cur.id === "watch_dir" ? t("onb.watchPlaceholder") : "~/Obsidian/Main") : cur.kind === "number" ? "0" : modelField ? t("llm.modelId") : t("onb.answerPlaceholder")}
-                />
+                <div className="onb-entry">
+                  <span className="onb-prompt" aria-hidden="true">
+                    {cur.kind === "path" ? <Icon name="folder" /> : cur.kind === "number" ? "#" : "›"}
+                  </span>
+                  <input
+                    className="onb-input"
+                    autoFocus
+                    aria-labelledby={`q-${cur.id}`}
+                    aria-describedby={description}
+                    inputMode={cur.kind === "number" ? "decimal" : undefined}
+                    spellCheck={cur.kind === "text" && !modelField}
+                    autoComplete="off"
+                    aria-invalid={Boolean(showIssue)}
+                    aria-errormessage={showIssue ? "question-error" : undefined}
+                    value={draft as string}
+                    onChange={(e) => cur.id === "vault_path" ? pickVault(e.target.value) : setDraft(e.target.value)}
+                    placeholder={cur.kind === "path" ? (cur.id === "watch_dir" ? t("onb.watchPlaceholder") : "~/Obsidian/Main") : cur.kind === "number" ? "0" : modelField ? t("llm.modelId") : t("onb.answerPlaceholder")}
+                  />
+                </div>
+                {cur.kind === "path" && b?.pickFolder && (
+                  <button type="button" className="btn" aria-describedby="onb-path-hint" onClick={async () => {
+                    try {
+                      const path = await b.pickFolder!();
+                      if (path) {
+                        if (cur.id === "vault_path") pickVault(path);
+                        else setDraft(path);
+                      }
+                    } catch {
+                      toast(t("onb.pickFailed"), "error");
+                    }
+                  }}>{t("onb.chooseFolder")}</button>
+                )}
               </div>
             ))}
-          {cur.kind === "path" && b?.pickFolder && (
-            <button type="button" className="btn" onClick={async () => {
-              try {
-                const path = await b.pickFolder!();
-                if (path) {
-                  if (cur.id === "vault_path") pickVault(path);
-                  else setDraft(path);
-                }
-              } catch {
-                toast(t("onb.pickFailed"), "error");
-              }
-            }}>{t("onb.chooseFolder")}</button>
-          )}
           {cur.id === "vault_path" && typeof draft === "string" && !useBrain && <VaultPicker value={draft} onPick={pickVault} onValid={setValidVault} />}
-          {cur.kind === "path" && <p className="hint">{t("onb.pathHint")}</p>}
+          {cur.kind === "path" && <p id="onb-path-hint" className="hint">{t("onb.pathHint")}</p>}
           {isLast && (
             <label className={`onb-opt ${launchAtLogin ? "on" : ""}`} style={{ marginTop: "var(--space-2)" }}>
               <input

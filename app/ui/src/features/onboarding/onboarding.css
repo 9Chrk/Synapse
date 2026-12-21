@@ -23,9 +23,12 @@
 .onb-label { font-size: var(--font-size-base); font-weight: 500; padding-right: var(--space-8); }
 .onb-check { position: absolute; top: var(--space-3); right: var(--space-3); color: var(--text-muted); font-family: var(--font-mono); }
 .onb-opt.on .onb-check { color: var(--accent); }
-.onb-field { display: flex; align-items: center; gap: var(--space-3); border-bottom: var(--border-width-hairline) solid var(--border-strong); }
-.onb-field:focus-within { border-color: var(--focus); }
-.onb-prompt { color: var(--text-muted); font-family: var(--font-mono); }
+.onb-field { display: flex; gap: var(--space-3); }
+.onb-entry { flex: 1; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); align-items: center; }
+.onb-entry > * { grid-area: 1 / 1; }
+.onb-prompt { z-index: 1; justify-self: start; margin-inline-start: var(--space-4); pointer-events: none; color: var(--text-muted); font-family: var(--font-mono); }
+.onb-entry:focus-within .onb-prompt { color: var(--accent); }
+.onb-entry .onb-input { padding-inline-start: calc(var(--space-8) + var(--space-3)); }
 .onb-input { width: 100%; min-width: 0; height: auto; padding: var(--space-3); color: var(--text); font: 400 var(--font-size-lg)/var(--line-height-lg) var(--font-mono); background: var(--surface); border: var(--border-width-hairline) solid var(--border-strong); border-radius: var(--radius-control); }
 textarea.onb-input { font-size: var(--font-size-base); line-height: var(--line-height-base); resize: vertical; }
 .onb-input:focus-visible { outline: var(--border-width-focus) solid var(--focus); outline-offset: var(--border-width-focus); }
@@ -92,6 +95,7 @@ textarea.onb-input { font-size: var(--font-size-base); line-height: var(--line-h
 }
 @media (max-width: 560px) {
   .onb-where { width: 100%; margin-left: 0; }
+  .onb-field { flex-direction: column; }
 }
 @media (max-width: 560px) { .onb-options, .onb-options.few, .onb-final-map .onb-map, .onb-next-row { grid-template-columns: minmax(0, 1fr); } }
 @media (prefers-reduced-motion: reduce) { .onb *, .onb *::after { animation: none; transition: none; } }

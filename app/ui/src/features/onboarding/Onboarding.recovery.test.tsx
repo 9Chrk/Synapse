@@ -33,6 +33,10 @@ describe("Reprise du premier démarrage", () => {
       expect(host.querySelector("h1")?.textContent).toMatch(/Ton coffre\s\?/);
       const picker = Array.from(host.querySelectorAll("button")).find((button) => button.textContent?.includes("Choisir un dossier"));
       expect(picker).toBeTruthy();
+      const pathField = host.querySelector<HTMLInputElement>('input[aria-labelledby="q-vault_path"]')!;
+      expect(pathField.getAttribute("aria-describedby")?.split(" ")).toContain("onb-path-hint");
+      expect(host.querySelector("#onb-path-hint")?.textContent).toContain("~");
+      expect(pathField.closest(".onb-field")?.contains(picker!)).toBe(true);
       await act(async () => { picker!.click(); });
       expect(pickFolder).toHaveBeenCalledTimes(1);
       expect(host.querySelector<HTMLInputElement>(".onb-input")?.value).toBe("/tmp/example-vault");
