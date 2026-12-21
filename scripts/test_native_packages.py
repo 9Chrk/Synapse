@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from check_native_packages import check_linux_window, configure_output, inspect_tree
+from check_native_packages import check_first_launch, check_linux_window, configure_output, inspect_tree
 
 
 class NativePackageTest(unittest.TestCase):
@@ -65,7 +65,7 @@ class NativePackageTest(unittest.TestCase):
     def test_linux_window_stays_in_a_fresh_environment(self):
         """Le profil, le trousseau et la session graphique de l’hôte restent à l’écart."""
         folder, _ = self.build()
-        with patch("check_native_packages.run") as start:
+        with patch("check_native_packages.run") as start, patch("check_native_packages.check_first_launch") as readback:
             cli, _ = self.inspect()
             check_linux_window(cli)
         start.assert_called_once()
@@ -74,6 +74,7 @@ class NativePackageTest(unittest.TestCase):
         self.assertEqual(args[0][-1], folder / "synapse-app")
         env = kwargs["env"]
         home = kwargs["cwd"]
+        readback.assert_called_once_with(home, cli, env)
         self.assertEqual(Path(env["HOME"]), home)
         self.assertEqual(Path(env["SY_HOME"]), home / "profil")
         self.assertEqual(Path(env["XDG_RUNTIME_DIR"]), home / "runtime")
@@ -81,6 +82,37 @@ class NativePackageTest(unittest.TestCase):
         self.assertNotIn("DISPLAY", env)
         self.assertNotIn("DBUS_SESSION_BUS_ADDRESS", env)
         self.assertFalse(home.exists())
+
+    def test_first_launch_checks_saved_profile_and_packaged_cli(self):
+        """Même après une fenêtre de succès, la CLI doit relire uniquement le profil choisi."""
+        vault = self.root / "Coffre de démonstration"
+        vault.mkdir()
+        profile = self.root / "profil/config/profile.toml"
+        profile.parent.mkdir(parents=True)
+        expected = f"""[llm]
+policy = "off"
+[[vaults]]
+path = '{vault}'
+policy = "review"
+[vaults.folders."01-Cours"]
+"""
+        cli = self.root / "sy"
+        env = {"SY_HOME": str(self.root / "profil"), "SY_SECRETS": "memory"}
+        with patch("check_native_packages.run") as run:
+            for old, new in (("review", "auto"), ("off", "local_first"), ("01-Cours", "Divers"),
+                             ("démonstration", "test"), ("[llm]", "[[watchers]]\n[llm]")):
+                with self.subTest(field=old), self.assertRaises(ValueError):
+                    profile.write_text(expected.replace(old, new), encoding="utf-8")
+                    check_first_launch(self.root, cli, env)
+            run.assert_not_called()
+            profile.write_text(expected, encoding="utf-8")
+            run.return_value.stdout = b'{"allowed_hosts": ["example.org"]}'
+            with self.assertRaisesRegex(ValueError, "hôte"):
+                check_first_launch(self.root, cli, env)
+            run.return_value.stdout = b'{"allowed_hosts": []}'
+            check_first_launch(self.root, cli, env)
+            run.assert_any_call([cli, "profile", "validate"], cwd=self.root, env=env)
+            run.assert_called_with([cli, "--json", "status"], cwd=self.root, env=env, capture_output=True)
 
     def test_linux_requires_both_binaries_in_the_same_directory(self):
         """Un binaire autonome dans le dossier de compilation ne suffit pas."""

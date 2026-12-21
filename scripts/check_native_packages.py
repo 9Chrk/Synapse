@@ -92,6 +92,27 @@ def extract(package, work, version):
     return work
 
 
+def check_first_launch(home, cli, env):
+    """Relit les choix du profil d’essai, puis le rouvre avec la CLI du même paquet."""
+    import tomllib
+
+    destination = home / "Coffre de démonstration"
+    with (home / "profil/config/profile.toml").open("rb") as stream:
+        profile = tomllib.load(stream)
+    require(destination.is_dir() and not destination.is_symlink() and len(profile.get("vaults", [])) == 1,
+            "Le premier démarrage doit créer un seul coffre de démonstration")
+    vault = profile["vaults"][0]
+    require(vault.get("path") == str(destination) and vault.get("policy") == "review"
+            and "01-Cours" in vault.get("folders", {}),
+            "La destination, la revue ou le modèle de cours n’ont pas été enregistrés")
+    require(profile.get("llm", {}).get("policy") == "off" and not profile.get("watchers"),
+            "Le mode sans IA et sans surveillance n’a pas été respecté")
+    run([cli, "profile", "validate"], cwd=home, env=env)
+    status = run([cli, "--json", "status"], cwd=home, env=env, capture_output=True)
+    require(json.loads(status.stdout).get("allowed_hosts") == [], "Un hôte est autorisé en mode sans IA")
+    print("✓ Profil de la fenêtre rouvert par sy, revue humaine, sans IA ni surveillance", flush=True)
+
+
 def check_linux_window(cli):
     """Démarre la fenêtre voisine de la CLI dans une session graphique et un profil jetables."""
     binary = exactly_one(cli.parent, {"synapse-app", "synapse"})
@@ -107,6 +128,7 @@ def check_linux_window(cli):
         }
         run(["xvfb-run", "-a", "dbus-run-session", "--", "/usr/bin/python3", "-B",
              ROOT / "scripts/check_linux_window.py", binary], cwd=home, env=env)
+        check_first_launch(home, cli, env)
 
 
 def check(system, signed, window=False):
