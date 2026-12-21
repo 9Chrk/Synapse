@@ -60,7 +60,8 @@ jobs:
         run: |
           driver=webkit2gtk-driver
           if apt-cache show webkitgtk-webdriver >/dev/null 2>&1; then driver=webkitgtk-webdriver; fi
-          sudo apt-get install -y rpm rpm2cpio cpio "$driver" python3-selenium xvfb xauth dbus-daemon
+          # Le pilote Chromium recommandé par Selenium installe un Snap inutile au test WebKitGTK.
+          sudo apt-get install -y --no-install-recommends rpm rpm2cpio cpio "$driver" python3-selenium xvfb xauth dbus-daemon
           command -v WebKitWebDriver
           /usr/bin/python3 -B scripts/check_linux_window.py --help
       - name: Tests du cœur (unitaires, sécurité, bout en bout, zéro réseau)
