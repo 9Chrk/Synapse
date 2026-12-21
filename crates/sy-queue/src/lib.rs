@@ -19,8 +19,29 @@ use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 use std::sync::Mutex;
 use sy_types::*;
 
+const SQLITE_BUSY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Réessaie uniquement SQLITE_BUSY, même si SQLite refuse d'appeler son gestionnaire
+/// d'attente pour éviter un interblocage. Chaque tentative reçoit le budget restant.
+fn retry_sqlite_busy<T>(
+    timeout: std::time::Duration,
+    mut operation: impl FnMut(std::time::Duration) -> rusqlite::Result<T>,
+) -> rusqlite::Result<T> {
+    let started = std::time::Instant::now();
+    loop {
+        let result = operation(timeout.saturating_sub(started.elapsed()));
+        if !matches!(&result, Err(rusqlite::Error::SqliteFailure(code, _)) if code.code == rusqlite::ErrorCode::DatabaseBusy) {
+            return result;
+        }
+        let remaining = timeout.saturating_sub(started.elapsed());
+        if remaining.is_zero() {
+            return result;
+        }
+        std::thread::sleep(remaining.min(std::time::Duration::from_millis(10)));
+    }
+}
+
 const CONNECTION_PRAGMAS: &str = r#"
-PRAGMA journal_mode = WAL;
 -- WAL + NORMAL : pas de corruption possible ; au pire les dernières transactions sont perdues
 -- sur coupure de courant (jobs idempotents, reprise). FULL = un fsync par écriture (banc F4).
 PRAGMA synchronous = NORMAL;
@@ -331,7 +352,7 @@ impl Queue {
     }
 
     fn init(mut conn: Connection, db_path: Option<&Path>) -> SyResult<Self> {
-        conn.busy_timeout(std::time::Duration::from_secs(5)).map_err(e)?;
+        conn.busy_timeout(SQLITE_BUSY_TIMEOUT).map_err(e)?;
 
         // Vérifier la version AVANT tout PRAGMA d'écriture ou DDL afin de ne jamais
         // altérer une base produite par une version plus récente de l'app.
@@ -348,6 +369,14 @@ impl Queue {
             conn.pragma_update(None, "auto_vacuum", "INCREMENTAL").map_err(e)?;
         }
 
+        // La promotion DELETE → WAL peut refuser immédiatement un verrou partagé,
+        // même avec busy_timeout : reprendre le PRAGMA hors transaction est sûr.
+        let wal_result = retry_sqlite_busy(SQLITE_BUSY_TIMEOUT, |remaining| {
+            conn.busy_timeout(remaining)?;
+            conn.execute_batch("PRAGMA journal_mode = WAL;")
+        });
+        conn.busy_timeout(SQLITE_BUSY_TIMEOUT).map_err(e)?;
+        wal_result.map_err(e)?;
         conn.execute_batch(CONNECTION_PRAGMAS).map_err(e)?;
 
         if !has_meta || current < SCHEMA_VERSION || uv < SCHEMA_VERSION || meta_v != Some(SCHEMA_VERSION) {
@@ -2229,6 +2258,56 @@ mod tests {
             st.query_map([], |r| r.get(0)).unwrap().collect::<Result<_, _>>().unwrap()
         };
         assert_eq!(tables, vec!["custom_future".to_string()], "no tables must be created");
+    }
+
+    /// Reproduit un refus immédiat de promotion WAL malgré un lecteur concurrent.
+    #[test]
+    fn wal_activation_retries_busy_until_reader_releases() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("reader.db");
+        let reader = Connection::open(&path).unwrap();
+        reader.execute_batch("CREATE TABLE retained (value INTEGER); BEGIN; SELECT * FROM retained;").unwrap();
+        let writer = Connection::open(&path).unwrap();
+        writer.busy_timeout(std::time::Duration::ZERO).unwrap();
+        let (attempted, observed) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            let worker = scope.spawn(move || {
+                retry_sqlite_busy(std::time::Duration::from_secs(2), |_| {
+                    let result = writer.execute_batch("PRAGMA journal_mode = WAL;");
+                    if result.is_err() {
+                        attempted.send(()).unwrap();
+                    }
+                    result
+                })
+                .unwrap();
+                let mode: String = writer.pragma_query_value(None, "journal_mode", |row| row.get(0)).unwrap();
+                assert_eq!(mode, "wal");
+            });
+            observed.recv_timeout(std::time::Duration::from_secs(1)).unwrap();
+            reader.execute_batch("COMMIT;").unwrap();
+            worker.join().unwrap();
+        });
+    }
+
+    /// Une contention persistante expire et une autre erreur ne déclenche aucune reprise.
+    #[test]
+    fn sqlite_busy_retry_is_bounded_and_preserves_other_errors() {
+        let busy = || rusqlite::Error::SqliteFailure(rusqlite::ffi::Error::new(5), None);
+        let mut attempts = 0;
+        let result: rusqlite::Result<()> = retry_sqlite_busy(std::time::Duration::ZERO, |remaining| {
+            assert!(remaining.is_zero());
+            attempts += 1;
+            Err(busy())
+        });
+        assert!(matches!(result, Err(rusqlite::Error::SqliteFailure(code, _)) if code.code == rusqlite::ErrorCode::DatabaseBusy));
+        assert_eq!(attempts, 1);
+        let mut attempts = 0;
+        let result: rusqlite::Result<()> = retry_sqlite_busy(std::time::Duration::from_secs(1), |_| {
+            attempts += 1;
+            Err(rusqlite::Error::InvalidQuery)
+        });
+        assert!(matches!(result, Err(rusqlite::Error::InvalidQuery)));
+        assert_eq!(attempts, 1);
     }
 
     #[test]

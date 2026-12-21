@@ -25,6 +25,7 @@ La relance compare l’état et l’étape courants au job lu par le moteur.
 même transaction SQLite.
 
 **Résilience & entretien (T-013)** :
+- `Queue::open` réessaie uniquement `SQLITE_BUSY` pendant au plus 5 secondes pour la promotion WAL, dont SQLite peut refuser l’attente native. La version future reste vérifiée avant tout PRAGMA d’écriture et la migration conserve sa transaction `IMMEDIATE`.
 - `Queue::open` crée atomiquement une sauvegarde `<db>.bak-v<old>` avant toute migration de schéma sur une base non vide (3 sauvegardes max conservées).
 - `Queue::prune_old_raw_artifacts` et `Queue::compact` suppriment uniquement `raw`/`doc`/`redacted` des jobs `applied`/`skipped` antérieurs à la date seuil puis exécutent `PRAGMA wal_checkpoint(TRUNCATE); VACUUM;` (jamais de suppression d'`undo`, `audit`, `purges`, `jobs`, `plan` ou `applied`).
 - `Queue::integrity_check` exécute `PRAGMA integrity_check(10)` (exposé par `sy doctor`).
