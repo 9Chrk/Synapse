@@ -20,6 +20,12 @@ def check_window(binary):
         raise ValueError("Un profil d’essai neuf et un trousseau en mémoire sont nécessaires")
     options = Options()
     options.binary_location = str(binary)
+    # Selenium impose MiniBrowser par défaut. Wry déclare son propre nom à WebKitGTK.
+    # Le binaire extrait est le seul à pouvoir ouvrir cette session d’automatisation.
+    options.capabilities.pop("browserName", None)
+    capabilities = options.to_capabilities()
+    if "browserName" in capabilities or capabilities.get("webkitgtk:browserOptions", {}).get("binary") != str(binary):
+        raise RuntimeError("Le pilote ne cible pas le binaire Synapse extrait du paquet")
     driver_path = shutil.which("WebKitWebDriver")
     if not driver_path:
         raise FileNotFoundError("Pilote WebKitGTK introuvable")

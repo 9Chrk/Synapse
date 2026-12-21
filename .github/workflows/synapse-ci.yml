@@ -9,14 +9,21 @@ on:
         required: false
         type: boolean
         default: false
+      platform:
+        description: "Vérification complète ou reprise sur un système"
+        required: false
+        type: choice
+        options: [all, linux, windows, macos]
+        default: all
 permissions:
   contents: read
 concurrency:
-  group: synapse-${{ github.workflow }}-${{ github.ref }}
+  group: synapse-${{ github.workflow }}-${{ github.ref }}-${{ inputs.platform || 'all' }}
   cancel-in-progress: true
 
 jobs:
   lint:
+    if: inputs.platform == 'all' || !inputs.platform
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -38,7 +45,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: ${{ fromJSON(inputs.platform == 'linux' && '["ubuntu-latest"]' || inputs.platform == 'windows' && '["windows-latest"]' || inputs.platform == 'macos' && '["macos-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -99,6 +106,7 @@ jobs:
           python -B scripts/check_native_packages.py "${RUNNER_OS,,}" "${options[@]}"
 
   supply-chain:
+    if: inputs.platform == 'all' || !inputs.platform
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -110,6 +118,7 @@ jobs:
       - run: npm --prefix app/ui audit --audit-level=low
 
   bindings-up-to-date:
+    if: inputs.platform == 'all' || !inputs.platform
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -119,7 +119,8 @@ def check(system, signed, window=False):
     version = json.loads((ROOT / "app/ui/package.json").read_text(encoding="utf-8"))["version"]
     listing = run(["git", "ls-files", "-z", "--", "presets", "plugins", "docs/extending"], capture_output=True)
     files = [os.fsdecode(name) for name in listing.stdout.split(b"\0") if name]
-    formats = [("msi", ".msi")] if windows else [("deb", ".deb"), ("rpm", ".rpm"), ("appimage", ".AppImage")]
+    # La fenêtre du paquet Debian passe en dernier, après le contrôle indépendant des trois CLI Linux.
+    formats = [("msi", ".msi")] if windows else [("rpm", ".rpm"), ("appimage", ".AppImage"), ("deb", ".deb")]
     for subdir, extension in formats:
         package = one(bundle / subdir, extension)
         with tempfile.TemporaryDirectory(prefix="synapse-paquet-") as work:

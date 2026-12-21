@@ -24,6 +24,10 @@ Les commandes `audit-ui` demandent `agent-browser`. Elles démarrent un serveur 
 
 Le contrôle `--cortex` demande WebGL 2. Il mesure les images réellement soumises pendant la rotation et le zoom. Il vérifie aussi le défilement, l’absence de rendu hors champ et la réduction des animations. La cadence dépend de la machine. Le parcours `--journeys` teste le passage à la carte 2D et le retour en 3D.
 
+### Préparer une découverte hors ligne
+
+`just demo-kit` utilise Python 3 et les outils de l’audit d’interface. Il assemble `Synapse-decouverte.zip` dans un dossier neuf de `target/synapse-v1/`. La liste des fichiers autorisés comprend uniquement `LIRE-MOI.txt`, `Synapse-demo.html` et `Synapse-visite.html`. Le parcours hors ligne et les 68 captures de démonstration doivent réussir avant la création du ZIP. Cette version de découverte utilise des exemples et ne contient aucun exécutable de bureau.
+
 ### Relire les avis de dépendances
 
 Sur la candidate du 20 décembre, l’audit npm ne signale aucune vulnérabilité. L’audit Rust conserve huit avis de maintenance et un avis sur la sûreté de `glib 0.18.5`. La pile GTK de Tauri sous Linux dépend de cette version. [RustSec RUSTSEC-2024-0429](https://rustsec.org/advisories/RUSTSEC-2024-0429.html) concerne `VariantStrIter` et indique une correction à partir de `0.20.0`.
@@ -43,6 +47,8 @@ Depuis la branche de la candidate déjà poussée, lancer la CI de test avec son
 ```bash
 gh workflow run synapse-ci.yml --ref "$(git branch --show-current)" -f packages=true
 ```
+
+Pour reprendre une vérification sur un seul système après correction, ajouter `-f platform=linux`, `-f platform=windows` ou `-f platform=macos`. Cette exécution laisse les autres plateformes terminer. La valeur par défaut `all` inclut les contrôles communs de qualité, des types et des dépendances.
 
 Sur chaque environnement natif, la CI extrait les paquets produits par cette compilation, contrôle l’architecture et les ressources puis lance la CLI depuis le dossier extrait. Pour reprendre uniquement cette étape sur ses propres paquets, utiliser `python3 -B scripts/check_native_packages.py linux` ou `python -B scripts/check_native_packages.py windows`. Les paquets de test restent sur le runner. L’essai des signatures et des installeurs destinés au public relève du workflow de diffusion.
 
