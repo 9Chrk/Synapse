@@ -22,6 +22,10 @@ ui:
 demo *args:
     node app/ui/preview/build.mjs {{args}}
 
+# Crée et contrôle le ZIP à partager (démo, galerie et guide, sans données personnelles).
+demo-kit:
+    python3 -B scripts/demo_kit.py
+
 # Régénère les captures du README (docs/captures/*.jpg) depuis le mode démo, en headless.
 captures *args:
     sh scripts/capture-screenshots.sh {{args}}

@@ -20,6 +20,8 @@ La commande affiche le chemin du fichier à partager. Il est autonome, sans serv
 
 Si `agent-browser` est installé, `just audit-ui --offline` produit et teste le fichier directement dans Chromium sans connexion réseau. Le contrôle parcourt la revue, le dépôt fictif, la réinitialisation et le premier démarrage dans les deux langues. Il affiche à la fin le chemin du fichier testé.
 
+Pour préparer le **ZIP Découverte**, installez aussi Python 3 et lancez `just demo-kit`. La commande teste la démo, capture les 17 écrans en deux tailles dans les deux thèmes, puis vérifie le contenu de l’archive. Vous pouvez envoyer le fichier `Synapse-decouverte.zip` indiqué à la fin. Il contient un guide français et anglais, la démo interactive et une galerie en français. Décompressez l’archive avant d’ouvrir les fichiers.
+
 ## Premier essai de la candidate 1.0.0
 
 Pour découvrir l’interface avec des données fictives, suivre [la procédure depuis les sources](#depuis-les-sources-macos-windows-linux) puis lancer `npm --prefix app/ui run dev:mock`. L’adresse locale indiquée par Vite accepte `?scenario=showcase`. Cette démonstration ne modifie aucun coffre personnel.

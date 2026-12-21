@@ -143,6 +143,7 @@ Depuis **Réglages** ou à la fin du questionnaire, **Installer la CLI sy** plac
 | Application en développement (fenêtre Tauri, rechargement à chaud) | `just dev` |
 | Interface seule dans un navigateur, backend simulé | `just ui` |
 | Créer le fichier autonome `Synapse-demo.html` à partager | `just demo` |
+| Tester la démo et préparer un ZIP avec visite illustrée et guide | `just demo-kit` |
 | Interface avec le backend de démonstration riche | `npm --prefix app/ui run dev:mock` |
 | CLI headless en release (`target/release/sy`) | `just cli` |
 | Watchers + worker en continu, sans fenêtre | `sy daemon` |
