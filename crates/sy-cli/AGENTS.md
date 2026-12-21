@@ -1,5 +1,7 @@
 # sy-cli (`sy`)
 
+**Ressources** — `src/resources.rs` respecte `SY_PRESETS` puis cherche les préréglages livrés près de `sy`, notamment dans `usr/lib/<application>/presets` sur Linux. Seul le mode de développement peut consulter le dépôt de compilation. Pour chaque paquet, `scripts/test-bundled-cli.mjs --presets` compare le chemin de `sy doctor --bundle` au dossier réellement extrait et teste aussi une copie autonome.
+
 **Rôle** : CLI headless, même cœur que l'app. `sy --help`. Commandes : `init`, `status`, `add`, `text` (hooks), `capture`, `context`, `guard`, `run`, `daemon`, `queue`, `review list|show|approve|reject|inbox`, `retry`, `cancel`, `undo`, `purge`, `pause|resume`, `thermal`, `backup`, `sync`, `secrets set|delete|has`, `test-provider`, `lint`, `garden`, `audit`, `route-test`, `import-kb-config`, `profile show|export|import|validate`, `doctor`, `search <mots…> [--vault ID] [--limit N]`, `reindex [--vault ID]` (code dans `src/search.rs`). `--json` partout.
 
 `SY_HOME` (dossier unique), `SY_SECRETS=memory`, `SY_PRESETS` (optionnel : repli automatique sur les presets embarqués ; `sy doctor` affiche `user`, `disk` ou `embedded`). Appelé avec `SY_CHILD=1` (depuis un agent lancé par l'app), `sy add/text/capture` ne fait rien (anti-boucle).

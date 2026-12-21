@@ -48,8 +48,8 @@ assert.equal(expected.size, 0, "Ressources manquantes dans le paquet");
 console.log("✓ App universelle, icône Synapse et " + files.length + " ressources de distribution conformes");
 JS
 
-node scripts/test-bundled-cli.mjs "$bin/sy"
+node scripts/test-bundled-cli.mjs "$bin/sy" --presets "$app/Contents/Resources/presets"
 if [ "$(uname -m)" = arm64 ] && [ -x /Library/Apple/usr/libexec/oah/libRosettaRuntime ]; then
   echo "Vérification de la tranche Intel sous Rosetta"
-  node scripts/test-bundled-cli.mjs "$bin/sy" --intel
+  node scripts/test-bundled-cli.mjs "$bin/sy" --intel --presets "$app/Contents/Resources/presets"
 fi

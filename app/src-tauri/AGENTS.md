@@ -1,5 +1,7 @@
 # app/src-tauri
 
+**Ressources** — Le paquet fournit le dossier `presets` via `resource_dir`. En distribution, si le questionnaire sur disque manque, le moteur dispose de la table embarquée. La recherche dans le dépôt de compilation est réservée au développement.
+
 **Rôle** : shell Tauri 2. Commandes IPC **minces** (`src/lib.rs`, aucune logique métier), pont d'événements `sy-event`, tray dynamique (`src/tray.rs`, voir ci-dessous), raccourci global ⌘/Ctrl+Shift+P, notifications discrètes (≤ 1 / 30 s), fermeture = reste dans le tray.
 
 **Sécurité** : CSP stricte (`tauri.conf.json` : `connect-src ipc: http://ipc.localhost`, aucun domaine distant), `freezePrototype`, capabilities minimales (`capabilities/default.json` : pas de http/shell/fs/updater). `set_secret` est en écriture seule.

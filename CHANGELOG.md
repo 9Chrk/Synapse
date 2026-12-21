@@ -10,6 +10,8 @@ Le format suit [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et le pr
 
 ### Ajouté
 
+- **Démo hors ligne** — `just demo` crée un fichier HTML autonome qui permet de tester l’interface en français et en anglais avec des exemples. Un redémarrage rétablit l’état de départ.
+- **Ressources de la CLI** — Les paquets Linux, Windows et macOS sont contrôlés après extraction. Un exemplaire isolé de `sy` utilise ses préréglages intégrés indépendamment du dossier de compilation.
 - **Langue de l’interface (T-025)** — Le choix français ou anglais dans **Réglages** s’applique sans redémarrage à chaque écran, y compris au graphe, à l’aide, aux raccourcis et aux libellés accessibles. Les dates, heures et nombres suivent la langue choisie. Le contenu produit par le moteur, dont les messages de `sy`, peut rester en français.
 - **Aide et visite guidée à jour (T-022)** : bulles `?` pour le serveur MCP, la consolidation, la synchro Git, la revue en lot, la CLI `sy`, la recherche hybride et les mises à jour ; étapes « Comment ça marche » et visite guidée correspondantes ; état vide expliqué pour les plugins. Un test vérifie que chaque étape de la visite vise un élément réel. `just captures` régénère les captures du README depuis le mode démo, en headless.
 - **Filet de sécurité avant la V1 (T-023)** : scénario de bout en bout via `sy` (agent-brain, ingestion, capture, revue, recherche, MCP, consolidation, undo, sauvegarde partagée entre deux machines) avec un modèle local simulé ; corpus adversarial sur la conversion, le profil et le serveur MCP (aucun panic).

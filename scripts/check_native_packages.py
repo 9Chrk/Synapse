@@ -13,6 +13,13 @@ from stage_release import one, regular
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def configure_output():
+    """Conserve accents et symboles dans les journaux redirigés de Windows et de la CI."""
+    for stream in (sys.stdout, sys.stderr):
+        if not stream.isatty():
+            stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+
+
 def binary_x64(path, windows):
     """Vérifie le type de fichier et l’architecture sans ouvrir l’application graphique."""
     with regular(path).open("rb") as stream:
@@ -52,7 +59,7 @@ def inspect_tree(folder, windows, source, files):
         item = resources / name
         require(item.resolve() == item and item.is_file(), f"Ressource absente ou liée — {name}")
         require(digest(item) == digest(source / name), f"Ressource modifiée — {name}")
-    return cli
+    return cli, pricing.parent
 
 
 def run(args, cwd=ROOT, **kwargs):
@@ -117,19 +124,20 @@ def check(system, signed, window=False):
         package = one(bundle / subdir, extension)
         with tempfile.TemporaryDirectory(prefix="synapse-paquet-") as work:
             extracted = extract(package, Path(work).resolve(), version)
-            cli = inspect_tree(extracted, windows, ROOT, files)
+            cli, presets = inspect_tree(extracted, windows, ROOT, files)
             if windows and signed:
                 # La signature du MSI seul ne garantit pas celle des deux exécutables internes.
                 for exe in cli.parent.glob("*.exe"):
                     cmd = "if ((Get-AuthenticodeSignature -LiteralPath $env:SY_CHECK_EXE).Status -ne 'Valid') {exit 1}"
                     run(["pwsh", "-NoProfile", "-NonInteractive", "-Command", cmd], env={**os.environ, "SY_CHECK_EXE": str(exe)})
             print(f"✓ {package.name} — application, CLI x64 et {len(files)} ressources", flush=True)
-            run(["node", ROOT / "scripts/test-bundled-cli.mjs", cli])
+            run(["node", ROOT / "scripts/test-bundled-cli.mjs", cli, "--presets", presets])
             if window and extension == ".deb":
                 check_linux_window(cli)
 
 
 if __name__ == "__main__":
+    configure_output()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("system", choices=("linux", "windows"))
     parser.add_argument("--signed", action="store_true", help="Contrôler aussi les signatures Authenticode dans le MSI")

@@ -1,14 +1,26 @@
 """Teste les contrôles du contenu extrait sans démarrer d’installeur."""
+import io
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from check_native_packages import check_linux_window, inspect_tree
+from check_native_packages import check_linux_window, configure_output, inspect_tree
 
 
 class NativePackageTest(unittest.TestCase):
     """Reproduit les dispositions attendues des paquets natifs."""
+
+    def test_windows_redirected_log_preserves_unicode(self):
+        """Le marqueur de succès du MSI ne doit pas interrompre le test de la CLI."""
+        message = "✓ Synapse — vérification du paquet"
+        with io.TextIOWrapper(io.BytesIO(), encoding="cp1252") as stream:
+            with self.assertRaises(UnicodeEncodeError):
+                stream.write(message)
+            with patch("sys.stdout", stream), patch("sys.stderr", stream):
+                configure_output()
+                print(message, flush=True)
+            self.assertEqual(stream.buffer.getvalue().decode("utf-8").strip(), message)
 
     def setUp(self):
         """Sépare les fichiers source du dossier qui reproduit un paquet décompressé."""
@@ -54,7 +66,8 @@ class NativePackageTest(unittest.TestCase):
         """Le profil, le trousseau et la session graphique de l’hôte restent à l’écart."""
         folder, _ = self.build()
         with patch("check_native_packages.run") as start:
-            check_linux_window(self.inspect())
+            cli, _ = self.inspect()
+            check_linux_window(cli)
         start.assert_called_once()
         args, kwargs = start.call_args
         self.assertEqual(args[0][:4], ["xvfb-run", "-a", "dbus-run-session", "--"])
@@ -71,16 +84,16 @@ class NativePackageTest(unittest.TestCase):
 
     def test_linux_requires_both_binaries_in_the_same_directory(self):
         """Un binaire autonome dans le dossier de compilation ne suffit pas."""
-        folder, _ = self.build()
-        self.assertEqual(self.inspect(), folder / "sy")
+        folder, resources = self.build()
+        self.assertEqual(self.inspect(), (folder / "sy", resources / "presets"))
         (folder / "sy").rename(self.image / "sy")
         with self.assertRaises(ValueError):
             self.inspect()
 
     def test_windows_rejects_mismatched_cpu(self):
         """Un exécutable ARM64 renommé ne doit pas passer le contrôle x64."""
-        folder, _ = self.build(windows=True)
-        self.assertEqual(self.inspect(True), folder / "sy.exe")
+        folder, resources = self.build(windows=True)
+        self.assertEqual(self.inspect(True), (folder / "sy.exe", resources / "presets"))
         binary = folder / "synapse-app.exe"
         data = bytearray(binary.read_bytes())
         data[132:134] = b"\x64\xaa"

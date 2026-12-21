@@ -480,7 +480,7 @@ mod tests {
 
     fn open_test_engine(paths: &AppPaths) -> Result<Arc<Engine>> {
         let secrets: Arc<dyn sy_secrets::SecretStore> = Arc::new(sy_secrets::MemoryStore::default());
-        Ok(Engine::open(paths.clone(), crate::presets_dir(), secrets)?)
+        Ok(Engine::open(paths.clone(), crate::presets_dir()?, secrets)?)
     }
 
     fn claude_fixture_jsonl() -> String {

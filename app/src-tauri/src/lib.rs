@@ -1032,14 +1032,16 @@ fn sync_global_shortcuts(app: &AppHandle, cfg: &sy_config::AppCfg) {
     }
 }
 
-fn presets_dir(app: &AppHandle) -> PathBuf {
-    if let Ok(r) = app.path().resource_dir() {
-        let p = r.join("presets");
-        if p.join("questionnaire.yaml").is_file() {
-            return p;
-        }
+/// Utilise les ressources du paquet, puis les données embarquées. Seul le développement consulte le dépôt.
+fn presets_dir(app: &AppHandle) -> std::io::Result<PathBuf> {
+    let path = match app.path().resource_dir() {
+        Ok(root) => root.join("presets"),
+        Err(_) => std::env::current_exe()?.with_file_name("presets"),
+    };
+    if cfg!(debug_assertions) && !path.join("questionnaire.yaml").is_file() {
+        return Ok(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../presets"));
     }
-    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../presets")
+    Ok(path)
 }
 
 pub(crate) fn toggle_pause(engine: &Engine) {
@@ -1144,7 +1146,7 @@ pub fn run() {
                 .build(),
         )
         .setup(move |app| {
-            let presets = presets_dir(app.handle());
+            let presets = presets_dir(app.handle())?;
             let secrets: Arc<dyn sy_secrets::SecretStore> = Arc::from(sy_secrets::default_store());
             let boot_state = match AppPaths::resolve() {
                 Err(err) => BootState::Recovery(RecoveryCtx {
